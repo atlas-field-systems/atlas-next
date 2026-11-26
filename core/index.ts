@@ -1,3 +1,4 @@
+import { versionMismatch } from './version.ts';
 import { randomUUID } from 'node:crypto';
 import { appendFileSync } from 'node:fs';
 import { createServer, type ServerOptions } from 'node:https';
@@ -24,7 +25,14 @@ export async function startCore(config: Config) {
     const authorized = config.apiKeys.some(key =>
       key.length > 0 && req.headers.authorization === 'Bearer ' + key);
     if (!authorized) return reply(401, { error: 'Valid API key required' });
-    if (req.method !== 'POST' || !['/registrations', '/login', '/accounts/create', '/accounts/remove', '/accounts/role', '/accounts/password'].includes(req.url ?? '')) return reply(404, {});
+    const programMismatch = versionMismatch('Program', req.headers['atlas-protocol-version']);
+    if (programMismatch) return reply(409, programMismatch);
+    const routes = ['/registrations', '/login', '/accounts/create', '/accounts/remove', '/accounts/role', '/accounts/password'];
+    if (req.method !== 'POST' || !routes.includes(req.url ?? '')) return reply(404, {});
+    if (req.url === '/registrations') {
+      const assetMismatch = versionMismatch('Asset', req.headers['atlas-asset-protocol-version']);
+      if (assetMismatch) return reply(409, assetMismatch);
+    }
     try {
       const chunks: Buffer[] = [];
       let length = 0;
@@ -51,7 +59,7 @@ export async function startCore(config: Config) {
       appendFileSync(join(config.dataDir, 'events.jsonl'), JSON.stringify(event) + '\n', { flush: true });
       reply(201, { assetId });
     } catch {
-      reply(500, { error: 'Could not record registration' });
+      reply(500, { error: 'Could not process request' });
     }
   });
   server.once('close', () => accounts.close());

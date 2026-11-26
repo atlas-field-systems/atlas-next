@@ -3,6 +3,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { request } from 'node:https';
+import { protocolVersion } from '@atlas/protocol';
 import type { TestContext } from 'node:test';
 import { startCore } from '../index.ts';
 
@@ -24,12 +25,13 @@ export async function startTestCore(t: TestContext, existingDir?: string) {
   const address = server.address();
   if (!address || typeof address === 'string') throw new Error('Expected TCP address');
   const url = new URL('https://127.0.0.1:' + address.port);
-  function gateway(key: string | null = apiKey) {
+  function gateway(key: string | null = apiKey, programVersion = protocolVersion) {
     return {
-      register(record: unknown) {
+      register(record: unknown, assetVersion = protocolVersion) {
         return new Promise<{ status: number | undefined; body: unknown }>((resolve, reject) => {
           const req = request(new URL('/registrations', url), { method: 'POST', ca: cert,
-            headers: key === null ? {} : { authorization: 'Bearer ' + key } }, res => {
+            headers: { ...(key === null ? {} : { authorization: 'Bearer ' + key }),
+              'atlas-protocol-version': programVersion, 'atlas-asset-protocol-version': assetVersion } }, res => {
             let body = '';
             res.setEncoding('utf8').on('data', chunk => { body += chunk; }).on('error', reject);
             res.on('end', () => {

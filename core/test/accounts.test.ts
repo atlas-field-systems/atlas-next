@@ -1,3 +1,4 @@
+import { protocolVersion } from '@atlas/protocol';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { request } from 'node:https';
@@ -12,7 +13,7 @@ test('local setup creates one Admin who can log in through a Command Interface',
   assert.notEqual(setup(), 0);
   const call = (path: string, body: unknown, session = '') => new Promise<{status?: number; body: {session?: string}}>((resolve, reject) => {
     const req = request(new URL(path, core.url), { method: 'POST', ca: core.cert,
-      headers: { authorization: 'Bearer ' + core.apiKey, 'x-atlas-session': session } }, res => {
+      headers: { 'atlas-protocol-version': protocolVersion, authorization: 'Bearer ' + core.apiKey, 'x-atlas-session': session } }, res => {
       let data = '';
       res.setEncoding('utf8').on('data', chunk => { data += chunk; });
       res.on('end', () => resolve({ status: res.statusCode, body: JSON.parse(data) }));
