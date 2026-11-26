@@ -22,7 +22,8 @@
       "properties": {
         "name": { "$ref": "#/definitions/withDestination" },
         "latitude": { "type": "number", "minimum": -90, "maximum": 90 },
-        "longitude": { "type": "number", "minimum": -180, "maximum": 180 }
+        "longitude": { "type": "number", "minimum": -180, "maximum": 180 },
+        "altitude": { "type": "number", "description": "Altitude in meters" }
       },
       "additionalProperties": false
     }

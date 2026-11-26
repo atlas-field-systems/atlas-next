@@ -12,7 +12,7 @@ test('a restarted gateway re-presents its Asset and keeps the queued Task', asyn
   const gatewayMap = new Map([[radioId, assetId]]);
   const task = await core.commandInterface.send('/tasks', { assetId, command: { name: 'land' } });
   assert.ok(task.body && typeof task.body === 'object' && 'taskId' in task.body);
-  assert.equal((await gateway.send('/tasks/' + task.body.taskId + '/reports', { state: 'queued' })).status, 200);
+  assert.equal((await gateway.send('/tasks/' + task.body.taskId + '/reports', { state: 'queued', queue: [task.body.taskId] })).status, 200);
   const queuePath = '/assets/' + assetId + '/tasks';
   const queue = await gateway.send(queuePath);
   assert.equal(queue.status, 200);

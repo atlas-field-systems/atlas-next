@@ -4,7 +4,7 @@
   "required": ["reports", "commands", "settings"],
   "additionalProperties": false,
   "properties": {
-    "reports": {"type": "array", "items": {"type": "string", "minLength": 1}},
+    "reports": {"type": "array", "items": {"enum": ["position", "battery", "setting", "contact", "observation"]}},
     "commands": {"type": "array", "items": {"$ref": "urn:atlas:command#/definitions/name"}},
     "settings": {"type": "array", "items": {"$ref": "urn:atlas:setting#/properties/name"}}
   }

@@ -45,3 +45,16 @@ test('Queue change requests append or placement beside one other Task', () => {
   assert.ok(validate('queueChangeRequest', {"before": "t"}).length);
   assert.ok(validate('queueChangeRequest', {"taskId": "t", "before": "u", "after": "v"}).length);
 });
+
+test('move-to accepts an optional altitude in meters', () => {
+  const move = { name: 'move-to', latitude: 1, longitude: 2 };
+  assert.deepEqual(validate('command', move), []);
+  assert.deepEqual(validate('command', { ...move, altitude: 12.5 }), []);
+  assert.ok(validate('command', { ...move, altitude: '12.5' }).length);
+});
+
+test('Asset descriptions declare only Protocol report kinds', () => {
+  const description = { commands: [], settings: [], reports: ['position', 'battery', 'setting', 'contact', 'observation'] };
+  assert.deepEqual(validate('assetDescription', description), []);
+  assert.ok(validate('assetDescription', { ...description, reports: ['temperature'] }).length);
+});

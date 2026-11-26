@@ -12,7 +12,7 @@ test('an out-of-contact Asset keeps its queued Task until contact returns', asyn
   const { body: task } = await operator.send('/tasks', { assetId: asset.assetId, command: { name: 'land' } });
   assert.ok(task && typeof task === 'object' && 'taskId' in task);
   const { taskId } = task;
-  assert.equal((await gateway.send('/tasks/' + task.taskId + '/reports', { state: 'queued' })).status, 200);
+  assert.equal((await gateway.send('/tasks/' + task.taskId + '/reports', { state: 'queued', queue: [task.taskId] })).status, 200);
   async function checkContact(inContact: boolean) {
     assert.partialDeepStrictEqual((await operator.send('/picture')).body, { assets: [{ inContact }] });
     const { body } = await operator.send(path + '/tasks');

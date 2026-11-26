@@ -10,11 +10,13 @@ test('the Asset confirms pause and resume independently of requests', async t =>
   assert.ok(body && typeof body === 'object' && 'assetId' in body);
   const { assetId } = body;
   const asset = '/assets/' + assetId;
+  const queue: string[] = [];
   async function queuedTask() {
     const { body: task } = await core.commandInterface.send('/tasks', { assetId, command: { name: 'land' } });
-    assert.ok(task && typeof task === 'object' && 'taskId' in task);
+    assert.ok(task && typeof task === 'object' && 'taskId' in task && typeof task.taskId === 'string');
+    queue.push(task.taskId);
     const path = '/tasks/' + task.taskId + '/reports';
-    assert.equal((await gateway.send(path, { state: 'queued' })).status, 200);
+    assert.equal((await gateway.send(path, { state: 'queued', queue })).status, 200);
     return path;
   }
   const first = await queuedTask();
