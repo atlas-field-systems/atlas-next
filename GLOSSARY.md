@@ -92,8 +92,9 @@ _Avoid_: user, login, profile
 What a gateway, Command Interface or Plugin presents to connect to Core. Plugins get theirs automatically.
 _Avoid_: token, credential
 
-**Admin**:
-An account role that can also create, view and revoke API keys.
+**Operator**:
+An account role that watches Assets and requests work. Cannot manage API keys.
+_Avoid_: spectator, user, pilot
 
-**Spectator**:
-An account role identical to Admin except it cannot manage API keys. (Name under review, Q27.)
+**Admin**:
+An Operator who can also create, view and revoke API keys.
