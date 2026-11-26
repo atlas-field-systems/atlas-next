@@ -1,3 +1,5 @@
+import manifest from "./package.json" with { type: "json" };
+export const protocolVersion = manifest.version;
 import { Ajv } from 'ajv';
 import assetDescription from './asset-description.json' with { type: 'json' };
 import registration from './registration.json' with { type: 'json' };
