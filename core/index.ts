@@ -5,6 +5,8 @@ import { once } from 'node:events';
 import { join } from 'node:path';
 import { validate } from '@atlas/protocol';
 
+import { Accounts } from './accounts.ts';
+
 interface Config {
   dataDir: string;
   apiKeys: readonly string[];
@@ -14,6 +16,7 @@ interface Config {
 }
 
 export async function startCore(config: Config) {
+  const accounts = new Accounts(config.dataDir);
   const server = createServer(config.tls, async (req, res) => {
     const reply = (status: number, body: unknown) => {
       res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
@@ -21,7 +24,7 @@ export async function startCore(config: Config) {
     const authorized = config.apiKeys.some(key =>
       key.length > 0 && req.headers.authorization === 'Bearer ' + key);
     if (!authorized) return reply(401, { error: 'Valid API key required' });
-    if (req.method !== 'POST' || req.url !== '/registrations') return reply(404, {});
+    if (req.method !== 'POST' || !['/registrations', '/login', '/accounts/create', '/accounts/remove', '/accounts/role', '/accounts/password'].includes(req.url ?? '')) return reply(404, {});
     try {
       const chunks: Buffer[] = [];
       let length = 0;
@@ -37,6 +40,10 @@ export async function startCore(config: Config) {
       } catch {
         return reply(400, { reasons: ['Invalid JSON'] });
       }
+      if (req.url && req.url !== '/registrations') {
+        const session = req.headers['x-atlas-session'];
+        return await accounts.handle(req.url, registration, typeof session === 'string' ? session : undefined, reply);
+      }
       const reasons = validate('registration', registration);
       if (reasons.length || typeof registration !== 'object' || registration === null) return reply(400, { reasons });
       const assetId = randomUUID();
@@ -47,6 +54,7 @@ export async function startCore(config: Config) {
       reply(500, { error: 'Could not record registration' });
     }
   });
+  server.once('close', () => accounts.close());
   server.listen(config.port, config.host);
   await once(server, 'listening');
   return server;
