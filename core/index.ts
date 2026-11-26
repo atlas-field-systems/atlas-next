@@ -30,7 +30,14 @@ export async function startCore(config: Config) {
   const accounts = new Accounts(config.dataDir);
   const run = createRun(config.dataDir);
   const keys = new ApiKeys(config.dataDir, config.apiKeys);
-  const log = createEventLog(run.eventLog, id => keys.active(id));
+  const active = (id: string) => {
+    try { return keys.active(id); } catch { return false; }
+  };
+  const log = createEventLog(run.eventLog, active, () => {
+    server.close();
+    server.closeAllConnections();
+    run.diagnostic('Stopping Core after event log rollback failed');
+  });
   const append = (...events: object[]) => log.append(...events);
   const timeoutMs = gatewayContactTimeout(config.dataDir, config.gatewayContactTimeoutMs);
   const contact = new GatewayContact(timeoutMs, append,
@@ -55,7 +62,7 @@ export async function startCore(config: Config) {
   log.attach(server, timeoutMs, header => {
     const key = authenticate(header);
     return key && fingerprint(key);
-  }, header => { if (header) contact.heard(header.slice(7)); });
+  }, header => { if (header) contact.heard(header.slice(7)); }, () => objects.recheck(active));
   server.listen(config.port, config.host);
   await once(server, 'listening');
   run.diagnostic('Core started');

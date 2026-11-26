@@ -135,8 +135,7 @@ export class Tasks {
     if (!body || typeof body !== 'object' || Array.isArray(body) || 'taskId' in body ||
         validate('cancel', { taskId: id, ...body }).length) return reply(400, {});
     if (finished(task.state)) return reply(409, { error: 'Task is already finished' });
-    this.append({ type: 'taskCancelRequested', taskId: id, assetId: task.assetId });
-    task.cancelRequested = true;
+    this.record({ ...task, cancelRequested: true });
     reply(202, {});
   }
 
@@ -159,12 +158,12 @@ export class Tasks {
     let appliedOrder: string[] | undefined;
     if (state === 'queued') {
       if (!Array.isArray(queue) || validate('queueConfirmation', { assetId: task.assetId, queue }).length ||
-          !queue.includes(id) || !queue.every(item => {
-            const member = this.tasks.get(item);
-            return member?.assetId === task.assetId && !finished(member.state);
-          })) return reply(400, {});
-      if (state === task.state) return reply(200, this.record(task, queue));
-      appliedOrder = queue;
+          !queue.includes(id) || !queue.every(item => this.tasks.get(item)?.assetId === task.assetId)) return reply(400, {});
+      appliedOrder = queue.filter(item => {
+        const state = this.tasks.get(item)?.state;
+        return state === 'pending' || state === 'queued';
+      });
+      if (state === task.state) return reply(200, this.record(task, appliedOrder));
     }
     const previous = this.queues.get(task.assetId) ?? [];
     const order = appliedOrder ?? (previous.includes(id) ? previous.filter(item => item !== id) : undefined);

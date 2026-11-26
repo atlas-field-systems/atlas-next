@@ -84,3 +84,38 @@ test('authentication lock contention returns an error and Core recovers', async 
   } finally { db.close(); }
   assert.equal((await core.commandInterface.send('/picture')).status, 200);
 });
+
+test('heartbeat disconnects a silent revoked subscriber before sending a ping', async t => {
+  const core = await startTestCore(t, undefined, [], 200);
+  const socket = new WebSocket(new URL('/events', core.url), { autoPong: false, ca: core.cert, headers: {
+    authorization: 'Bearer ' + core.apiKey, 'atlas-protocol-version': protocolVersion
+  } });
+  try {
+    await once(socket, 'ping');
+    const db = new DatabaseSync(core.dataDir + '/api-keys.sqlite');
+    try {
+      db.prepare('INSERT INTO revoked_config VALUES (?)').run(createHash('sha256').update(core.apiKey).digest('hex'));
+    } finally { db.close(); }
+    assert.equal(await Promise.race([once(socket, 'ping').then(() => 'ping'), once(socket, 'close').then(() => 'close')]), 'close');
+  } finally { socket.terminate(); }
+});
+
+test('heartbeat aborts a download after SQLite revocation', async t => {
+  const core = await startTestCore(t, undefined, [], 100);
+  const uploaded = await core.commandInterface.send('/objects?name=large', 'x'.repeat(12 * 1024 * 1024));
+  assert.ok(uploaded.body && typeof uploaded.body === 'object' && 'objectId' in uploaded.body);
+  const download = get(new URL('/objects/' + uploaded.body.objectId, core.url), { ca: core.cert,
+    headers: { authorization: 'Bearer ' + core.apiKey, 'atlas-protocol-version': protocolVersion } });
+  try {
+    const [response] = await once(download, 'response');
+    const db = new DatabaseSync(core.dataDir + '/api-keys.sqlite');
+    try {
+      db.prepare('INSERT INTO revoked_config VALUES (?)').run(createHash('sha256').update(core.apiKey).digest('hex'));
+    } finally { db.close(); }
+    await new Promise(resolve => setTimeout(resolve, 200));
+    const closed = new Promise<void>(resolve => response.once('close', resolve));
+    response.resume();
+    await closed;
+    assert.equal(response.complete, false);
+  } finally { download.destroy(); }
+});

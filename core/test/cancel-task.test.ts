@@ -35,7 +35,7 @@ for (const state of ['pending', 'queued', 'running']) {
       const { value } = await messages.next();
       assert.ok(value);
       const { cursor, ...request } = JSON.parse(value[0].toString());
-      assert.deepEqual(request, { type: 'taskCancelRequested', taskId, assetId });
+      assert.deepEqual(request, { type: 'taskRequests', taskId, requests: { cancelRequested: true } });
       const list = '/assets/' + assetId + '/tasks';
       assert.deepEqual((await gateway.send(list)).body, [{ task: { taskId, assetId, command, state }, requests: { cancelRequested: true } }]);
       assert.equal((await operator.send(reports, { state: 'cancelled' })).status, 403);

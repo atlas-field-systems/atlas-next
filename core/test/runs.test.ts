@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { protocolVersion } from '@atlas/protocol';
 import { once } from 'node:events';
 import { WebSocket } from 'ws';
@@ -46,4 +48,48 @@ test('clean stop disconnects live event subscribers', async t => {
     const disconnected = once(socket, 'close', { signal: AbortSignal.timeout(2000) });
     await Promise.all([core.close(), disconnected]);
   } finally { socket.terminate(); }
+});
+
+test('a partial append preserves committed lines and the next registration succeeds', async t => {
+  const core = await startTestCore(t);
+  const registration = { description: { reports: [], commands: [], settings: [] } };
+  assert.equal((await core.gateway().register(registration)).status, 201);
+  const committed = await readFile(core.eventLog);
+  const append = fs.appendFileSync;
+  const fault = t.mock.method(fs, 'appendFileSync', (file: fs.PathOrFileDescriptor) => {
+    append(file, '{"partial"');
+    throw new Error('injected write failure');
+  });
+  syncBuiltinESMExports();
+  try {
+    assert.equal((await core.gateway().register(registration)).status, 500);
+  } finally {
+    fault.mock.restore();
+    syncBuiltinESMExports();
+  }
+  assert.deepEqual(await readFile(core.eventLog), committed);
+  assert.equal((await core.gateway().register(registration)).status, 201);
+  assert.equal((await core.events()).filter(event => event.type === 'registration').length, 2);
+});
+
+test('Core stops the run when rolling back an append fails', async t => {
+  const core = await startTestCore(t);
+  const registration = { description: { reports: [], commands: [], settings: [] } };
+  const append = fs.appendFileSync;
+  const write = t.mock.method(fs, 'appendFileSync', (file: fs.PathOrFileDescriptor, bytes: string | Uint8Array) => {
+    if (typeof file !== 'number') return append(file, bytes);
+    append(file, '{');
+    throw new Error('injected write failure');
+  });
+  const truncate = t.mock.method(fs, 'ftruncateSync', () => { throw new Error('injected truncate failure'); });
+  syncBuiltinESMExports();
+  try {
+    await assert.rejects(core.gateway().register(registration), { code: 'ECONNRESET' });
+    await assert.rejects(core.gateway().send('/picture'), { code: 'ECONNREFUSED' });
+  } finally {
+    write.mock.restore();
+    truncate.mock.restore();
+    syncBuiltinESMExports();
+  }
+  assert.match(await readFile(join(dirname(core.eventLog), 'diagnostic.log'), 'utf8'), /Core stopped/);
 });

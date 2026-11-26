@@ -1,11 +1,13 @@
 import { randomUUID } from 'node:crypto';
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, openSync, closeSync, fsyncSync, ftruncateSync } from 'node:fs';
 import type { Server } from 'node:https';
 import { STATUS_CODES } from 'node:http';
 import { WebSocket, WebSocketServer } from 'ws';
 import { versionMismatch } from './version.ts';
 
-export function createEventLog(path: string, active: (id: string) => boolean) {
+export function createEventLog(path: string, active: (id: string) => boolean, stop: () => void) {
+  let committedLength = 0;
+  let failed = false;
   const runId = randomUUID();
   // The one-based line number is stable for the lifetime of this run's log.
   const eventLogEntries: string[] = [];
@@ -25,7 +27,23 @@ export function createEventLog(path: string, active: (id: string) => boolean) {
   return {
     append(...events: object[]) {
       const lines = events.map(event => JSON.stringify(event));
-      appendFileSync(path, lines.join('\n') + '\n', { flush: true });
+      if (failed) throw new Error('Event log is closed');
+      const bytes = Buffer.from(lines.join('\n') + '\n');
+      const file = openSync(path, 'a');
+      try {
+        appendFileSync(file, bytes);
+        fsyncSync(file);
+        committedLength += bytes.length;
+      } catch (error) {
+        try {
+          ftruncateSync(file, committedLength);
+          fsyncSync(file);
+        } catch {
+          failed = true;
+          stop();
+        }
+        throw error;
+      } finally { closeSync(file); }
       for (const line of lines) {
         const cursor = eventLogEntries.push(line);
         const frame = message(line, cursor);
@@ -39,9 +57,10 @@ export function createEventLog(path: string, active: (id: string) => boolean) {
         if (identities.get(client) === id) client.terminate();
       }
     },
-    attach(server: Server, timeoutMs: number, authenticate: (header?: string) => string | undefined, heard: (header?: string) => void) {
+    attach(server: Server, timeoutMs: number, authenticate: (header?: string) => string | undefined, heard: (header?: string) => void, recheckDownloads: () => void) {
       const timer = setInterval(() => {
-        for (const client of sockets.clients) if (client.readyState === WebSocket.OPEN) client.ping();
+        recheckDownloads();
+        for (const client of sockets.clients) if (client.readyState === WebSocket.OPEN && authorized(client)) client.ping();
       }, Math.max(1, Math.floor(timeoutMs / 2))).unref();
       const close = server.close.bind(server);
       server.close = callback => {
