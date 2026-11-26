@@ -1,6 +1,7 @@
+import { execFileSync } from 'node:child_process';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { once } from 'node:events';
+import { once, on } from 'node:events';
 import { WebSocket } from 'ws';
 import { protocolVersion } from '@atlas/protocol';
 import { isRecord, parseJson, startTestCore } from './harness.ts';
@@ -104,4 +105,62 @@ test('a stalled reader disconnects while a peer keeps up, then replays every mis
   const [finishedBeforePong] = await Promise.all([historyAtPong, publish(32)]);
   assert.equal(finishedBeforePong, false, 'Core should answer a ping during replay');
   for (const event of expected) assert.deepEqual(await resumed.next(), event);
+});
+
+test('a browser redeems a session ticket for replay and live events until revocation', { timeout: 10000 }, async t => {
+  const core = await startTestCore(t);
+  execFileSync(process.execPath, ['core/setup-admin.ts', core.dataDir, 'root'], { input: 'password\n' });
+  const login = await core.commandInterface.send('/login', { username: 'root', password: 'password' });
+  assert.ok(isRecord(login.body) && typeof login.body.session === 'string');
+  const admin = core.gateway('command-key', protocolVersion, login.body.session);
+  const created = await admin.send('/api-keys', { name: 'browser' });
+  assert.equal(created.status, 201);
+  const key = created.body;
+  assert.ok(isRecord(key) && typeof key.key === 'string' && typeof key.id === 'string');
+  const browser = core.gateway(key.key, protocolVersion, login.body.session);
+  const path = '/events/tickets';
+  assert.equal((await core.gateway().call(path, 'POST')).status, 401);
+  assert.equal((await core.gateway(core.apiKey, 'old', login.body.session).call(path, 'POST')).status, 409);
+  async function ticketUrl(client = browser) {
+    const { status, body } = await client.call(path, 'POST');
+    assert.equal(status, 201);
+    assert.ok(isRecord(body) && typeof body.ticket === 'string');
+    return new URL('/events?after=0&ticket=' + body.ticket, core.url);
+  }
+  const connect = (url: URL) => new WebSocket(url, { ca: core.cert });
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  const expired = await ticketUrl();
+  t.mock.timers.tick(30_000);
+  await assert.rejects(once(connect(expired), 'open'), /401/);
+  const mismatched = new WebSocket(await ticketUrl(), { ca: core.cert, headers: { 'atlas-protocol-version': 'old' } });
+  await assert.rejects(once(mismatched, 'open'), /409/);
+  const registration = { description: { reports: [], commands: [], settings: [] } };
+  const missed = await core.commandInterface.register(registration);
+  const url = await ticketUrl();
+  const socket = connect(url);
+  const messages = on(socket, 'message');
+  try {
+    await once(socket, 'open');
+    await assert.rejects(once(connect(url), 'open'), /401/);
+    const live = await core.commandInterface.register(registration);
+    for (const expected of [missed, live]) {
+      for (;;) {
+        const { value } = await messages.next();
+        assert.ok(value);
+        const event = parseJson(String(value[0]));
+        assert.ok(isRecord(event));
+        if (event.type === 'gatewayContact') continue;
+        assert.deepEqual(expected.body, { assetId: event.assetId });
+        break;
+      }
+    }
+    const unused = await ticketUrl();
+    const closed = once(socket, 'close');
+    assert.equal((await admin.call('/api-keys/' + key.id, 'DELETE')).status, 200);
+    await closed;
+    await assert.rejects(once(connect(unused), 'open'), /401/);
+  } finally { socket.terminate(); }
+  const beforePasswordChange = await ticketUrl(admin);
+  assert.equal((await admin.send('/accounts/password', { password: 'new-password' })).status, 200);
+  await assert.rejects(once(connect(beforePasswordChange), 'open'), /401/);
 });
