@@ -48,10 +48,12 @@ export class ApiKeys {
     this.db.prepare('INSERT INTO issued VALUES (?, ?)').run(id, name);
     return { id, name, key };
   }
+  // A key can be both issued and configured, so revoking removes it from both sources.
   revoke(id: string) {
-    if (this.db.prepare('DELETE FROM issued WHERE id = ?').run(id).changes) return true;
-    return Boolean(this.db.prepare(`INSERT OR IGNORE INTO revoked_config
-      SELECT id FROM configured WHERE id = ?`).run(id).changes);
+    const issued = this.db.prepare('DELETE FROM issued WHERE id = ?').run(id).changes;
+    const configured = this.db.prepare(`INSERT OR IGNORE INTO revoked_config
+      SELECT id FROM configured WHERE id = ?`).run(id).changes;
+    return Boolean(issued || configured);
   }
   close() { this.db.close(); }
 }

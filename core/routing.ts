@@ -41,7 +41,7 @@ async function readJson(req: IncomingMessage, reply: Reply, handle: (body: unkno
 }
 
 export function dispatch(routes: Route[], authenticate: (header?: string) => string | undefined,
-  append: Context['append'], heard: (key: string) => void): RequestListener {
+  append: Context['append'], heard: (key: string) => void, diagnostic: (message: string) => void): RequestListener {
   return async (req, res) => {
     const reply: Reply = (status, body) => {
       if (status === 204) { res.writeHead(204).end(); return; }
@@ -64,8 +64,13 @@ export function dispatch(routes: Route[], authenticate: (header?: string) => str
       }
       reply(404, {});
     } catch (error) {
+      if (error instanceof RevokedKey) {
+        if (res.headersSent) { res.destroy(); return; }
+        return reply(401, { error: 'API key revoked' });
+      }
+      try { diagnostic('Request failed: ' + req.method + ' ' + req.url + ': ' + String(error)); }
+      catch { /* Still answer the request when the diagnostic log is unavailable. */ }
       if (res.headersSent) { res.destroy(); return; }
-      if (error instanceof RevokedKey) return reply(401, { error: 'API key revoked' });
       reply(500, { error: 'Could not process request' });
     }
   };

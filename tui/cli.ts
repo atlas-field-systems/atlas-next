@@ -17,10 +17,14 @@ const actions = {
   'Set Core contact timeout': async () => atlas.setCoreTimeout(Number(await ask('Milliseconds'))),
   'Create first Admin': async () => {
     const username = await ask('Username');
+    const showInput = () => execFileSync('stty', ['echo'], { stdio: 'inherit' });
+    // Ctrl-C would otherwise exit with typing still hidden.
+    const interrupted = () => { showInput(); process.exit(130); };
     execFileSync('stty', ['-echo'], { stdio: 'inherit' });
+    process.once('SIGINT', interrupted);
     let password: string;
     try { password = await ask('Password'); }
-    finally { execFileSync('stty', ['echo'], { stdio: 'inherit' }); console.log(); }
+    finally { process.off('SIGINT', interrupted); showInput(); console.log(); }
     atlas.setupAdmin(username, password);
   },
   'Install Plugin': async () => atlas.installPlugin(await plugin(), await ask('Docker image')),

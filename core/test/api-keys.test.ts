@@ -58,6 +58,22 @@ test('Admin manages program access across runs and disconnects a revoked key', a
   } finally { socket.terminate(); }
 });
 
+test('revoking a key that is both issued and configured stops it everywhere', async t => {
+  let core = await startTestCore(t);
+  execFileSync(process.execPath, ['core/setup-admin.ts', core.dataDir, 'root'], { input: 'password\n' });
+  const login = async () => {
+    const { body } = await core.commandInterface.send('/login', { username: 'root', password: 'password' });
+    assert.ok(body && typeof body === 'object' && 'session' in body && typeof body.session === 'string');
+    return core.gateway('command-key', protocolVersion, body.session);
+  };
+  const created = (await (await login()).send('/api-keys', { name: 'gateway' })).body;
+  assert.ok(created && typeof created === 'object' && 'key' in created && typeof created.key === 'string' && 'id' in created);
+  await core.close();
+  core = await startTestCore(t, core.dataDir, [created.key]);
+  assert.equal((await (await login()).call('/api-keys/' + created.id, 'DELETE')).status, 200);
+  assert.equal((await core.gateway(created.key).send('/picture')).status, 401);
+});
+
 test('a key revoked in SQLite stops receiving live events', { timeout: 5000 }, async t => {
   const core = await startTestCore(t);
   const socket = new WebSocket(new URL('/events', core.url), { ca: core.cert, headers: {

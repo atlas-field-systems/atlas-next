@@ -9,11 +9,11 @@ interface Gateway {
 export class GatewayContact {
   private readonly gateways = new Map<string, Gateway>();
   private readonly timeoutMs: number;
-  private readonly append: (event: object) => void;
+  private readonly append: (...events: object[]) => void;
 
   private readonly diagnostic: (error: unknown) => void;
 
-  constructor(timeoutMs: number, append: (event: object) => void, diagnostic: (error: unknown) => void) {
+  constructor(timeoutMs: number, append: (...events: object[]) => void, diagnostic: (error: unknown) => void) {
     this.diagnostic = diagnostic;
     this.timeoutMs = timeoutMs;
     this.append = append;
@@ -23,8 +23,11 @@ export class GatewayContact {
     return this.gateways.get(key)?.gatewayId ?? randomUUID();
   }
 
-  register(key: string, gatewayId: string) {
+  // Logs `events` together with the gateway's first contact, so a failed write records neither.
+  register(key: string, gatewayId: string, events: object[]) {
     const gateway = this.gateways.get(key) ?? { gatewayId, inContact: false };
+    this.append(...events, ...gateway.inContact ? [] : [{ type: 'gatewayContact', gatewayId: gateway.gatewayId, inContact: true }]);
+    gateway.inContact = true;
     this.gateways.set(key, gateway);
     this.heard(key);
     return gateway;

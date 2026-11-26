@@ -13,10 +13,10 @@ test('a restarted gateway re-presents its Asset and keeps the queued Task', asyn
   const task = await core.commandInterface.send('/tasks', { assetId, command: { name: 'land' } });
   assert.ok(task.body && typeof task.body === 'object' && 'taskId' in task.body);
   assert.equal((await gateway.send('/assets/' + assetId + '/queue/reports', { queue: [task.body.taskId] })).status, 200);
+  assert.equal((await gateway.send('/assets/' + assetId + '/reports/contact', { inContact: false })).status, 201);
   const queuePath = '/assets/' + assetId + '/tasks';
   const queue = await gateway.send(queuePath);
   assert.equal(queue.status, 200);
-  assert.equal((await gateway.send('/assets/' + assetId + '/reports/contact', { inContact: false })).status, 201);
 
   const restarted = core.gateway();
   const known = { assetId: gatewayMap.get(radioId) };
@@ -29,7 +29,10 @@ test('a restarted gateway re-presents its Asset and keeps the queued Task', asyn
   assert.ok(picture && typeof picture === 'object' && 'assets' in picture && Array.isArray(picture.assets));
   assert.equal(picture.assets.length, 1);
   assert.equal(picture.assets[0].assetId, assetId);
-  assert.equal(picture.assets[0].inContact, true);
+  // Re-presenting is not contact: the Asset stays as its Fieldlink last reported it (D20).
+  assert.equal(picture.assets[0].inContact, false);
+  assert.equal((await restarted.send('/assets/' + assetId + '/reports/contact', { inContact: true })).status, 201);
+  assert.partialDeepStrictEqual((await restarted.send('/picture')).body, { assets: [{ assetId, inContact: true }] });
   assert.ok(!JSON.stringify(picture).includes(radioId));
   const events = await core.events();
   assert.ok(!JSON.stringify(events).includes(radioId));

@@ -42,7 +42,7 @@ test('a connected program stores and reads an immutable binary Object', async t 
   assert.equal(events[1].objectId, objectId);
 });
 
-test('revocation during an upload prevents publication', { timeout: 5000 }, async t => {
+test('revoking a key cuts off its upload at once and publishes nothing', { timeout: 5000 }, async t => {
   const core = await startTestCore(t);
   const { readdir } = await import('node:fs/promises');
   const { dirname, join } = await import('node:path');
@@ -66,8 +66,11 @@ test('revocation during an upload prevents publication', { timeout: 5000 }, asyn
     try {
       db.prepare('INSERT INTO revoked_config VALUES (?)').run(createHash('sha256').update(core.apiKey).digest('hex'));
     } finally { db.close(); }
-    upload.end('final bytes');
-    assert.equal(await result, 401);
-    assert.deepEqual(await readdir(dir), []);
+    // The upload is never finished: Core must close it on its own.
+    await assert.rejects(result);
+    while ((await readdir(dir)).length) {
+      assert.ok(Date.now() < deadline + 2000, 'Core removed the partial upload');
+      await delay(10);
+    }
   } finally { upload.destroy(); }
 });

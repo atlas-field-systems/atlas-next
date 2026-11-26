@@ -15,10 +15,9 @@ export class AssetPicture {
 
   private readonly assets = new Map<string, { asset: Asset; gateway: string; link: ReturnType<GatewayContact['register']>; reportedContact: boolean | null }>();
 
-  register(assetId: string, description: Asset['description'], gateway: string, append: (event: object) => void) {
+  register(assetId: string, description: Asset['description'], gateway: string) {
     const gatewayId = this.contact.idForRegistration(gateway);
-    append({ type: 'registration', assetId, description, gatewayId });
-    const link = this.contact.register(gateway, gatewayId);
+    const link = this.contact.register(gateway, gatewayId, [{ type: 'registration', assetId, description, gatewayId }]);
     this.assets.set(assetId, { gateway, link, reportedContact: null, asset: { assetId, description, reports: {} } });
   }
 

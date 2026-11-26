@@ -120,7 +120,8 @@ export class Tasks {
     const order = this.readOrder(assetId, body, reply);
     if (!order) return;
     const placed = order.filter(id => this.isWaiting(id));
-    const rest = this.queueOf(assetId).wanted.filter(id => !placed.includes(id));
+    const placedIds = new Set(placed);
+    const rest = this.queueOf(assetId).wanted.filter(id => !placedIds.has(id));
     this.commit(assetId, [], { wanted: [...placed, ...rest] });
     this.queue(assetId, reply);
   }
@@ -132,8 +133,10 @@ export class Tasks {
     if (this.picture.gatewayFor(assetId) !== gateway) return reply(403, {});
     const reported = this.readOrder(assetId, body, reply);
     if (!reported) return;
-    const queued = [...this.tasks.values()].flatMap((task): Task[] =>
-      task.state === 'pending' && reported.includes(task.taskId) ? [{ ...task, state: 'queued' }] : []);
+    const queued = reported.flatMap((id): Task[] => {
+      const task = this.tasks.get(id);
+      return task?.state === 'pending' ? [{ ...task, state: 'queued' }] : [];
+    });
     this.commit(assetId, queued, { reported });
     this.queue(assetId, reply);
   }

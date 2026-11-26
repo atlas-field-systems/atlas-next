@@ -65,18 +65,19 @@ export async function handleObject(req: IncomingMessage, res: ServerResponse, da
 }
 
 export function objectRoutes(dataDir: string) {
-  const downloads = new Map<ServerResponse, string>();
+  // Open uploads and downloads, so revoking a key cuts both off at once.
+  const transfers = new Map<ServerResponse, string>();
   const routes: Route[] = [{
     path: /^\/objects(?:[/?]|$)/,
     async handle({ req, res, apiKey, requireKey, append }) {
-      if (req.method === 'GET') downloads.set(res, fingerprint(apiKey));
+      transfers.set(res, fingerprint(apiKey));
       try { await handleObject(req, res, dataDir, apiKey, requireKey, append); }
-      finally { downloads.delete(res); }
+      finally { transfers.delete(res); }
     }
   }];
   return { routes, recheck(active: (id: string) => boolean | undefined) {
-    for (const [response, key] of downloads) if (active(key) === false) response.destroy();
+    for (const [response, key] of transfers) if (active(key) === false) response.destroy();
   }, disconnect(id: string) {
-    for (const [response, key] of downloads) if (key === id) response.destroy();
+    for (const [response, key] of transfers) if (key === id) response.destroy();
   } };
 }

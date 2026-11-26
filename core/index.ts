@@ -58,7 +58,7 @@ export async function startCore(config: Config) {
     ...apiKeyRoutes(keys, accounts, id => { log.disconnect(id); objects.disconnect(id); }),
     ...accountRoutes(accounts)
   ];
-  const server = createServer(config.tls, dispatch(routes, authenticate, append, key => contact.heard(key)));
+  const server = createServer(config.tls, dispatch(routes, authenticate, append, key => contact.heard(key), run.diagnostic));
   const watcher = keys.watch(() => { log.recheck(); objects.recheck(active); });
   server.once('close', () => {
     watcher?.close();
