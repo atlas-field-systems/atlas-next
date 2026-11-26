@@ -1,7 +1,7 @@
 import { handleObject } from './objects.ts';
 import { versionMismatch } from './version.ts';
 import { randomUUID } from 'node:crypto';
-import { appendFileSync } from 'node:fs';
+import { createEventLog } from './live-events.ts';
 import { createServer, type ServerOptions } from 'node:https';
 import { once } from 'node:events';
 import { join } from 'node:path';
@@ -21,8 +21,10 @@ interface Config {
 export async function startCore(config: Config) {
   const picture = new AssetPicture();
   const accounts = new Accounts(config.dataDir);
-  const append = (event: unknown) =>
-    appendFileSync(join(config.dataDir, 'events.jsonl'), JSON.stringify(event) + '\n', { flush: true });
+  const log = createEventLog(join(config.dataDir, 'events.jsonl'));
+  const append = (event: object) => log.append(event);
+  const isAuthorized = (header?: string) => config.apiKeys.some(key =>
+    key.length > 0 && header === 'Bearer ' + key);
   const server = createServer(config.tls, async (req, res) => {
     const reply = (status: number, body: unknown) => {
       res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
@@ -33,7 +35,7 @@ export async function startCore(config: Config) {
     const programMismatch = versionMismatch('Program', req.headers['atlas-protocol-version']);
     if (programMismatch) return reply(409, programMismatch);
     if (/^\/objects(?:[/?]|$)/.test(req.url ?? '')) {
-      try { await handleObject(req, res, config.dataDir, authorized); }
+      try { await handleObject(req, res, config.dataDir, authorized, append); }
       catch { if (!res.headersSent) reply(500, { error: 'Object storage failed' }); }
       return;
     }
@@ -81,6 +83,7 @@ export async function startCore(config: Config) {
     }
   });
   server.once('close', () => accounts.close());
+  log.attach(server, isAuthorized);
   server.listen(config.port, config.host);
   await once(server, 'listening');
   return server;

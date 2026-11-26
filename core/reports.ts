@@ -17,7 +17,7 @@ export class AssetPicture {
     return { assets: Array.from(this.assets.values(), entry => entry.asset) };
   }
 
-  report(assetId: string, gateway: string, kind: string, payload: unknown, append: (event: unknown) => void) {
+  report(assetId: string, gateway: string, kind: string, payload: unknown, append: (event: object) => void) {
     const entry = this.assets.get(assetId);
     if (!entry) return { status: 404, body: { error: 'Unknown Asset' } };
     if (entry.gateway !== gateway) return { status: 403, body: { error: 'Asset belongs to another gateway' } };
