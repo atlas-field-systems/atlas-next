@@ -1,3 +1,6 @@
+import { protocolVersion } from '@atlas/protocol';
+import { once } from 'node:events';
+import { WebSocket } from 'ws';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -31,4 +34,16 @@ test('the configured gateway contact timeout applies after restart', async t => 
   const picture = (await second.commandInterface.send('/picture')).body;
   assert.ok(picture && typeof picture === 'object' && 'gateways' in picture && Array.isArray(picture.gateways));
   assert.equal(picture.gateways[0]?.inContact, false);
+});
+
+test('clean stop disconnects live event subscribers', async t => {
+  const core = await startTestCore(t);
+  const socket = new WebSocket(new URL('/events', core.url), { ca: core.cert, headers: {
+    authorization: 'Bearer ' + core.apiKey, 'atlas-protocol-version': protocolVersion
+  } });
+  try {
+    await once(socket, 'open');
+    const disconnected = once(socket, 'close', { signal: AbortSignal.timeout(2000) });
+    await Promise.all([core.close(), disconnected]);
+  } finally { socket.terminate(); }
 });

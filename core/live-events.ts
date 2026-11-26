@@ -28,10 +28,16 @@ export function createEventLog(path: string) {
       }
     },
     attach(server: Server, authenticate: (header?: string) => string | undefined) {
+      const close = server.close.bind(server);
+      server.close = callback => {
+        for (const client of sockets.clients) client.terminate();
+        return close(callback);
+      };
       server.on('upgrade', (req, socket, head) => {
         const reject = (status: number, error = STATUS_CODES[status]) =>
           socket.end('HTTP/1.1 ' + status + ' ' + STATUS_CODES[status] +
             '\r\nConnection: close\r\nContent-Type: application/json\r\n\r\n' + JSON.stringify({ error }));
+        if (!server.listening) return reject(503);
         const id = authenticate(req.headers.authorization);
         if (!id) return reject(401);
         const mismatch = versionMismatch('Program', req.headers['atlas-protocol-version']);
