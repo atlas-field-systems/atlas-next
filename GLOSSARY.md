@@ -34,3 +34,10 @@ _Avoid_: session, mission
 **Diagnostic log**:
 A program's own log for debugging. Not a shared record and not part of the event log.
 _Avoid_: debug log, trace
+
+**Registration**:
+An Asset joining a run. Core gives it an Asset ID in reply.
+_Avoid_: enrollment, pairing, provisioning
+
+**Asset ID**:
+The ID Core gives an Asset at registration. It is valid for one run only.

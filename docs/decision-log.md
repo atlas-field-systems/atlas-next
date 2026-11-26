@@ -17,10 +17,11 @@ hold the durable results; this log points to them.
 | D7 | 2026-11-26 | Does an event log last only one Core run, with nothing carried into the next? | Yes. Core tracks no past runs, assumes clean start and end, no crash recovery. The environment is the user's job | ADR-0004 |
 | D8 | 2026-11-26 | When a run ends, is its event log written out and kept? | Yes. Every log is kept: the event log and every program's diagnostic logs | `GLOSSARY.md` |
 | D9 | 2026-11-26 | Does each program keep its own diagnostic logs, with Core keeping only its event log and its own diagnostic log? | Yes. The user collects logs from each machine | this log |
+| D10 | 2026-11-26 | Does Core give each Asset a fresh ID every run? | Yes. The Asset registers, Core assigns the ID and returns it so the Asset knows its own ID | `GLOSSARY.md` |
 
 ## Open questions
 
 | # | Question | Blocks |
 | --- | --- | --- |
-| Q9 | Does Core give each Asset a fresh ID every run, with no Asset identity carried between runs? | Protocol records, registration |
+| Q10 | Does an Asset send a description of itself at registration (what it reports, what work it accepts), fixed for the run? | Protocol records, Task validation |
 | Q5 | Are gateways and Plugins in scope for this spec, and what exactly is each? | Glossary, Core API callers |
