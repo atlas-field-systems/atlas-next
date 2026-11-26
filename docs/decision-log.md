@@ -31,9 +31,12 @@ hold the durable results; this log points to them.
 | D21 | 2026-11-26 | (Owner's framing) How are the layers split? | Strategic layer: Command Interface, Core, gateways. Tactical layer: gateway to Asset through a Fieldlink, over non-IP links | `GLOSSARY.md` |
 | D22 | 2026-11-26 | Does every Asset reach Core through a gateway, even one on IP? | Yes. Worth the inefficiency so the Core API and Core-to-gateway contract are set in stone. Variation goes in Fieldlinks, such as an IP Fieldlink | ADR-0007 |
 | D23 | 2026-11-26 | Reword ADR-0002: gateways relay and report contact, never direct Assets; drop Plugins until Q5 settles? | Yes | ADR-0002 |
+| D24 | 2026-11-26 | Are Plugins out of scope for this spec? | No. Plan for Plugins early so they are not a nightmare to bolt on later. How is open (Q5) | this log |
 
 ## Open questions
 
 | # | Question | Blocks |
 | --- | --- | --- |
-| Q5 | Are Plugins in scope for this spec, and what exactly are they? (Gateways settled in D19) | Glossary, Core API callers |
+| Q5 | Do Plugins and gateways share one way of connecting to Core (register, declare what they offer), with Plugin details designed later? | Core API, ADR-0002 |
+| Q21 | Can a Plugin create Tasks for Assets ("operating"), or only answer the operator? | Plugin role, Task authority |
+| Q22 | Owner sees two near-separate systems: strategic (IP, APIs) and tactical (edge, hardware, RF). Should they get separate glossaries, specs or repos? | Repo layout, domain docs |
