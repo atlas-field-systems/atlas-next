@@ -29,11 +29,11 @@ hold the durable results; this log points to them.
 | D19 | 2026-11-26 | Are gateways and Fieldlinks part of the design? | Yes. Assets and gateways run on the edge. A gateway runs several Fieldlinks (Meshtastic, maybe custom). Same shape as atlas | `GLOSSARY.md` |
 | D20 | 2026-11-26 | Does the Fieldlink judge each Asset's contact, the gateway report it, and Core judge only the gateway's own contact? | Yes | this log |
 | D21 | 2026-11-26 | (Owner's framing) How are the layers split? | Strategic layer: Command Interface, Core, gateways. Tactical layer: gateway to Asset through a Fieldlink, over non-IP links | `GLOSSARY.md` |
+| D22 | 2026-11-26 | Does every Asset reach Core through a gateway, even one on IP? | Yes. Worth the inefficiency so the Core API and Core-to-gateway contract are set in stone. Variation goes in Fieldlinks, such as an IP Fieldlink | ADR-0007 |
 
 ## Open questions
 
 | # | Question | Blocks |
 | --- | --- | --- |
-| Q19 | Does every Asset reach Core through a gateway, even one on IP, so Core only talks to gateways and Command Interfaces? | Core API, contact, ADR-0002 |
 | Q20 | ADR-0002 says a gateway "only relays", but it now reports contact. Reword to "relays and reports contact, never directs Assets"? | ADR-0002 |
 | Q5 | Are Plugins in scope for this spec, and what exactly are they? (Gateways settled in D19) | Glossary, Core API callers |
