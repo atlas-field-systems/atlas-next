@@ -1,0 +1,6 @@
+{
+  "type": "object",
+  "required": ["inContact"],
+  "additionalProperties": false,
+  "properties": { "inContact": { "type": "boolean" } }
+}

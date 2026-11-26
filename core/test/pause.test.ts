@@ -24,9 +24,9 @@ test('the Asset confirms pause and resume independently of requests', async t =>
   for (const value of [true, false]) {
     const setting = { name: 'pause', value };
     assert.equal((await core.commandInterface.send(asset + '/settings', setting)).status, 202);
-    assert.deepEqual((await gateway.send('/picture')).body, {
-      assets: [{ assetId, description, reports: value ? {} : { settings: { pause: true } } }]
-    });
+    const picture = (await gateway.send('/picture')).body as { assets: { assetId: string; reports: unknown }[] };
+    assert.deepEqual(picture.assets.find(entry => entry.assetId === assetId)?.reports,
+      value ? {} : { settings: { pause: true } });
     if (!value) assert.equal((await run(next)).status, 409);
     assert.equal((await gateway.send(asset + '/reports/setting', setting)).status, 201);
     assert.equal((await run(first)).status, 200);

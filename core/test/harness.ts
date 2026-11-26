@@ -7,7 +7,7 @@ import { request } from 'node:https';
 import type { TestContext } from 'node:test';
 import { startCore } from '../index.ts';
 
-export async function startTestCore(t: TestContext, existingDir?: string, additionalKeys: readonly string[] = []) {
+export async function startTestCore(t: TestContext, existingDir?: string, additionalKeys: readonly string[] = [], gatewayContactTimeoutMs?: number) {
   const dataDir = existingDir ?? await mkdtemp(join(tmpdir(), 'atlas-'));
   if (!existingDir) t.after(() => rm(dataDir, { recursive: true, force: true }));
   const keyFile = join(dataDir, 'key.pem');
@@ -17,7 +17,7 @@ export async function startTestCore(t: TestContext, existingDir?: string, additi
     '-keyout', keyFile, '-out', certFile], { stdio: 'ignore' });
   const cert = await readFile(certFile);
   const apiKey = 'test-key';
-  const server = await startCore({ dataDir, apiKeys: [apiKey, 'command-key', ...additionalKeys], tls: { cert, key: await readFile(keyFile) },
+  const server = await startCore({ gatewayContactTimeoutMs, dataDir, apiKeys: [apiKey, 'command-key', ...additionalKeys], tls: { cert, key: await readFile(keyFile) },
     host: '127.0.0.1', port: 0 });
   const close = () => !server.listening ? Promise.resolve() : new Promise<void>((resolve, reject) =>
     server.close(error => error ? reject(error) : resolve()));
@@ -25,12 +25,12 @@ export async function startTestCore(t: TestContext, existingDir?: string, additi
   const address = server.address();
   if (!address || typeof address === 'string') throw new Error('Expected TCP address');
   const url = new URL('https://127.0.0.1:' + address.port);
-  function gateway(key: string | null = apiKey, programVersion = protocolVersion) {
+  function gateway(key: string | null = apiKey, programVersion = protocolVersion, session = '') {
     function call(path: string, method: string, record?: unknown, assetVersion = protocolVersion) {
       return new Promise<{ status: number | undefined; body: unknown }>((resolve, reject) => {
         const req = request(new URL(path, url), { method, ca: cert,
           headers: { ...(key === null ? {} : { authorization: 'Bearer ' + key }),
-            'atlas-protocol-version': programVersion, 'atlas-asset-protocol-version': assetVersion } }, res => {
+            'x-atlas-session': session, 'atlas-protocol-version': programVersion, 'atlas-asset-protocol-version': assetVersion } }, res => {
           let body = '';
           res.setEncoding('utf8').on('data', chunk => { body += chunk; }).on('error', reject);
           res.on('end', () => {
