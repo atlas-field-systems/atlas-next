@@ -47,7 +47,7 @@ What an Asset says it is at registration: the reports it sends and the Commands 
 _Avoid_: capabilities, manifest, profile
 
 **Command**:
-A defined kind of work, such as move to. An Asset declares which Commands it supports. A Command is the definition of a Task.
+A defined kind of work that can be completed, such as move to. An Asset declares which Commands it supports. A Command is the definition of a Task.
 _Avoid_: action, capability, verb
 
 **Task**:
