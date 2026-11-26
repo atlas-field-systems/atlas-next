@@ -1,0 +1,11 @@
+{
+  "$id": "urn:atlas:asset-description",
+  "type": "object",
+  "required": ["reports", "commands", "settings"],
+  "additionalProperties": false,
+  "properties": {
+    "reports": {"type": "array", "items": {"type": "string", "minLength": 1}},
+    "commands": {"type": "array", "items": {"type": "string", "minLength": 1}},
+    "settings": {"type": "array", "items": {"type": "string", "minLength": 1}}
+  }
+}

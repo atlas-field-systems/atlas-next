@@ -1,0 +1,45 @@
+import { execFileSync } from 'node:child_process';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { request } from 'node:https';
+import type { TestContext } from 'node:test';
+import { startCore } from '../index.ts';
+
+export async function startTestCore(t: TestContext) {
+  const dataDir = await mkdtemp(join(tmpdir(), 'atlas-'));
+  t.after(() => rm(dataDir, { recursive: true, force: true }));
+  const keyFile = join(dataDir, 'key.pem');
+  const certFile = join(dataDir, 'cert.pem');
+  execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
+    '-subj', '/CN=localhost', '-addext', 'subjectAltName=IP:127.0.0.1',
+    '-keyout', keyFile, '-out', certFile], { stdio: 'ignore' });
+  const cert = await readFile(certFile);
+  const apiKey = 'test-key';
+  const server = await startCore({ dataDir, apiKeys: [apiKey], tls: { cert, key: await readFile(keyFile) },
+    host: '127.0.0.1', port: 0 });
+  t.after(() => new Promise<void>((resolve, reject) =>
+    server.close(error => error ? reject(error) : resolve())));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Expected TCP address');
+  const url = new URL('https://127.0.0.1:' + address.port);
+  function gateway(key: string | null = apiKey) {
+    return {
+      register(record: unknown) {
+        return new Promise<{ status: number | undefined; body: unknown }>((resolve, reject) => {
+          const req = request(new URL('/registrations', url), { method: 'POST', ca: cert,
+            headers: key === null ? {} : { authorization: 'Bearer ' + key } }, res => {
+            let body = '';
+            res.setEncoding('utf8').on('data', chunk => { body += chunk; }).on('error', reject);
+            res.on('end', () => {
+              try { resolve({ status: res.statusCode, body: JSON.parse(body) }); }
+              catch (error) { reject(error); }
+            });
+          });
+          req.on('error', reject).end(JSON.stringify(record));
+        });
+      }
+    };
+  }
+  return { url, cert, dataDir, apiKey, gateway, eventLog: join(dataDir, 'events.jsonl') };
+}
