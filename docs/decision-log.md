@@ -54,11 +54,12 @@ hold the durable results; this log points to them.
 | D44 | 2026-11-26 | Are Commands defined only in Protocol, with Assets declaring only from that list? | Yes | ADR-0013 |
 | D45 | 2026-11-26 | Are a Task's states queued, running, done, failed, cancelled, with unknown only a display for out-of-contact? | Yes | this log |
 | D46 | 2026-11-26 | Add pending (sent, not yet confirmed by the Asset) before queued? | Yes. States: pending, queued, running, done, failed, cancelled | this log |
+| D47 | 2026-11-26 | Is an Asset refusing a Task recorded as failed with a reason, not a separate state? | Yes | this log |
 
 ## Open questions
 
 | # | Question | Blocks |
 | --- | --- | --- |
-| Q38 | If an Asset refuses a Task (for example, low battery), is that failed with a reason, not a separate state? | Protocol Task record |
+| Q39 | Can any connected program create, edit and delete geo features at any time during a run, each change logged as a new event? | Protocol geo feature record, Core API |
 | Q35 | Which Fieldlinks carry Objects? (Unknown, per Fieldlink) | Fieldlink contract |
 | Q26 | How are Plugins distributed and installed? (Deferred by owner) | Plugin spec |
