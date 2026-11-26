@@ -26,7 +26,8 @@ async function readJson(req: IncomingMessage, reply: Reply, handle: (body: unkno
   const chunks: Buffer[] = [];
   let length = 0;
   for await (const chunk of req) {
-    const bytes = Buffer.from(chunk);
+    const data: unknown = chunk;
+    const bytes = Buffer.isBuffer(data) ? data : Buffer.from(String(data));
     length += bytes.length;
     if (length > 1024 * 1024) return reply(413, {});
     chunks.push(bytes);

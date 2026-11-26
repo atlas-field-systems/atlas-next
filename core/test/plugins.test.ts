@@ -3,7 +3,7 @@ import { on } from 'node:events';
 import test from 'node:test';
 import { WebSocket } from 'ws';
 import { protocolVersion } from '@atlas/protocol';
-import { startTestCore } from './harness.ts';
+import { isRecord, parseJson, startTestCore } from './harness.ts';
 
 test('a Plugin registers its actions, creates a Task and records its own Observation', { timeout: 10000 }, async t => {
   const core = await startTestCore(t, undefined, ['plugin-key']);
@@ -24,10 +24,14 @@ test('a Plugin registers its actions, creates a Task and records its own Observa
   });
   try {
     const events = on(socket, 'message');
-    const next = async () => JSON.parse((await events.next()).value?.[0].toString());
+    const next = async () => {
+      const event = parseJson(String((await events.next()).value?.[0]));
+      assert.ok(isRecord(event));
+      return event;
+    };
     const { cursor: _first, ...registered } = await next();
     assert.deepEqual(registered, { type: 'pluginRegistration', pluginId, actions });
-    let event;
+    let event: Record<string, unknown>;
     do { event = await next(); } while (event.kind !== 'observation');
     const { cursor: _last, ...observed } = event;
     assert.deepEqual(observed, { type: 'report', kind: 'observation', pluginId, payload });

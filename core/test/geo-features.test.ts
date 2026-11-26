@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { request } from 'node:https';
 import test from 'node:test';
 import { protocolVersion } from '@atlas/protocol';
-import { startTestCore } from './harness.ts';
+import { isRecord, parseJson, startTestCore } from './harness.ts';
 
 test('clients and gateways share geo features and preserve each change in order', async t => {
   const client = 'client';
@@ -20,11 +20,13 @@ test('clients and gateways share geo features and preserve each change in order'
   }
   const point = { kind: 'point', vertices: [{ latitude: 30, longitude: 50 }] };
   const line = { kind: 'line', vertices: [...point.vertices, { latitude: 31, longitude: 50 }] };
-  const expected = [];
+  const expected: object[] = [];
   for (const [creator, editor] of [[core.apiKey, client], [client, core.apiKey]]) {
     const created = await call(creator, 'POST', '/geo-features', point);
     assert.equal(created.status, 201);
-    const { featureId } = JSON.parse(created.body);
+    const body = parseJson(created.body);
+    assert.ok(isRecord(body) && typeof body.featureId === 'string');
+    const { featureId } = body;
     const path = '/geo-features/' + featureId;
     assert.equal((await call(editor, 'PUT', path, null)).status, 400);
     assert.deepEqual(await call(editor, 'PUT', path, line), { status: 204, body: '' });

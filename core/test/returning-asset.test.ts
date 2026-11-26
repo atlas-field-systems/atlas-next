@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { startTestCore } from './harness.ts';
+import { isRecord, startTestCore } from './harness.ts';
 
 test('a restarted gateway re-presents its Asset and keeps the queued Task', async t => {
   const core = await startTestCore(t);
@@ -26,11 +26,9 @@ test('a restarted gateway re-presents its Asset and keeps the queued Task', asyn
   assert.deepEqual(await restarted.register(known), { status: 200, body: { assetId } });
   assert.deepEqual(await restarted.send(queuePath), queue);
   const picture = (await restarted.send('/picture')).body;
-  assert.ok(picture && typeof picture === 'object' && 'assets' in picture && Array.isArray(picture.assets));
-  assert.equal(picture.assets.length, 1);
-  assert.equal(picture.assets[0].assetId, assetId);
   // Re-presenting is not contact: the Asset stays as its Fieldlink last reported it (D20).
-  assert.equal(picture.assets[0].inContact, false);
+  assert.partialDeepStrictEqual(picture, { assets: [{ assetId, inContact: false }] });
+  assert.ok(isRecord(picture) && Array.isArray(picture.assets) && picture.assets.length === 1);
   assert.equal((await restarted.send('/assets/' + assetId + '/reports/contact', { inContact: true })).status, 201);
   assert.partialDeepStrictEqual((await restarted.send('/picture')).body, { assets: [{ assetId, inContact: true }] });
   assert.ok(!JSON.stringify(picture).includes(radioId));
