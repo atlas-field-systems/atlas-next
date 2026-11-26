@@ -3,10 +3,18 @@ import type { Route } from './routing.ts';
 import { randomUUID } from 'node:crypto';
 import { validate } from '@atlas/protocol';
 import type { AssetPicture } from './reports.ts';
-import type { Tasks } from './tasks.ts';
+import type { GatewayContact } from './contact.ts';
 
-export function registrationRoutes(picture: AssetPicture, tasks: Tasks): Route[] {
+export function registrationRoutes(picture: AssetPicture, contact: GatewayContact): Route[] {
   return [{
+    method: 'POST', path: /^\/gateways\/registrations$/,
+    handle({ apiKey, append, reply }) {
+      const gatewayId = contact.idForRegistration(apiKey);
+      append({ type: 'gatewayRegistration', gatewayId });
+      contact.register(apiKey, gatewayId);
+      reply(201, { gatewayId });
+    }
+  }, {
     method: 'POST', path: /^\/registrations$/,
     handle({ req, apiKey, append, reply, versionMismatch, withJson }) {
       const mismatch = versionMismatch('Asset', req.headers['atlas-asset-protocol-version']);
@@ -27,7 +35,6 @@ export function registrationRoutes(picture: AssetPicture, tasks: Tasks): Route[]
         // The Protocol validator checked the full description before the event was accepted.
         const { description } = registration as { description: Parameters<AssetPicture['register']>[1] };
         picture.register(assetId, description, apiKey, append);
-        tasks.assets.set(assetId, { commands: description.commands, gateway: apiKey });
         reply(201, { assetId });
       });
     }

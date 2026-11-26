@@ -33,13 +33,12 @@ export async function startCore(config: Config) {
   const append = (event: object) => log.append(event);
   const contact = new GatewayContact(gatewayContactTimeout(config.dataDir, config.gatewayContactTimeoutMs), append);
   const picture = new AssetPicture(contact);
-  const tasks = new Tasks(append, assetId => picture.get(assetId)?.reports.settings?.pause === true,
-    assetId => picture.inContact(assetId) === false);
+  const tasks = new Tasks(append, picture);
   const keys = new ApiKeys(config.dataDir, config.apiKeys);
   const authenticate = (header?: string) => keys.authenticate(header);
   const routes = [
     ...pluginRoutes(),
-    ...registrationRoutes(picture, tasks),
+    ...registrationRoutes(picture, contact),
     ...pauseRoutes(picture),
     ...reportRoutes(picture),
     ...taskRoutes(tasks),

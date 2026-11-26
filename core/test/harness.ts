@@ -1,3 +1,5 @@
+import { once } from 'node:events';
+import { WebSocket } from 'ws';
 import { protocolVersion } from '@atlas/protocol';
 import { execFileSync } from 'node:child_process';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
@@ -6,6 +8,23 @@ import { join } from 'node:path';
 import { request } from 'node:https';
 import { after, type TestContext } from 'node:test';
 import { startCore } from '../index.ts';
+
+export async function eventLogEntries(url: URL, cert: Buffer, key: string) {
+  const socket = new WebSocket(new URL('/events?after=0', url), { ca: cert, headers: {
+    authorization: 'Bearer ' + key, 'atlas-protocol-version': protocolVersion
+  } });
+  const entries: Record<string, unknown>[] = [];
+  socket.on('message', data => entries.push(JSON.parse(data.toString())));
+  const signal = AbortSignal.timeout(5000);
+  try {
+    await once(socket, 'open', { signal });
+    // Core queues the catch-up frames before it can answer this ping.
+    const caughtUp = once(socket, 'pong', { signal });
+    socket.ping();
+    await caughtUp;
+    return entries;
+  } finally { socket.terminate(); }
+}
 
 const temporaryDirs: string[] = [];
 after(async () => {
@@ -51,5 +70,5 @@ export async function startTestCore(t: TestContext, existingDir?: string, additi
     return { call, send, register: (record: unknown, assetVersion = protocolVersion) =>
       call('/registrations', 'POST', record, assetVersion) };
   }
-  return { close, url, cert, dataDir, apiKey, gateway, commandInterface: gateway('command-key'), eventLog: server.eventLog };
+  return { events: () => eventLogEntries(url, cert, apiKey), close, url, cert, dataDir, apiKey, gateway, commandInterface: gateway('command-key'), eventLog: server.eventLog };
 }

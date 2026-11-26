@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import { startTestCore } from './harness.ts';
 
 test('Operator sends a supported Task and the gateway reports its progress', async t => {
@@ -24,7 +23,7 @@ test('Operator sends a supported Task and the gateway reports its progress', asy
   for (const state of ['queued', 'running', 'done']) {
     assert.equal((await gateway.send(route, { state })).status, 200);
   }
-  const events = (await readFile(core.eventLog, 'utf8')).trim().split('\n').map(line => JSON.parse(line));
+  const events = await core.events();
   assert.deepEqual(events.slice(1).map(event => event.state), ['pending', 'queued', 'running', 'done']);
 });
 
@@ -39,7 +38,8 @@ test('Asset refusal ends a pending Task and logs the reason', async t => {
   assert.equal((await gateway.send(route, { state: 'failed' })).status, 400);
   assert.equal((await gateway.send(route, { state: 'failed', reason: 'Landing area obstructed' })).status, 200);
   assert.equal((await gateway.send(route, { state: 'queued' })).status, 409);
-  const last = JSON.parse((await readFile(core.eventLog, 'utf8')).trim().split('\n').pop() ?? '');
+  const last = (await core.events()).at(-1);
+  assert.ok(last);
   assert.equal(last.state, 'failed');
   assert.equal(last.reason, 'Landing area obstructed');
 });

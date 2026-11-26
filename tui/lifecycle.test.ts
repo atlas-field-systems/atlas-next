@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { protocolVersion } from '@atlas/protocol';
-import { startTestCore } from '../core/test/harness.ts';
+import { eventLogEntries, startTestCore } from '../core/test/harness.ts';
 import { Installation } from './lifecycle.ts';
 
 test('Core serves authenticated HTTPS from Compose and stops on request', async t => {
@@ -45,14 +45,27 @@ test('Core serves authenticated HTTPS from Compose and stops on request', async 
   t.after(() => execFileSync('docker', ['image', 'rm', fixture]));
   atlas.installPlugin('sensor', fixture);
   const runs = join(dir, 'data/runs');
-  const log = join(runs, readdirSync(runs)[0], 'events.jsonl');
+  const cert = readFileSync(join(dir, 'cert.pem'));
   for (const action of ['observe', 'observe-$region']) {
     atlas.setPluginSettings('sensor', { action });
     atlas.startPlugin('sensor');
-    for (let i = 0; i < 50 && !readFileSync(log, 'utf8').includes(action); i++) await setTimeout(100);
-    assert.ok(readFileSync(log, 'utf8').includes(JSON.stringify([action])));
+    async function registered() {
+      return (await eventLogEntries(new URL(url), cert, key)).some(event =>
+        event.type === 'pluginRegistration' && Array.isArray(event.actions) && event.actions.includes(action));
+    }
+    for (let i = 0; i < 50 && !await registered(); i++) await setTimeout(100);
+    assert.ok(await registered());
     atlas.stopPlugin('sensor');
   }
+  const pluginKey = JSON.parse(readFileSync(join(dir, 'plugin-sensor.json'), 'utf8'))
+    .services['plugin-sensor'].environment.ATLAS_API_KEY;
+  atlas.removePlugin('sensor');
+  const status = execFileSync('curl', ['-sS', '-o', '/dev/null', '-w', '%{http_code}',
+    '--cacert', join(dir, 'cert.pem'), '-H', 'Authorization: Bearer ' + pluginKey,
+    '-H', 'atlas-protocol-version: ' + protocolVersion, url + '/picture'], { encoding: 'utf8' });
+  assert.equal(status, '401');
+  assert.ok(!readdirSync(dir).includes('plugin-sensor.json'));
+  assert.equal(execFileSync('docker', ['ps', '-aq', '--filter', 'ancestor=' + fixture], { encoding: 'utf8' }).trim(), '');
   atlas.setCoreTimeout(500);
   atlas.update();
   assert.equal(readdirSync(runs).length, 2);

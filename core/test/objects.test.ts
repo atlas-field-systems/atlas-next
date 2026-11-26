@@ -2,7 +2,6 @@ import { protocolVersion } from '@atlas/protocol';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { request } from 'node:https';
-import { readFile } from 'node:fs/promises';
 import { startTestCore } from './harness.ts';
 
 test('a connected program stores and reads an immutable binary Object', async t => {
@@ -27,16 +26,16 @@ test('a connected program stores and reads an immutable binary Object', async t 
   const path = '/objects/' + objectId;
   assert.equal((await call('PUT', path, Buffer.from('replacement'))).status, 405);
   assert.deepEqual((await call('GET', path)).body, bytes);
-  const event = JSON.parse(await readFile(core.eventLog, 'utf8'));
+  const event = (await core.events())[0];
   assert.equal(event.objectId, objectId);
   assert.equal(event.name, 'photo.jpg');
   assert.equal(event.size, 3);
   assert.ok(event.addedBy && event.addedBy !== core.apiKey);
-  assert.ok(Number.isFinite(Date.parse(event.timestamp)));
+  assert.ok(Number.isFinite(Date.parse(String(event.timestamp))));
   assert.equal((await call("DELETE", path)).status, 204);
   assert.equal((await call("GET", path)).status, 404);
   assert.equal((await call("DELETE", path)).status, 404);
-  const events = (await readFile(core.eventLog, "utf8")).trim().split("\n").map(line => JSON.parse(line));
+  const events = await core.events();
   assert.equal(events.length, 2);
   assert.deepEqual(events[0], event);
   assert.equal(events[1].type, "objectDeleted");

@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import { request } from 'node:https';
 import test from 'node:test';
 import { protocolVersion } from '@atlas/protocol';
@@ -33,6 +32,5 @@ test('clients and gateways share geo features and preserve each change in order'
     assert.equal((await call(editor, 'PUT', path, point)).status, 404);
     expected.push(...[point, line, null].map(geometry => ({ type: 'geoFeature', featureId, geometry })));
   }
-  const rows = (await readFile(core.eventLog, 'utf8')).trim().split('\n');
-  assert.deepEqual(rows.map(row => JSON.parse(row)), expected);
+  assert.deepEqual(await core.events(), expected.map((event, index) => ({ ...event, cursor: index + 1 })));
 });

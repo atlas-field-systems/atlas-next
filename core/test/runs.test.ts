@@ -14,7 +14,7 @@ test('clean stop keeps the logs and the next run starts fresh', async t => {
   assert.equal(previous.status, 201);
   await first.close();
   const second = await startTestCore(t, first.dataDir);
-  assert.equal(await readFile(second.eventLog, 'utf8'), '');
+  assert.deepEqual(await second.events(), []);
   const picture = (await second.gateway().send('/picture')).body;
   assert.ok(picture && typeof picture === 'object' && 'assets' in picture);
   assert.deepEqual(picture.assets, []);

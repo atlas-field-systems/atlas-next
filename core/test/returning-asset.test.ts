@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import { startTestCore } from './harness.ts';
 
 test('a restarted gateway re-presents its Asset and keeps the queued Task', async t => {
@@ -32,7 +31,7 @@ test('a restarted gateway re-presents its Asset and keeps the queued Task', asyn
   assert.equal(picture.assets[0].assetId, assetId);
   assert.equal(picture.assets[0].inContact, true);
   assert.ok(!JSON.stringify(picture).includes(radioId));
-  const log = await readFile(core.eventLog, 'utf8');
-  assert.ok(!log.includes(radioId));
-  assert.equal(log.trim().split('\n').filter(line => JSON.parse(line).type === 'registration').length, 1);
+  const events = await core.events();
+  assert.ok(!JSON.stringify(events).includes(radioId));
+  assert.equal(events.filter(event => event.type === 'registration').length, 1);
 });

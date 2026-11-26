@@ -1,8 +1,8 @@
 import { execFileSync } from 'node:child_process';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { ApiKeys } from '../core/api-keys.ts';
+import { ApiKeys, fingerprint } from '../core/api-keys.ts';
 
 function save(path: string, value: unknown) {
   const temp = path + '.' + randomUUID();
@@ -71,6 +71,16 @@ export class Installation {
           volumes: [join(this.dir, 'cert.pem') + ':/tls/cert.pem:ro'] } } });
       } catch (error) { keys.revoke(credential.id); throw error; }
     } finally { keys.close(); }
+  }
+  removePlugin(name: string) {
+    const id = this.plugin(name);
+    const path = join(this.dir, id + '.json');
+    const config = JSON.parse(readFileSync(path, 'utf8'));
+    this.compose(['rm', '--stop', '--force', id]);
+    const keys = new ApiKeys(join(this.dir, 'data'), []);
+    try { keys.revoke(fingerprint(config.services[id].environment.ATLAS_API_KEY)); }
+    finally { keys.close(); }
+    unlinkSync(path);
   }
   setPluginSettings(name: string, settings: unknown) {
     const id = this.plugin(name);
