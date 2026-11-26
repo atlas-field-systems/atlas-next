@@ -28,39 +28,39 @@ test('Core sends the whole order it wants and shows the order the Asset reports'
 
   const a = await create();
   const b = await create();
-  assert.deepEqual(await view(), { queue: [], wanted: [a, b], pending: true, stale: false });
+  assert.deepEqual(await view(), { queue: [], wanted: [a, b], awaitingAsset: true, stale: false });
   assert.equal(await state(a), 'pending');
 
   assert.equal((await operator.send(path + '/reports', { queue: [a, b] })).status, 403);
   assert.equal((await report([a, a])).status, 400);
   assert.equal((await report(['unknown'])).status, 400);
   assert.equal((await report([a, b])).status, 200);
-  assert.deepEqual(await view(), { queue: [a, b], wanted: [a, b], pending: false, stale: false });
+  assert.deepEqual(await view(), { queue: [a, b], wanted: [a, b], awaitingAsset: false, stale: false });
   assert.equal(await state(b), 'queued');
 
   assert.equal((await operator.call(path, 'PUT', { queue: [b, b] })).status, 400);
   assert.equal((await operator.call(path, 'PUT', { order: [b, a] })).status, 400);
   assert.equal((await operator.call(path, 'PUT', { queue: ['unknown'] })).status, 400);
   assert.equal((await operator.call(path, 'PUT', { queue: [b, a] })).status, 200);
-  assert.deepEqual(await view(), { queue: [a, b], wanted: [b, a], pending: true, stale: false });
+  assert.deepEqual(await view(), { queue: [a, b], wanted: [b, a], awaitingAsset: true, stale: false });
   assert.equal((await report([b, a])).status, 200);
-  assert.deepEqual(await view(), { queue: [b, a], wanted: [b, a], pending: false, stale: false });
+  assert.deepEqual(await view(), { queue: [b, a], wanted: [b, a], awaitingAsset: false, stale: false });
 
   // A Task the Asset leaves out shows as a difference, and its state never moves backward.
   assert.equal((await report([b])).status, 200);
-  assert.deepEqual(await view(), { queue: [b], wanted: [b, a], pending: true, stale: false });
+  assert.deepEqual(await view(), { queue: [b], wanted: [b, a], awaitingAsset: true, stale: false });
   assert.equal(await state(a), 'queued');
 
   assert.equal((await gateway.send('/tasks/' + b + '/reports', { state: 'running' })).status, 200);
-  assert.deepEqual(await view(), { queue: [], wanted: [a], pending: true, stale: false });
+  assert.deepEqual(await view(), { queue: [], wanted: [a], awaitingAsset: true, stale: false });
   assert.equal((await report([b, a])).status, 200);
-  assert.deepEqual(await view(), { queue: [a], wanted: [a], pending: false, stale: false });
+  assert.deepEqual(await view(), { queue: [a], wanted: [a], awaitingAsset: false, stale: false });
   assert.equal(await state(b), 'running');
 
   // An out-of-date order still applies: the running Task drops out, the new Task goes last.
   const c = await create();
   assert.equal((await operator.call(path, 'PUT', { queue: [b, a] })).status, 200);
-  assert.deepEqual(await view(), { queue: [a], wanted: [a, c], pending: true, stale: false });
+  assert.deepEqual(await view(), { queue: [a], wanted: [a, c], awaitingAsset: true, stale: false });
 
   const events = await core.events();
   const wanted = events.filter(event => event.type === 'wantedOrder').map(event => event.queue);

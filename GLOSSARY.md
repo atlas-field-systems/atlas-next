@@ -59,7 +59,7 @@ An Asset's ordered list of Tasks. The Asset runs them one at a time, in order, a
 _Avoid_: schedule, plan
 
 **Wanted order**:
-The order Operators want an Asset's Task queue in. Core sends it whole to the gateway each time it changes. The Task queue shows pending while it differs from the order the Asset reports holding.
+The order Operators want an Asset's Task queue in. Core sends it whole to the gateway each time it changes. The Task queue shows awaiting Asset while it differs from the order the Asset reports holding.
 _Avoid_: desired queue, target order
 
 **Out of contact**:

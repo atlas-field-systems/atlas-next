@@ -102,7 +102,7 @@ export class Tasks {
   queue(assetId: string, reply: Reply) {
     if (!this.picture.get(assetId)) return reply(404, {});
     const { wanted, reported } = this.queueOf(assetId);
-    reply(200, { queue: reported, wanted, pending: !same(wanted, reported), stale: this.picture.inContact(assetId) === false });
+    reply(200, { queue: reported, wanted, awaitingAsset: !same(wanted, reported), stale: this.picture.inContact(assetId) === false });
   }
 
   // An Operator sets the whole wanted order. Last write wins: Tasks that started or finished

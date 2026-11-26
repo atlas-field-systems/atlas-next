@@ -9,5 +9,5 @@ Core's job ends at the gateway: it sends the whole Task queue order it wants for
 
 ## Consequences
 
-- ADR-0006 still holds: the shared picture shows the Asset's reported order, with a pending marker while it differs from the order Core wants.
+- ADR-0006 still holds: the shared picture shows the Asset's reported order, marked awaiting Asset while it differs from the wanted order.
 - A Task the Asset leaves out of its reported order shows as a difference, so the operator sees it instead of it vanishing.
