@@ -24,10 +24,9 @@ export async function startTestCore(t: TestContext) {
   if (!address || typeof address === 'string') throw new Error('Expected TCP address');
   const url = new URL('https://127.0.0.1:' + address.port);
   function gateway(key: string | null = apiKey) {
-    return {
-      register(record: unknown) {
+    function call(path: string, method: string, record?: unknown) {
         return new Promise<{ status: number | undefined; body: unknown }>((resolve, reject) => {
-          const req = request(new URL('/registrations', url), { method: 'POST', ca: cert,
+          const req = request(new URL(path, url), { method, ca: cert,
             headers: key === null ? {} : { authorization: 'Bearer ' + key } }, res => {
             let body = '';
             res.setEncoding('utf8').on('data', chunk => { body += chunk; }).on('error', reject);
@@ -38,8 +37,8 @@ export async function startTestCore(t: TestContext) {
           });
           req.on('error', reject).end(JSON.stringify(record));
         });
-      }
-    };
+    }
+    return { call, register: (record: unknown) => call('/registrations', 'POST', record) };
   }
   return { url, cert, dataDir, apiKey, gateway, eventLog: join(dataDir, 'events.jsonl') };
 }

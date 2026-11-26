@@ -1,9 +1,15 @@
+import setting from './setting.json' with { type: 'json' };
+import battery from './battery.json' with { type: 'json' };
+import position from './position.json' with { type: 'json' };
 import { Ajv } from 'ajv';
 import assetDescription from './asset-description.json' with { type: 'json' };
 import registration from './registration.json' with { type: 'json' };
 
 const ajv = new Ajv({ allErrors: true });
 const validators = {
+  setting: ajv.compile(setting),
+  battery: ajv.compile(battery),
+  position: ajv.compile(position),
   assetDescription: ajv.compile(assetDescription),
   registration: ajv.compile(registration),
 };
