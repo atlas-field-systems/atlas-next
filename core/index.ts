@@ -1,6 +1,6 @@
 import { versionMismatch } from './version.ts';
 import { randomUUID } from 'node:crypto';
-import { appendFileSync } from 'node:fs';
+import { createEventLog } from './live-events.ts';
 import { createServer, type ServerOptions } from 'node:https';
 import { once } from 'node:events';
 import { join } from 'node:path';
@@ -15,13 +15,14 @@ interface Config {
 }
 
 export async function startCore(config: Config) {
+  const log = createEventLog(join(config.dataDir, 'events.jsonl'));
+  const authorized = (header?: string) => config.apiKeys.some(key =>
+    key.length > 0 && header === 'Bearer ' + key);
   const server = createServer(config.tls, async (req, res) => {
     const reply = (status: number, body: unknown) => {
       res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
     };
-    const authorized = config.apiKeys.some(key =>
-      key.length > 0 && req.headers.authorization === 'Bearer ' + key);
-    if (!authorized) return reply(401, { error: 'Valid API key required' });
+    if (!authorized(req.headers.authorization)) return reply(401, { error: 'Valid API key required' });
     const programMismatch = versionMismatch('Program', req.headers['atlas-protocol-version']);
     if (programMismatch) return reply(409, programMismatch);
     if (req.method !== 'POST' || req.url !== '/registrations') return reply(404, {});
@@ -46,12 +47,13 @@ export async function startCore(config: Config) {
       if (reasons.length || typeof registration !== 'object' || registration === null) return reply(400, { reasons });
       const assetId = randomUUID();
       const event = { type: 'registration', assetId, ...registration };
-      appendFileSync(join(config.dataDir, 'events.jsonl'), JSON.stringify(event) + '\n', { flush: true });
+      log.append(event);
       reply(201, { assetId });
     } catch {
       reply(500, { error: 'Could not record registration' });
     }
   });
+  log.attach(server, authorized);
   server.listen(config.port, config.host);
   await once(server, 'listening');
   return server;
