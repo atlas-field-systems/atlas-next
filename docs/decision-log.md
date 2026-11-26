@@ -18,10 +18,11 @@ hold the durable results; this log points to them.
 | D8 | 2026-11-26 | When a run ends, is its event log written out and kept? | Yes. Every log is kept: the event log and every program's diagnostic logs | `GLOSSARY.md` |
 | D9 | 2026-11-26 | Does each program keep its own diagnostic logs, with Core keeping only its event log and its own diagnostic log? | Yes. The user collects logs from each machine | this log |
 | D10 | 2026-11-26 | Does Core give each Asset a fresh ID every run? | Yes. The Asset registers, Core assigns the ID and returns it so the Asset knows its own ID | `GLOSSARY.md` |
+| D11 | 2026-11-26 | Does an Asset send a description of itself at registration, fixed for the run, which Core uses to reject work it can't do? | Yes | `GLOSSARY.md` |
 
 ## Open questions
 
 | # | Question | Blocks |
 | --- | --- | --- |
-| Q10 | Does an Asset send a description of itself at registration (what it reports, what work it accepts), fixed for the run? | Protocol records, Task validation |
+| Q11 | Is a Task the only unit of work: one Task for one Asset, with no plans grouping Tasks? | Protocol records, Core API |
 | Q5 | Are gateways and Plugins in scope for this spec, and what exactly is each? | Glossary, Core API callers |
