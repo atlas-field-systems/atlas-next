@@ -1,9 +1,13 @@
+import objectDeletedSchema from './object-deleted.json' with { type: 'json' };
+import objectSchema from './object.json' with { type: 'json' };
 import { Ajv } from 'ajv';
 import assetDescription from './asset-description.json' with { type: 'json' };
 import registration from './registration.json' with { type: 'json' };
 
 const ajv = new Ajv({ allErrors: true });
 const validators = {
+  objectDeleted: ajv.compile(objectDeletedSchema),
+  object: ajv.compile(objectSchema),
   assetDescription: ajv.compile(assetDescription),
   registration: ajv.compile(registration),
 };
