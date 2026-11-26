@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync, readFileSync } from 'node:fs';
+import { appendFileSync } from 'node:fs';
 import type { Server } from 'node:https';
 import { STATUS_CODES } from 'node:http';
 import { WebSocket, WebSocketServer } from 'ws';
@@ -6,7 +6,7 @@ import { versionMismatch } from './version.ts';
 
 export function createEventLog(path: string) {
   // The one-based line number is stable for the lifetime of this run's log.
-  const history = existsSync(path) ? readFileSync(path, 'utf8').split('\n').filter(Boolean) : [];
+  const history: string[] = [];
   const sockets = new WebSocketServer({ noServer: true });
   const identities = new WeakMap<WebSocket, string>();
   function message(line: string, cursor: number) {
