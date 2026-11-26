@@ -1,0 +1,20 @@
+# atlas-next
+
+One person in a field watches Assets and sends them work.
+
+## Language
+
+**Asset**:
+A drone, sensor, or other equipment that Atlas watches and sends work to.
+_Avoid_: device, vehicle, node
+
+**Protocol**:
+The definitions of the shared records every part of Atlas builds and checks, plus the one validator for them. It does not define how programs talk.
+_Avoid_: schema, wire format
+
+**Core**:
+The server that keeps the shared picture and serves the Core API.
+_Avoid_: backend, hub
+
+**Core API**:
+How other programs talk to Core. Owned by Core, not Protocol.
