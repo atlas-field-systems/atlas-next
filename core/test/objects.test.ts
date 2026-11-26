@@ -1,3 +1,4 @@
+import { protocolVersion } from '@atlas/protocol';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { request } from 'node:https';
@@ -9,7 +10,7 @@ test('a connected program stores and reads an immutable binary Object', async t 
   function call(method: string, path: string, bytes?: Buffer) {
     return new Promise<{status?: number, body: Buffer}>((resolve, reject) => {
       const req = request(new URL(path, core.url), { method, ca: core.cert,
-        headers: { authorization: 'Bearer ' + core.apiKey } }, async res => {
+        headers: { 'atlas-protocol-version': protocolVersion, authorization: 'Bearer ' + core.apiKey } }, async res => {
         try {
           const chunks: Buffer[] = [];
           for await (const chunk of res) chunks.push(Buffer.from(chunk));
