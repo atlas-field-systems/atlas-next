@@ -18,3 +18,11 @@ _Avoid_: backend, hub
 
 **Core API**:
 How other programs talk to Core. Owned by Core, not Protocol.
+
+**Event log**:
+The append-only record of every shared record Core has accepted.
+_Avoid_: history, audit log
+
+**Shared picture**:
+The current state of every Asset, Task, and place, built from the event log.
+_Avoid_: state, world model

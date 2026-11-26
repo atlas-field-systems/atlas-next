@@ -13,10 +13,11 @@ hold the durable results; this log points to them.
 | D3 | 2026-11-26 | Is atlas-next the same product as atlas, rebuilt from scratch? | Yes. atlas is reference only | ADR-0001 |
 | D4 | 2026-11-26 | Does Protocol own only shared record shapes, and Core own the server and Core API? | Yes | `GLOSSARY.md` |
 | D5 | 2026-11-26 | Does every program talk only to Core, never directly to each other? | Yes | ADR-0002 |
+| D6 | 2026-11-26 | Does Core keep every shared record in one append-only event log, and build the shared picture from it? | Yes | ADR-0003, `GLOSSARY.md` |
 
 ## Open questions
 
 | # | Question | Blocks |
 | --- | --- | --- |
-| Q4 | Does Core keep every shared record in one append-only event log, and build the shared picture from it? | Core storage, Reset |
+| Q6 | Does an event log last only one Core run, archived when Core stops, with nothing carried into the next run? | Core storage, Asset identity |
 | Q5 | Are gateways and Plugins in scope for this spec, and what exactly is each? | Glossary, Core API callers |
