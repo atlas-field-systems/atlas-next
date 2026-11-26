@@ -46,10 +46,11 @@ hold the durable results; this log points to them.
 | D36 | 2026-11-26 | Is the first Admin created with a one-time setup command on Core's machine? | Yes | this log |
 | D37 | 2026-11-26 | (Owner) How does Core run? | In Docker, and every Plugin in Docker. Layout delegated: one Compose project, one container for Core and one per Plugin (working choice) | ADR-0012 |
 | D38 | 2026-11-26 | (Owner) How is Core managed? | A TUI: install it with one command, then use it to install, start, update Core and pick which Plugins are installed and running | ADR-0012 |
+| D39 | 2026-11-26 | Does the TUI manage only Core's machine, with accounts and API keys managed by Admins through the Core API? | Yes, and the TUI also sets Core's and each Plugin's settings | `GLOSSARY.md` |
 
 ## Open questions
 
 | # | Question | Blocks |
 | --- | --- | --- |
-| Q30 | Does the TUI manage only Core's machine (install, start, stop, update, Plugins, first Admin), with accounts and API keys managed by Admins through the Core API? | TUI scope, Core API |
+| Q31 | Do Core settings take effect only when Core restarts (a new run), while a Plugin's settings take effect when that Plugin restarts, mid-run? | Core config, Plugin lifecycle |
 | Q26 | How are Plugins distributed and installed? (Deferred by owner) | Plugin spec |

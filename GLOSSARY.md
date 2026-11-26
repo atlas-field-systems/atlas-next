@@ -98,3 +98,7 @@ _Avoid_: spectator, user, pilot
 
 **Admin**:
 An Operator who can also manage administrative data: create, view and revoke API keys, and create and remove accounts and set their roles.
+
+**TUI**:
+The terminal app on Core's machine that installs, starts, stops and updates Core, installs and runs Plugins, sets their settings, and creates the first Admin.
+_Avoid_: CLI, installer, launcher
