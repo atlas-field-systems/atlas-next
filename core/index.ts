@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { validate } from '@atlas/protocol';
 
 import { AssetPicture } from './reports.ts';
+import { Accounts } from './accounts.ts';
 
 interface Config {
   dataDir: string;
@@ -19,6 +20,7 @@ interface Config {
 
 export async function startCore(config: Config) {
   const picture = new AssetPicture();
+  const accounts = new Accounts(config.dataDir);
   const append = (event: unknown) =>
     appendFileSync(join(config.dataDir, 'events.jsonl'), JSON.stringify(event) + '\n', { flush: true });
   const server = createServer(config.tls, async (req, res) => {
@@ -37,8 +39,9 @@ export async function startCore(config: Config) {
     }
     if (req.method === 'GET' && req.url === '/picture') return reply(200, picture.snapshot());
     const report = /^\/assets\/([^/]+)\/reports\/([^/]+)$/.exec(req.url ?? '');
-    if (req.method !== 'POST' || (!report && req.url !== '/registrations')) return reply(404, {});
-    if (!report) {
+    const accountRoutes = ['/login', '/accounts/create', '/accounts/remove', '/accounts/role', '/accounts/password'];
+    if (req.method !== 'POST' || (!report && req.url !== '/registrations' && !accountRoutes.includes(req.url ?? ''))) return reply(404, {});
+    if (req.url === '/registrations') {
       const assetMismatch = versionMismatch('Asset', req.headers['atlas-asset-protocol-version']);
       if (assetMismatch) return reply(409, assetMismatch);
     }
@@ -61,6 +64,10 @@ export async function startCore(config: Config) {
         const result = picture.report(report[1], authorized, report[2], registration, append);
         return reply(result.status, result.body);
       }
+      if (req.url && req.url !== '/registrations') {
+        const session = req.headers['x-atlas-session'];
+        return await accounts.handle(req.url, registration, typeof session === 'string' ? session : undefined, reply);
+      }
       const reasons = validate('registration', registration);
       if (reasons.length || typeof registration !== 'object' || registration === null) return reply(400, { reasons });
       const assetId = randomUUID();
@@ -70,9 +77,10 @@ export async function startCore(config: Config) {
       picture.register(assetId, (registration as { description: Parameters<AssetPicture['register']>[1] }).description, authorized);
       reply(201, { assetId });
     } catch {
-      reply(500, { error: 'Could not record event' });
+      reply(500, { error: 'Could not process request' });
     }
   });
+  server.once('close', () => accounts.close());
   server.listen(config.port, config.host);
   await once(server, 'listening');
   return server;

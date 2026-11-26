@@ -7,9 +7,9 @@ import { protocolVersion } from '@atlas/protocol';
 import type { TestContext } from 'node:test';
 import { startCore } from '../index.ts';
 
-export async function startTestCore(t: TestContext) {
-  const dataDir = await mkdtemp(join(tmpdir(), 'atlas-'));
-  t.after(() => rm(dataDir, { recursive: true, force: true }));
+export async function startTestCore(t: TestContext, existingDir?: string) {
+  const dataDir = existingDir ?? await mkdtemp(join(tmpdir(), 'atlas-'));
+  if (!existingDir) t.after(() => rm(dataDir, { recursive: true, force: true }));
   const keyFile = join(dataDir, 'key.pem');
   const certFile = join(dataDir, 'cert.pem');
   execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
@@ -19,8 +19,9 @@ export async function startTestCore(t: TestContext) {
   const apiKey = 'test-key';
   const server = await startCore({ dataDir, apiKeys: [apiKey], tls: { cert, key: await readFile(keyFile) },
     host: '127.0.0.1', port: 0 });
-  t.after(() => new Promise<void>((resolve, reject) =>
-    server.close(error => error ? reject(error) : resolve())));
+  const close = () => !server.listening ? Promise.resolve() : new Promise<void>((resolve, reject) =>
+    server.close(error => error ? reject(error) : resolve()));
+  t.after(close);
   const address = server.address();
   if (!address || typeof address === 'string') throw new Error('Expected TCP address');
   const url = new URL('https://127.0.0.1:' + address.port);
@@ -43,5 +44,5 @@ export async function startTestCore(t: TestContext) {
     return { call, register: (record: unknown, assetVersion = protocolVersion) =>
       call('/registrations', 'POST', record, assetVersion) };
   }
-  return { url, cert, dataDir, apiKey, gateway, eventLog: join(dataDir, 'events.jsonl') };
+  return { close, url, cert, dataDir, apiKey, gateway, eventLog: join(dataDir, 'events.jsonl') };
 }
