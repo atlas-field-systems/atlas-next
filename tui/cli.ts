@@ -1,0 +1,42 @@
+#!/usr/bin/env node
+import { createInterface } from 'node:readline/promises';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { Installation } from './lifecycle.ts';
+
+const atlas = new Installation(process.env.ATLAS_HOME ?? join(homedir(), '.atlas'));
+const terminal = createInterface({ input: process.stdin, output: process.stdout, terminal: false });
+const ask = (label: string) => terminal.question(label + '> ');
+const plugin = () => ask('Plugin name');
+const actions = {
+  'Install Core': () => atlas.install(),
+  'Start Core': () => atlas.start(),
+  'Stop Core': () => atlas.stop(),
+  'Update Core': () => atlas.update(),
+  'Set Core contact timeout': async () => atlas.setCoreTimeout(Number(await ask('Milliseconds'))),
+  'Create first Admin': async () => {
+    const username = await ask('Username');
+    execFileSync('stty', ['-echo'], { stdio: 'inherit' });
+    let password: string;
+    try { password = await ask('Password'); }
+    finally { execFileSync('stty', ['echo'], { stdio: 'inherit' }); console.log(); }
+    atlas.setupAdmin(username, password);
+  },
+  'Install Plugin': async () => atlas.installPlugin(await plugin(), await ask('Docker image')),
+  'Start Plugin': async () => atlas.startPlugin(await plugin()),
+  'Stop Plugin': async () => atlas.stopPlugin(await plugin()),
+  'Set Plugin settings': async () => atlas.setPluginSettings(await plugin(), JSON.parse(await ask('Settings JSON')))
+};
+try {
+  const menu = Object.entries(actions);
+  while (true) {
+    console.log(menu.map(([name], i) => (i + 1) + '. ' + name).join('\n'));
+    const choice = await ask('Select or q to quit');
+    if (choice === 'q') break;
+    const action = menu[Number(choice) - 1];
+    if (!action) continue;
+    try { await action[1](); console.log('Done'); }
+    catch (error) { console.error(error instanceof Error ? error.message : error); }
+  }
+} finally { terminal.close(); }
