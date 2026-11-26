@@ -40,7 +40,7 @@ An Asset joining a run. Core gives it an Asset ID in reply.
 _Avoid_: enrollment, pairing, provisioning
 
 **Asset ID**:
-The ID Core gives an Asset at registration. It is valid for one run only.
+The ID Core gives an Asset at registration. It is valid for one run only, and kept if the Asset drops out and returns within the run.
 
 **Asset description**:
 What an Asset says it is at registration: the reports it sends, and the Commands and Asset settings it supports. Fixed for the run.

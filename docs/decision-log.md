@@ -71,11 +71,12 @@ hold the durable results; this log points to them.
 | D61 | 2026-11-26 | (Owner) How big is Protocol, and who changes it? | Minimal, so it is easy to read, verify and review. Every Protocol change is run by the owner. Softened later: small is preferred, not required | `AGENTS.md` |
 | D62 | 2026-11-26 | Add a CI check that comments on any PR touching Protocol, built with the first Protocol files? | Yes | this log |
 | D63 | 2026-11-26 | Does a reconnecting program catch up by reading the event log from the last event it saw, within the run? | Yes | this log |
+| D64 | 2026-11-26 | Within a run, does a returning Asset keep its Asset ID and Task queue? | Yes | `GLOSSARY.md` |
 
 ## Open questions
 
 | # | Question | Blocks |
 | --- | --- | --- |
-| Q54 | Within a run, if an Asset drops out and comes back (or its gateway restarts), does it keep its Asset ID and Task queue rather than registering as new? | Registration, Fieldlink contract |
+| Q55 | Does the gateway (via its Fieldlink) recognize a returning Asset and map it to its Asset ID, so Core never knows radio identities? | Fieldlink contract, Core API |
 | Q35 | Which Fieldlinks carry Objects? (Unknown, per Fieldlink) | Fieldlink contract |
 | Q26 | How are Plugins distributed and installed? (Deferred by owner) | Plugin spec |
