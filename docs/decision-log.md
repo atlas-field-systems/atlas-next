@@ -70,11 +70,12 @@ hold the durable results; this log points to them.
 | D60 | 2026-11-26 | Do Assets first report position (altitude, heading), battery, and Asset settings' values, each defined in Protocol? | Yes | this log |
 | D61 | 2026-11-26 | (Owner) How big is Protocol, and who changes it? | Minimal, so it is easy to read, verify and review. Every Protocol change is run by the owner. Softened later: small is preferred, not required | `AGENTS.md` |
 | D62 | 2026-11-26 | Add a CI check that comments on any PR touching Protocol, built with the first Protocol files? | Yes | this log |
+| D63 | 2026-11-26 | Does a reconnecting program catch up by reading the event log from the last event it saw, within the run? | Yes | this log |
 
 ## Open questions
 
 | # | Question | Blocks |
 | --- | --- | --- |
-| Q53 | When a program reconnects to Core, does it catch up by reading the event log from the last event it saw, within the same run? | Core API |
+| Q54 | Within a run, if an Asset drops out and comes back (or its gateway restarts), does it keep its Asset ID and Task queue rather than registering as new? | Registration, Fieldlink contract |
 | Q35 | Which Fieldlinks carry Objects? (Unknown, per Fieldlink) | Fieldlink contract |
 | Q26 | How are Plugins distributed and installed? (Deferred by owner) | Plugin spec |
