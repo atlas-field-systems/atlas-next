@@ -55,18 +55,24 @@ export class Installation {
         volumes: [file('data') + ':/data', ...['bootstrap.key', 'key.pem', 'cert.pem'].map(f => file(f) + ':/tls/' + f + ':ro')] } } });
     this.compose(['build', 'core']);
   }
-  start() { this.compose(['up', '-d', '--wait', 'core']); }
-  stop() { this.compose(['stop', 'core']); }
-  update() {
+  private migrateCoreDockerfile() {
     const path = join(this.dir, 'core.json');
     const config: unknown = JSON.parse(readFileSync(path, 'utf8'));
-    if (isRecord(config) && isRecord(config.services) && isRecord(config.services.core)) {
-      const build = config.services.core.build;
-      if (isRecord(build) && build.dockerfile === 'tui/Dockerfile') {
-        build.dockerfile = dockerfile;
-        save(path, config);
-      }
-    }
+    if (!isRecord(config) || !isRecord(config.services) || !isRecord(config.services.core)) return;
+    const build = config.services.core.build;
+    if (!isRecord(build) || build.dockerfile !== 'tui/Dockerfile' || typeof build.context !== 'string') return;
+    const context = resolve(this.dir, build.context);
+    if (existsSync(join(context, build.dockerfile)) || !existsSync(join(context, dockerfile))) return;
+    build.dockerfile = dockerfile;
+    save(path, config);
+  }
+  start() {
+    this.migrateCoreDockerfile();
+    this.compose(['up', '-d', '--wait', 'core']);
+  }
+  stop() { this.compose(['stop', 'core']); }
+  update() {
+    this.migrateCoreDockerfile();
     this.compose(['build', 'core']);
     this.compose(['up', '-d', '--wait', '--force-recreate', 'core']);
   }

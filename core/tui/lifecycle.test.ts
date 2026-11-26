@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { setTimeout } from 'node:timers/promises';
 import { randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
@@ -19,6 +19,15 @@ test('Core serves authenticated HTTPS from Compose and stops on request', async 
   const atlas = new Installation(dir, 0);
   t.after(() => { try { atlas.down(); } finally { rmSync(dir, { recursive: true, force: true }); } });
   atlas.install();
+  const checkout = join(import.meta.dirname, '../..');
+  const composeFile = join(dir, 'core.json');
+  function useLegacyBuild(context: string) {
+    const config: unknown = JSON.parse(readFileSync(composeFile, 'utf8'), (key, value: unknown) =>
+      key === 'build' ? { context, dockerfile: 'tui/Dockerfile' } : value);
+    writeFileSync(composeFile, JSON.stringify(config));
+  }
+  atlas.down();
+  useLegacyBuild(checkout);
   atlas.start();
   const url = atlas.url();
   const key = readFileSync(join(dir, 'bootstrap.key'), 'utf8');
@@ -67,11 +76,21 @@ test('Core serves authenticated HTTPS from Compose and stops on request', async 
   assert.ok(!readdirSync(dir).includes('plugin-sensor.json'));
   assert.equal(execFileSync('docker', ['ps', '-aq', '--filter', 'ancestor=' + fixture], { encoding: 'utf8' }).trim(), '');
   atlas.setCoreTimeout(500);
-  // Existing installations retained the old Dockerfile path in their generated Compose file.
-  const composeFile = join(dir, 'core.json');
-  writeFileSync(composeFile, readFileSync(composeFile, 'utf8').replace('core/server/Dockerfile', 'tui/Dockerfile'));
+  useLegacyBuild(checkout);
   atlas.update();
   assert.equal(readdirSync(runs).length, 2);
+
+  // Keep building from the installation's saved checkout when its old Dockerfile still exists.
+  const legacyCheckout = join(dir, 'checkout');
+  for (const path of ['package.json', 'package-lock.json', 'core/server', 'core/tui/package.json', 'protocol']) {
+    cpSync(join(checkout, path), join(legacyCheckout, path), { recursive: true });
+  }
+  mkdirSync(join(legacyCheckout, 'tui'));
+  cpSync(join(checkout, 'core/server/Dockerfile'), join(legacyCheckout, 'tui/Dockerfile'));
+  rmSync(join(legacyCheckout, 'core/server/Dockerfile'));
+  useLegacyBuild(legacyCheckout);
+  atlas.update();
+  assert.equal(readdirSync(runs).length, 3);
   const updatedUrl = atlas.url();
   atlas.stop();
   assert.throws(() => execFileSync('curl', ['-s', '--cacert', join(dir, 'cert.pem'), updatedUrl]));
