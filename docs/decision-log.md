@@ -65,12 +65,12 @@ hold the durable results; this log points to them.
 | D55 | 2026-11-26 | Are the first Commands move to, hold, return home, capture photo? | Move to, return home, takeoff, land. Not hold: a Command must be completable, and hold never completes | `GLOSSARY.md` |
 | D56 | 2026-11-26 | Is capture photo a first Command? | No | this log |
 | D57 | 2026-11-26 | Is stopping and waiting a pause (an Asset setting), not a Task, with the Asset holding and starting no Task while paused? | Yes | `GLOSSARY.md` |
+| D58 | 2026-11-26 | While paused, does the in-progress Task stay running and continue on unpause, with no paused Task state? | Yes | this log |
 
 ## Open questions
 
 | # | Question | Blocks |
 | --- | --- | --- |
-| Q49 | While an Asset is paused, does its in-progress Task stay running (and continue on unpause), rather than getting a paused state of its own? | Task states |
 | Q50 | Are Asset settings, like pause, defined only in Protocol, as Commands are? | Protocol, Asset description |
 | Q35 | Which Fieldlinks carry Objects? (Unknown, per Fieldlink) | Fieldlink contract |
 | Q26 | How are Plugins distributed and installed? (Deferred by owner) | Plugin spec |
