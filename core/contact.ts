@@ -21,7 +21,7 @@ export class GatewayContact {
   }
 
   register(key: string, gatewayId: string) {
-    const gateway = this.gateways.get(key) ?? { gatewayId, inContact: true };
+    const gateway = this.gateways.get(key) ?? { gatewayId, inContact: false };
     this.gateways.set(key, gateway);
     this.heard(key);
     return gateway;

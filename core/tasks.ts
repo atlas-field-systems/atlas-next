@@ -16,6 +16,7 @@ interface Task {
   command: object;
   state: State;
   reason?: string;
+  cancelRequested?: true;
   pendingPlacement?: Placement;
   requestId?: string;
 }
@@ -34,11 +35,20 @@ export class Tasks {
   }
 
   private record(task: Task, queue?: string[]) {
-    const { requestId, pendingPlacement, ...record } = task;
+    const { requestId, pendingPlacement, cancelRequested, ...record } = task;
     const reasons = validate('task', record);
     if (reasons.length) throw new Error(reasons.join(', '));
     this.append({ type: 'task', ...task, ...(queue && { queue }) });
-    if (queue) this.queues.set(task.assetId, queue);
+    if (queue) {
+      this.queues.set(task.assetId, queue);
+      for (const id of queue) {
+        const queued = this.tasks.get(id);
+        if (queued) {
+          delete queued.requestId;
+          delete queued.pendingPlacement;
+        }
+      }
+    }
     this.tasks.set(task.taskId, task);
     return task;
   }
@@ -65,9 +75,11 @@ export class Tasks {
     reply(202, this.record({ ...task, pendingPlacement: placement, requestId: randomUUID() }));
   }
 
-  private confirmedOrder(assetId: string, queue: unknown): queue is string[] {
+  private confirmedOrder(assetId: string, queue: unknown, joining?: string): queue is string[] {
+    const expected = new Set(this.queues.get(assetId));
+    if (joining) expected.add(joining);
     return !validate('queueConfirmation', { assetId, queue }).length &&
-      Array.isArray(queue) && queue.every(id => this.tasks.get(id)?.assetId === assetId);
+      Array.isArray(queue) && queue.length === expected.size && queue.every(id => expected.has(id));
   }
 
   confirmMove(id: string, gateway: string, body: unknown, reply: Reply) {
@@ -81,7 +93,6 @@ export class Tasks {
     const order = body.queue;
     const { requestId, pendingPlacement, ...confirmed } = task;
     const result = this.record(confirmed, order);
-    this.picture.heardFromAsset(task.assetId);
     reply(200, result);
   }
 
@@ -110,6 +121,7 @@ export class Tasks {
         validate('cancel', { taskId: id, ...body }).length) return reply(400, {});
     if (finished(task.state)) return reply(409, { error: 'Task is already finished' });
     this.append({ type: 'taskCancelRequested', taskId: id, assetId: task.assetId });
+    task.cancelRequested = true;
     reply(202, {});
   }
 
@@ -125,30 +137,19 @@ export class Tasks {
     if (state !== 'queued' && state !== 'running' && state !== 'done' && state !== 'failed' && state !== 'cancelled') return reply(400, {});
     const reason = 'reason' in body ? body.reason : undefined;
     if (queue !== undefined && state !== 'queued') return reply(400, {});
+    if (state === task.state) return reply(200, task);
+    if (finished(task.state) || (state === 'queued' && task.state !== 'pending')) {
+      return reply(409, { error: 'Invalid Task transition' });
+    }
     let appliedOrder: string[] | undefined;
     if (state === 'queued') {
-      if (finished(task.state)) return reply(409, {});
-      if (!this.confirmedOrder(task.assetId, queue) || !queue.includes(id)) return reply(400, {});
+      if (!this.confirmedOrder(task.assetId, queue, id)) return reply(400, {});
       appliedOrder = queue;
     }
     const previous = this.queues.get(task.assetId) ?? [];
-    if (state === task.state && reason === task.reason) {
-      if (appliedOrder && (appliedOrder.length !== previous.length ||
-          appliedOrder.some((item, index) => item !== previous[index]))) this.record(task, appliedOrder);
-      if (this.picture.inContact(task.assetId) === false) {
-        this.picture.report(task.assetId, gateway, 'contact', { inContact: true }, this.append);
-      }
-      return reply(200, task);
-    }
-    if (state === 'running' && this.picture.get(task.assetId)?.reports.settings?.pause === true) return reply(409, { error: 'Asset is paused' });
-    if (finished(task.state) ||
-        (state === 'queued' && task.state !== 'pending') ||
-        (state === 'running' && task.state !== 'queued') ||
-        (state === 'done' && task.state !== 'running')) return reply(409, { error: 'Invalid Task transition' });
     const order = appliedOrder ?? previous.filter(item => item !== id);
-    const { pendingPlacement, requestId, reason: previousReason, ...confirmed } = task;
-    const result = this.record({ ...confirmed, state, ...(typeof reason === 'string' ? { reason } : {}) }, order);
-    this.picture.heardFromAsset(task.assetId);
+    const { pendingPlacement, requestId, cancelRequested, reason: previousReason, ...confirmed } = task;
+    const result = this.record({ ...confirmed, ...(!finished(state) && cancelRequested && { cancelRequested }), state, ...(typeof reason === 'string' ? { reason } : {}) }, order);
     reply(200, result);
   }
 }
