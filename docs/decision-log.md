@@ -23,10 +23,11 @@ hold the durable results; this log points to them.
 | D13 | 2026-11-26 | Does the Asset own its Task queue and decide order? | Partly. The Asset holds an ordered list and runs Tasks in that sequence. It never reorders or optimizes them. How the order is set is open (Q13) | `GLOSSARY.md` |
 | D14 | 2026-11-26 | Is Task order explicit, with the operator placing each Task in the queue and new Tasks at the end by default? | Yes | this log |
 | D15 | 2026-11-26 | Is the Asset's copy of its Task queue the truth, with reorders pending until the Asset confirms? | Yes | ADR-0006 |
+| D16 | 2026-11-26 | Can the operator cancel any unfinished Task, with the Asset deciding how to stop safely and confirming? | Yes | this log |
 
 ## Open questions
 
 | # | Question | Blocks |
 | --- | --- | --- |
-| Q15 | Can the operator cancel any unfinished Task, with the Asset deciding how to stop safely and reporting when it has? | Protocol records, Task states |
+| Q16 | When Core loses contact with an Asset, does it show that Asset's Tasks as "unknown" (not failed, not done) until the Asset reports again? | Task states, shared picture |
 | Q5 | Are gateways and Plugins in scope for this spec, and what exactly is each? | Glossary, Core API callers |
