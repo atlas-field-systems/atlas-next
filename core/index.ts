@@ -1,3 +1,4 @@
+import { versionMismatch } from './version.ts';
 import { randomUUID } from 'node:crypto';
 import { appendFileSync } from 'node:fs';
 import { createServer, type ServerOptions } from 'node:https';
@@ -26,11 +27,17 @@ export async function startCore(config: Config) {
     const authorized = config.apiKeys.find(key =>
       key.length > 0 && req.headers.authorization === 'Bearer ' + key);
     if (!authorized) return reply(401, { error: 'Valid API key required' });
+    const programMismatch = versionMismatch('Program', req.headers['atlas-protocol-version']);
+    if (programMismatch) return reply(409, programMismatch);
     const url = req.url ?? '';
     const assetId = /^\/assets\/([^/]+)\/tasks$/.exec(url)?.[1];
     if (req.method === 'GET' && assetId) return tasks.list(assetId, reply);
     const taskId = /^\/tasks\/([^/]+)\/reports$/.exec(url)?.[1];
     if (req.method !== 'POST' || (url !== '/registrations' && url !== '/tasks' && !taskId)) return reply(404, {});
+    if (url === '/registrations') {
+      const mismatch = versionMismatch('Asset', req.headers['atlas-asset-protocol-version']);
+      if (mismatch) return reply(409, mismatch);
+    }
     try {
       const chunks: Buffer[] = [];
       let length = 0;

@@ -6,7 +6,7 @@ import { startTestCore } from './harness.ts';
 test('Operator sends a supported Task and the gateway reports its progress', async t => {
   const core = await startTestCore(t);
   const gateway = core.gateway();
-  const operator = core.gateway('command-key');
+  const operator = core.commandInterface;
   const registered = await gateway.register({ description: { commands: ['land'], reports: [], settings: [] } });
   const registration = registered.body;
   assert.ok(registration && typeof registration === 'object' && 'assetId' in registration);
@@ -26,4 +26,20 @@ test('Operator sends a supported Task and the gateway reports its progress', asy
   }
   const events = (await readFile(core.eventLog, 'utf8')).trim().split('\n').map(line => JSON.parse(line));
   assert.deepEqual(events.slice(1).map(event => event.state), ['pending', 'queued', 'running', 'done']);
+});
+
+test('Asset refusal ends a pending Task and logs the reason', async t => {
+  const core = await startTestCore(t);
+  const gateway = core.gateway();
+  const { body } = await gateway.register({ description: { commands: ['land'], reports: [], settings: [] } });
+  assert.ok(body && typeof body === 'object' && 'assetId' in body);
+  const { body: task } = await core.commandInterface.send('/tasks', { assetId: body.assetId, command: { name: 'land' } });
+  assert.ok(task && typeof task === 'object' && 'taskId' in task);
+  const route = '/tasks/' + task.taskId + '/reports';
+  assert.equal((await gateway.send(route, { state: 'failed' })).status, 400);
+  assert.equal((await gateway.send(route, { state: 'failed', reason: 'Landing area obstructed' })).status, 200);
+  assert.equal((await gateway.send(route, { state: 'queued' })).status, 409);
+  const last = JSON.parse((await readFile(core.eventLog, 'utf8')).trim().split('\n').pop() ?? '');
+  assert.equal(last.state, 'failed');
+  assert.equal(last.reason, 'Landing area obstructed');
 });

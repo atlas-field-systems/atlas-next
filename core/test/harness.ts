@@ -1,3 +1,4 @@
+import { protocolVersion } from '@atlas/protocol';
 import { execFileSync } from 'node:child_process';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -23,11 +24,12 @@ export async function startTestCore(t: TestContext) {
   const address = server.address();
   if (!address || typeof address === 'string') throw new Error('Expected TCP address');
   const url = new URL('https://127.0.0.1:' + address.port);
-  function gateway(key: string | null = apiKey) {
-    function send(path: string, record?: unknown) {
+  function gateway(key: string | null = apiKey, programVersion = protocolVersion) {
+    function send(path: string, record?: unknown, assetVersion = protocolVersion) {
         return new Promise<{ status: number | undefined; body: unknown }>((resolve, reject) => {
           const req = request(new URL(path, url), { method: record === undefined ? 'GET' : 'POST', ca: cert,
-            headers: key === null ? {} : { authorization: 'Bearer ' + key } }, res => {
+            headers: { ...(key === null ? {} : { authorization: 'Bearer ' + key }),
+              'atlas-protocol-version': programVersion, 'atlas-asset-protocol-version': assetVersion } }, res => {
             let body = '';
             res.setEncoding('utf8').on('data', chunk => { body += chunk; }).on('error', reject);
             res.on('end', () => {
@@ -38,7 +40,7 @@ export async function startTestCore(t: TestContext) {
           req.on('error', reject).end(JSON.stringify(record));
         });
     }
-    return { send, register: (record: unknown) => send('/registrations', record) };
+    return { send, register: (record: unknown, assetVersion = protocolVersion) => send('/registrations', record, assetVersion) };
   }
-  return { url, cert, dataDir, apiKey, gateway, eventLog: join(dataDir, 'events.jsonl') };
+  return { url, cert, dataDir, apiKey, gateway, commandInterface: gateway('command-key'), eventLog: join(dataDir, 'events.jsonl') };
 }
