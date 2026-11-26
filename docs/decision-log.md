@@ -42,10 +42,11 @@ hold the durable results; this log points to them.
 | D32 | 2026-11-26 | Can an admin change accounts and API keys during a run, taking effect at once? | Yes | this log |
 | D33 | 2026-11-26 | (Owner) What account roles exist? | Two for now: Admin (creates, views, revokes API keys) and Spectator (cannot touch API keys). Otherwise identical | `GLOSSARY.md` |
 | D34 | 2026-11-26 | Rename Spectator to Operator, since it can still request work? | Yes. "Spectator" stays free for a future watch-only role | `GLOSSARY.md` |
+| D35 | 2026-11-26 | Does only an Admin manage accounts (create, remove, set role), with Operators changing only their own password? | Yes | `GLOSSARY.md` |
 
 ## Open questions
 
 | # | Question | Blocks |
 | --- | --- | --- |
-| Q28 | Who manages accounts (create, remove, set role)? Admin only? | Core API, admin |
+| Q29 | On a fresh install, does the user create the first Admin with a one-time setup command on Core's machine? | Core setup |
 | Q26 | How are Plugins distributed and installed? (Deferred by owner) | Plugin spec |

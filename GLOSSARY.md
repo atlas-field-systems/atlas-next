@@ -93,8 +93,8 @@ What a gateway, Command Interface or Plugin presents to connect to Core. Plugins
 _Avoid_: token, credential
 
 **Operator**:
-An account role that watches Assets and requests work. Cannot manage API keys.
+An account role that watches Assets and requests work. Cannot manage administrative data, except its own password.
 _Avoid_: spectator, user, pilot
 
 **Admin**:
-An Operator who can also create, view and revoke API keys.
+An Operator who can also manage administrative data: create, view and revoke API keys, and create and remove accounts and set their roles.
