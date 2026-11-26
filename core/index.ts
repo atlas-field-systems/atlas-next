@@ -1,3 +1,4 @@
+import { pluginRoutes } from './plugins.ts';
 import { createEventLog } from './live-events.ts';
 import { createServer, type ServerOptions } from 'node:https';
 import { once } from 'node:events';
@@ -29,6 +30,7 @@ export async function startCore(config: Config) {
   const authenticate = (header?: string) => config.apiKeys.find(key =>
     key.length > 0 && header === 'Bearer ' + key);
   const routes = [
+    ...pluginRoutes(),
     ...registrationRoutes(picture, tasks),
     ...pauseRoutes(picture),
     ...reportRoutes(picture),
