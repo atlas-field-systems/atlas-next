@@ -1,3 +1,5 @@
+import manifest from "./package.json" with { type: "json" };
+export const protocolVersion = manifest.version;
 import setting from './setting.json' with { type: 'json' };
 import battery from './battery.json' with { type: 'json' };
 import position from './position.json' with { type: 'json' };
