@@ -1,3 +1,4 @@
+import type { GatewayContact } from './contact.ts';
 import type { Route } from './routing.ts';
 import { validate } from '@atlas/protocol';
 
@@ -8,14 +9,23 @@ interface Asset {
 }
 
 export class AssetPicture {
-  private readonly assets = new Map<string, { asset: Asset; gateway: string }>();
+  private readonly contact: GatewayContact;
 
-  register(assetId: string, description: Asset['description'], gateway: string) {
-    this.assets.set(assetId, { gateway, asset: { assetId, description, reports: {} } });
+  constructor(contact: GatewayContact) { this.contact = contact; }
+
+  private readonly assets = new Map<string, { asset: Asset; gateway: string; link: ReturnType<GatewayContact['register']>; reportedContact: boolean | null }>();
+
+  register(assetId: string, description: Asset['description'], gateway: string, append: (event: object) => void) {
+    const gatewayId = this.contact.idForRegistration(gateway);
+    append({ type: 'registration', assetId, description, gatewayId });
+    const link = this.contact.register(gateway, gatewayId);
+    this.assets.set(assetId, { gateway, link, reportedContact: null, asset: { assetId, description, reports: {} } });
   }
 
   snapshot() {
-    return { assets: Array.from(this.assets.values(), entry => entry.asset) };
+    return { gateways: this.contact.snapshot(), assets: Array.from(this.assets.values(), entry => ({
+      ...entry.asset, gatewayId: entry.link.gatewayId, inContact: entry.link.inContact ? entry.reportedContact : false
+    })) };
   }
 
   report(assetId: string, gateway: string, kind: string, payload: unknown, append: (event: object) => void) {
@@ -23,6 +33,14 @@ export class AssetPicture {
     if (!entry) return { status: 404, body: { error: 'Unknown Asset' } };
     if (entry.gateway !== gateway) return { status: 403, body: { error: 'Asset belongs to another gateway' } };
     const { asset } = entry;
+    if (kind === 'contact') {
+      const reasons = validate('contact', payload);
+      if (reasons.length || !payload || typeof payload !== 'object' || !('inContact' in payload) ||
+          typeof payload.inContact !== 'boolean') return { status: 400, body: { reasons } };
+      append({ type: 'report', assetId, kind, payload });
+      entry.reportedContact = payload.inContact;
+      return { status: 201, body: {} };
+    }
     if (!asset.description.reports.includes(kind) || (kind !== 'setting' && kind !== 'position' && kind !== 'battery')) {
       return { status: 400, body: { error: 'Unsupported report kind' } };
     }

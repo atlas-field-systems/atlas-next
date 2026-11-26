@@ -15,11 +15,9 @@ export function registrationRoutes(picture: AssetPicture, tasks: Tasks): Route[]
         const reasons = validate('registration', registration);
         if (reasons.length || typeof registration !== 'object' || registration === null) return reply(400, { reasons });
         const assetId = randomUUID();
-        const event = { type: 'registration', assetId, ...registration };
-        append(event);
         // The Protocol validator checked the full description before the event was accepted.
         const { description } = registration as { description: Parameters<AssetPicture['register']>[1] };
-        picture.register(assetId, description, apiKey);
+        picture.register(assetId, description, apiKey, append);
         tasks.assets.set(assetId, { commands: description.commands, gateway: apiKey });
         reply(201, { assetId });
       });

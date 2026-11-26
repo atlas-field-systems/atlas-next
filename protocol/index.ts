@@ -4,6 +4,7 @@ import objectSchema from './object.json' with { type: 'json' };
 import manifest from "./package.json" with { type: "json" };
 export const protocolVersion = manifest.version;
 import setting from './setting.json' with { type: 'json' };
+import contact from './contact.json' with { type: 'json' };
 import battery from './battery.json' with { type: 'json' };
 import position from './position.json' with { type: 'json' };
 import { Ajv } from 'ajv';
@@ -17,6 +18,7 @@ const validators = {
   objectDeleted: ajv.compile(objectDeletedSchema),
   object: ajv.compile(objectSchema),
   setting: ajv.compile(setting),
+  contact: ajv.compile(contact),
   battery: ajv.compile(battery),
   position: ajv.compile(position),
   command: ajv.compile(command),
