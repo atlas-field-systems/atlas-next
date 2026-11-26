@@ -16,7 +16,10 @@ test('gateway reports update only the declared Asset capabilities', async t => {
   }
   assert.equal((await gateway.call(path + 'battery', 'POST', { percent: 10 })).status, 400);
   assert.equal((await gateway.call(path + 'setting', 'POST', { name: 'other', value: true })).status, 400);
-  assert.deepEqual((await gateway.call('/picture', 'GET')).body, {
-    assets: [{ assetId: body.assetId, description, reports: { position, settings: { pause: false } } }],
+  const picture = (await gateway.call('/picture', 'GET')).body as {gateways: {gatewayId: string}[]};
+  const gatewayId = picture.gateways[0].gatewayId;
+  assert.deepEqual(picture, {
+    gateways: [{ gatewayId, inContact: true }],
+    assets: [{ gatewayId, inContact: null, assetId: body.assetId, description, reports: { position, settings: { pause: false } } }],
   });
 });

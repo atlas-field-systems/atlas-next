@@ -12,7 +12,10 @@ import { pauseRoutes } from './pause.ts';
 import { Tasks, taskRoutes } from './tasks.ts';
 import { Accounts, accountRoutes } from './accounts.ts';
 
+import { GatewayContact } from './contact.ts';
+
 interface Config {
+  gatewayContactTimeoutMs?: number;
   dataDir: string;
   apiKeys: readonly string[];
   tls: Pick<ServerOptions, 'cert' | 'key'>;
@@ -21,10 +24,11 @@ interface Config {
 }
 
 export async function startCore(config: Config) {
-  const picture = new AssetPicture();
   const accounts = new Accounts(config.dataDir);
   const log = createEventLog(join(config.dataDir, 'events.jsonl'));
   const append = (event: object) => log.append(event);
+  const contact = new GatewayContact(config.gatewayContactTimeoutMs ?? 30_000, append);
+  const picture = new AssetPicture(contact);
   const tasks = new Tasks(append, assetId => picture.get(assetId)?.reports.settings?.pause === true);
   const authenticate = (header?: string) => config.apiKeys.find(key =>
     key.length > 0 && header === 'Bearer ' + key);
@@ -37,8 +41,9 @@ export async function startCore(config: Config) {
     ...geoFeatureRoutes(append),
     ...accountRoutes(accounts)
   ];
-  const server = createServer(config.tls, dispatch(routes, authenticate, append));
+  const server = createServer(config.tls, dispatch(routes, authenticate, append, key => contact.heard(key)));
   server.once('close', () => accounts.close());
+  server.once('close', () => contact.close());
   log.attach(server, header => Boolean(authenticate(header)));
   server.listen(config.port, config.host);
   await once(server, 'listening');

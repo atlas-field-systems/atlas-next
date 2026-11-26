@@ -38,7 +38,7 @@ async function readJson(req: IncomingMessage, reply: Reply, handle: (body: unkno
 }
 
 export function dispatch(routes: Route[], authenticate: (header?: string) => string | undefined,
-  append: Context['append']): RequestListener {
+  append: Context['append'], heard: (key: string) => void): RequestListener {
   return async (req, res) => {
     const reply: Reply = (status, body) => {
       res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
@@ -48,6 +48,7 @@ export function dispatch(routes: Route[], authenticate: (header?: string) => str
     const mismatch = versionMismatch('Program', req.headers['atlas-protocol-version']);
     if (mismatch) return reply(409, mismatch);
     try {
+      heard(apiKey);
       for (const route of routes) {
         if (route.method && route.method !== req.method) continue;
         const match = route.path.exec(req.url ?? '');
