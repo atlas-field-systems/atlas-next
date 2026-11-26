@@ -25,7 +25,6 @@ owner confirms it here.
 
 - Commit as `the-Drunken-coder` with `183743141+the-Drunken-coder@users.noreply.github.com`.
 - Never put a personal name or email in any file, commit, or PR. Refer to "the owner".
-- Open a PR only when the owner asks.
 
 ## Agent skills
 
