@@ -73,6 +73,8 @@ hold the durable results; this log points to them.
 | D63 | 2026-11-26 | Does a reconnecting program catch up by reading the event log from the last event it saw, within the run? | Yes | this log |
 | D64 | 2026-11-26 | Within a run, does a returning Asset keep its Asset ID and Task queue? | Yes | `GLOSSARY.md` |
 | D65 | 2026-11-26 | Does the gateway map radio identity to Asset ID, so Core never knows radio identities? | Yes | ADR-0017 |
+| D66 | 2026-11-26 | Shared understanding reached; turn it into a spec? | Yes | Issue #1 |
+| D67 | 2026-11-26 | Test seams: the Core API end to end (real Core, fake clients) and the Protocol validator? | Yes | Issue #1 |
 
 ## Open questions
 
