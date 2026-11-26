@@ -26,7 +26,10 @@ export class Tasks {
   private tasks = new Map<string, Task>();
   private append: (event: object) => void;
 
-  constructor(append: (event: object) => void) {
+  private readonly isPaused: (assetId: string) => boolean;
+
+  constructor(append: (event: object) => void, isPaused: (assetId: string) => boolean) {
+    this.isPaused = isPaused;
     this.append = append;
   }
 
@@ -103,6 +106,7 @@ export class Tasks {
     const reason = 'reason' in body ? body.reason : undefined;
     if (state === 'failed' && (typeof reason !== 'string' || !reason.trim())) return reply(400, { error: 'Failure reason required' });
     if (state === task.state && reason === task.reason) return reply(200, task);
+    if (state === 'running' && this.isPaused(task.assetId)) return reply(409, { error: 'Asset is paused' });
     if (finished(task.state) ||
         (state === 'queued' && task.state !== 'pending') ||
         (state === 'running' && task.state !== 'queued') ||

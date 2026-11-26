@@ -14,6 +14,10 @@ export class AssetPicture {
     this.assets.set(assetId, { gateway, asset: { assetId, description, reports: {} } });
   }
 
+  get(assetId: string) {
+    return this.assets.get(assetId)?.asset;
+  }
+
   snapshot() {
     return { assets: Array.from(this.assets.values(), entry => entry.asset) };
   }

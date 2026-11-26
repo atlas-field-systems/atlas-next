@@ -11,5 +11,20 @@
       "minLength": 1
     },
     "value": {}
+  },
+  "if": {
+    "properties": {
+      "name": {
+        "const": "pause"
+      }
+    }
+  },
+  "then": {
+    "description": "While true, the Asset holds position and suspends Task execution. A running Task stays running and resumes when false.",
+    "properties": {
+      "value": {
+        "type": "boolean"
+      }
+    }
   }
 }
