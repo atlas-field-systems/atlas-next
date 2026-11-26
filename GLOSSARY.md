@@ -28,7 +28,7 @@ The current state of every Asset, Task, and place, built from the event log.
 _Avoid_: state, world model
 
 **Run**:
-One session of Core, from start to stop. Each run starts from nothing.
+One session of Core, from start to stop. Each run starts with an empty picture; only administrative data carries over.
 _Avoid_: session, mission
 
 **Diagnostic log**:
@@ -79,3 +79,15 @@ The Command Interface, Core, gateways and Plugins, and the IP links between them
 
 **Tactical layer**:
 A gateway, its Fieldlinks and the Assets they reach, over field links that are not IP (for example LoRa).
+
+**Administrative data**:
+What carries over between runs: accounts and API keys.
+_Avoid_: config, settings
+
+**Account**:
+A person who can log in on a Command Interface.
+_Avoid_: user, login, profile
+
+**API key**:
+What a gateway, Command Interface or Plugin presents to connect to Core. Plugins get theirs automatically.
+_Avoid_: token, credential

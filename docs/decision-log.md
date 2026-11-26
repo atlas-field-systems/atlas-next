@@ -37,9 +37,12 @@ hold the durable results; this log points to them.
 | D27 | 2026-11-26 | Split the strategic and tactical systems into separate glossaries, specs or repos? | No. Keep them together | this log |
 | D28 | 2026-11-26 | (Follows D25) Add Plugins back to ADR-0002 | Done | ADR-0002 |
 | D29 | 2026-11-26 | Is every connected program fully trusted, with no per-program permissions? | Yes | ADR-0009 |
+| D30 | 2026-11-26 | Does the user give Core a key for each allowed program before a run? | No, too much work. Plugins always run on Core's machine and get keys automatically. Gateways and Command Interfaces get API keys. Plugin distribution decided later | ADR-0011 |
+| D31 | 2026-11-26 | (Owner reversal of part of D7) Does anything carry over between runs? | Yes: administrative data, such as accounts (operators log in on a Command Interface) and API keys | ADR-0010, ADR-0004 amended |
 
 ## Open questions
 
 | # | Question | Blocks |
 | --- | --- | --- |
-| Q24 | Does the user decide who may connect before a run, by giving Core a key for each allowed program, with Core refusing anything else? | Core config, connection |
+| Q25 | Can an admin add or revoke accounts and API keys during a run, taking effect at once? | Core API, admin |
+| Q26 | How are Plugins distributed and installed? (Deferred by owner) | Plugin spec |
