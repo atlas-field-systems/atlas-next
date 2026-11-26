@@ -63,12 +63,12 @@ hold the durable results; this log points to them.
 | D53 | 2026-11-26 | Same stack as atlas: TypeScript on Node, Protocol definitions as plain JSON? | Yes | ADR-0015 |
 | D54 | 2026-11-26 | Is the Core API HTTPS for requests plus one WebSocket per program for live events? | Yes | ADR-0016 |
 | D55 | 2026-11-26 | Are the first Commands move to, hold, return home, capture photo? | Move to, return home, takeoff, land. Not hold: a Command must be completable, and hold never completes | `GLOSSARY.md` |
+| D56 | 2026-11-26 | Is capture photo a first Command? | No | this log |
 
 ## Open questions
 
 | # | Question | Blocks |
 | --- | --- | --- |
-| Q47 | Is capture photo also a first Command, completing once the photo is stored as an Object? (Not mentioned in D55) | Protocol Commands, Objects |
-| Q48 | Hold is not a Command. How does an operator make an Asset stop and wait, if at all? | Protocol, Asset behavior |
+| Q48 | Is stopping and waiting a pause on the Asset (an Asset setting the operator turns on and off), not a Task, with the Asset holding and starting no Task while paused? | Protocol, Asset behavior |
 | Q35 | Which Fieldlinks carry Objects? (Unknown, per Fieldlink) | Fieldlink contract |
 | Q26 | How are Plugins distributed and installed? (Deferred by owner) | Plugin spec |
