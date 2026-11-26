@@ -51,11 +51,12 @@ hold the durable results; this log points to them.
 | D41 | 2026-11-26 | What does the first shared picture hold? | Assets (position, status, contact), Tasks, Observations, geo features (not "places"), and Objects (files) from the start. Objects stay simple. Over IP they are supported; whether each Fieldlink carries them is unknown | `GLOSSARY.md` |
 | D42 | 2026-11-26 | (Owner) Command vs Task? | A Command is a defined kind of work (move to). An Asset declares the Commands it supports. Sending a Command makes a Task: one use of that Command | `GLOSSARY.md` |
 | D43 | 2026-11-26 | Where does state live? | Each thing holds its own state: a Task's state (in progress) is on the Task, an Asset's state (position) is on the Asset. The Asset still reports Task state (ADR-0006) | `GLOSSARY.md` |
+| D44 | 2026-11-26 | Are Commands defined only in Protocol, with Assets declaring only from that list? | Yes | ADR-0013 |
 
 ## Open questions
 
 | # | Question | Blocks |
 | --- | --- | --- |
-| Q34 | Are Commands defined only in Protocol, or can an Asset or Plugin define its own? | Protocol, Asset description |
+| Q36 | Are a Task's states exactly: queued, running, done, failed, cancelled? (Unknown is how an out-of-contact Task is shown, not a state) | Protocol Task record |
 | Q35 | Which Fieldlinks carry Objects? (Unknown, per Fieldlink) | Fieldlink contract |
 | Q26 | How are Plugins distributed and installed? (Deferred by owner) | Plugin spec |
