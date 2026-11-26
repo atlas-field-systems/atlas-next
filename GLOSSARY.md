@@ -67,7 +67,7 @@ The program on an edge machine that connects Core to Assets over field links, by
 _Avoid_: bridge, relay, base station
 
 **Fieldlink**:
-The part a gateway runs to manage one kind of radio link (for example Meshtastic): the radios and the communication over them.
+The part a gateway runs to manage one kind of radio link (for example Meshtastic): the radios and the communication over them. Each Fieldlink defines whether it carries Objects.
 _Avoid_: driver, transport, adapter
 
 **Command Interface**:
@@ -108,7 +108,7 @@ The terminal app on Core's machine that installs, starts, stops and updates Core
 _Avoid_: CLI, installer, launcher
 
 **Observation**:
-Something an Asset sees, or a Plugin works out, and where. Records who made it and may link to an Object. Never edited or deleted.
+Something an Asset sees, or a Plugin works out, and where. Records who made it. A link to an Object is optional. Never edited or deleted.
 _Avoid_: detection, sighting, track
 
 **Geo feature**:

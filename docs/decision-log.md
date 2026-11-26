@@ -75,10 +75,12 @@ hold the durable results; this log points to them.
 | D65 | 2026-11-26 | Does the gateway map radio identity to Asset ID, so Core never knows radio identities? | Yes | ADR-0017 |
 | D66 | 2026-11-26 | Shared understanding reached; turn it into a spec? | Yes | Issue #1 |
 | D67 | 2026-11-26 | Test seams: the Core API end to end (real Core, fake clients) and the Protocol validator? | Yes | Issue #1 |
+| D68 | 2026-11-26 | Who owns Plugin installation and distribution? (Q26) | The TUI | ADR-0011 |
+| D69 | 2026-11-26 | Which Fieldlinks carry Objects? (Q35) | Each Fieldlink defines its own file-transfer support | `GLOSSARY.md` |
+| D70 | 2026-11-26 | Can an Observation exist without an Object? | Yes. The Object link is optional | `GLOSSARY.md` |
 
 ## Open questions
 
 | # | Question | Blocks |
 | --- | --- | --- |
-| Q35 | Which Fieldlinks carry Objects? (Unknown, per Fieldlink) | Fieldlink contract |
-| Q26 | How are Plugins distributed and installed? (Deferred by owner) | Plugin spec |
+| (none) | | |
