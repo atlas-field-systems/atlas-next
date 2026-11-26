@@ -40,7 +40,6 @@ test('Cancel identifies the Task to stop', () => {
   assert.ok(validate('cancel', {"taskId": ""}).length);
 });
 
-
 test('move-to accepts an optional altitude in meters', () => {
   const move = { name: 'move-to', latitude: 1, longitude: 2 };
   assert.deepEqual(validate('command', move), []);

@@ -52,16 +52,18 @@ test('Asset progress may skip states and cannot go backward', async t => {
   const gateway = core.gateway();
   const { body: asset } = await gateway.register({ description: { commands: ['land'], reports: [], settings: [] } });
   assert.ok(asset && typeof asset === 'object' && 'assetId' in asset);
+  const { assetId } = asset;
   for (const first of ['queued', 'running']) {
-    const { body: task } = await core.commandInterface.send('/tasks', { assetId: asset.assetId, command: { name: 'land' } });
+    const { body: task } = await core.commandInterface.send('/tasks', { assetId, command: { name: 'land' } });
     assert.ok(task && typeof task === 'object' && 'taskId' in task);
     const route = '/tasks/' + task.taskId + '/reports';
-    const queuePath: string = '/assets/' + asset.assetId + '/queue/reports';
-    assert.equal((first === 'queued' ? await gateway.send(queuePath, { queue: [task.taskId] }) : await gateway.send(route, { state: first })).status, 200);
+    const queuePath = '/assets/' + assetId + '/queue/reports';
+    if (first === 'queued') assert.equal((await gateway.send(queuePath, { queue: [task.taskId] })).status, 200);
+    else assert.equal((await gateway.send(route, { state: first })).status, 200);
     assert.equal((await gateway.send(route, { state: 'done' })).status, 200);
     assert.equal((await gateway.send(queuePath, { queue: [task.taskId] })).status, 200);
     assert.equal((await gateway.send(route, { state: 'running' })).status, 409);
-    const { body: tasks } = await gateway.send('/assets/' + asset.assetId + '/tasks');
+    const { body: tasks } = await gateway.send('/assets/' + assetId + '/tasks');
     assert.ok(Array.isArray(tasks));
     assert.equal(tasks.find(entry => entry.task.taskId === task.taskId)?.task.state, 'done');
   }
