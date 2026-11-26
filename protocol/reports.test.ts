@@ -12,3 +12,7 @@ test('each report definition accepts its payload and rejects invalid values', ()
     assert.ok(validate(kind, invalid).length);
   }
 });
+
+test('pause is a boolean Asset setting', () => {
+  assert.ok(validate('setting', { name: 'pause', value: 'false' }).length);
+});

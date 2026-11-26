@@ -8,6 +8,7 @@ import { objectRoutes } from './objects.ts';
 import { geoFeatureRoutes } from './geo-features.ts';
 
 import { AssetPicture, reportRoutes } from './reports.ts';
+import { pauseRoutes } from './pause.ts';
 import { Tasks, taskRoutes } from './tasks.ts';
 import { Accounts, accountRoutes } from './accounts.ts';
 
@@ -24,11 +25,12 @@ export async function startCore(config: Config) {
   const accounts = new Accounts(config.dataDir);
   const log = createEventLog(join(config.dataDir, 'events.jsonl'));
   const append = (event: object) => log.append(event);
-  const tasks = new Tasks(append);
+  const tasks = new Tasks(append, assetId => picture.get(assetId)?.reports.settings?.pause === true);
   const authenticate = (header?: string) => config.apiKeys.find(key =>
     key.length > 0 && header === 'Bearer ' + key);
   const routes = [
     ...registrationRoutes(picture, tasks),
+    ...pauseRoutes(picture),
     ...reportRoutes(picture),
     ...taskRoutes(tasks),
     ...objectRoutes(config.dataDir),
