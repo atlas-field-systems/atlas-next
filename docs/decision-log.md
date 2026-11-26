@@ -48,10 +48,14 @@ hold the durable results; this log points to them.
 | D38 | 2026-11-26 | (Owner) How is Core managed? | A TUI: install it with one command, then use it to install, start, update Core and pick which Plugins are installed and running | ADR-0012 |
 | D39 | 2026-11-26 | Does the TUI manage only Core's machine, with accounts and API keys managed by Admins through the Core API? | Yes, and the TUI also sets Core's and each Plugin's settings | `GLOSSARY.md` |
 | D40 | 2026-11-26 | Do Core settings apply only on Core restart (new run), and a Plugin's settings on that Plugin's restart, mid-run? | Yes | this log |
+| D41 | 2026-11-26 | What does the first shared picture hold? | Assets (position, status, contact), Tasks, Observations, geo features (not "places"), and Objects (files) from the start. Objects stay simple. Over IP they are supported; whether each Fieldlink carries them is unknown | `GLOSSARY.md` |
+| D42 | 2026-11-26 | (Owner) Command vs Task? | A Command is a defined kind of work (move to). An Asset declares the Commands it supports. Sending a Command makes a Task: one use of that Command | `GLOSSARY.md` |
 
 ## Open questions
 
 | # | Question | Blocks |
 | --- | --- | --- |
-| Q32 | Does the first shared picture hold Assets (with position and status), Tasks, Observations (what Assets see) and places (points, lines, areas), with files left for later? | Protocol record set |
+| Q33 | "Tasks are not their state; the state is in the Asset": does the Asset's reported Task queue carry each Task's state, so the Task record itself never changes? | Protocol Task record |
+| Q34 | Are Commands defined only in Protocol, or can an Asset or Plugin define its own? | Protocol, Asset description |
+| Q35 | Which Fieldlinks carry Objects? (Unknown, per Fieldlink) | Fieldlink contract |
 | Q26 | How are Plugins distributed and installed? (Deferred by owner) | Plugin spec |

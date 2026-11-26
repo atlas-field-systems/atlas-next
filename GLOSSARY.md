@@ -24,7 +24,7 @@ The append-only record of every shared record Core has accepted.
 _Avoid_: history, audit log
 
 **Shared picture**:
-The current state of every Asset, Task, and place, built from the event log.
+The current state of every Asset, Task, Observation, geo feature and Object, built from the event log.
 _Avoid_: state, world model
 
 **Run**:
@@ -43,12 +43,16 @@ _Avoid_: enrollment, pairing, provisioning
 The ID Core gives an Asset at registration. It is valid for one run only.
 
 **Asset description**:
-What an Asset says it is at registration: the reports it sends and the kinds of work it accepts. Fixed for the run.
+What an Asset says it is at registration: the reports it sends and the Commands it supports. Fixed for the run.
 _Avoid_: capabilities, manifest, profile
 
+**Command**:
+A defined kind of work, such as move to. An Asset declares which Commands it supports. A Command is the definition of a Task.
+_Avoid_: action, capability, verb
+
 **Task**:
-One piece of work for one Asset. The only unit of work.
-_Avoid_: plan, mission, job, command
+One use of a Command, sent to one Asset. Sending a Command makes a Task. The only unit of work.
+_Avoid_: plan, mission, job
 
 **Task queue**:
 An Asset's ordered list of Tasks. The Asset runs them one at a time, in order, and never reorders them.
@@ -102,3 +106,15 @@ An Operator who can also manage administrative data: create, view and revoke API
 **TUI**:
 The terminal app on Core's machine that installs, starts, stops and updates Core, installs and runs Plugins, sets their settings, and creates the first Admin.
 _Avoid_: CLI, installer, launcher
+
+**Observation**:
+Something an Asset sees, and where.
+_Avoid_: detection, sighting, track
+
+**Geo feature**:
+A point, line or area on the map.
+_Avoid_: place, location, shape, zone
+
+**Object**:
+A file Core stores, such as a photo or imagery.
+_Avoid_: file, attachment, blob
