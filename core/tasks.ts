@@ -2,7 +2,11 @@ import type { Route } from './routing.ts';
 import { randomUUID } from 'node:crypto';
 import { validate } from '@atlas/protocol';
 
-type State = 'pending' | 'queued' | 'running' | 'done' | 'failed';
+type State = 'pending' | 'queued' | 'running' | 'done' | 'failed' | 'cancelled';
+
+function finished(state: State) {
+  return state === 'done' || state === 'failed' || state === 'cancelled';
+}
 interface Task {
   taskId: string;
   assetId: string;
@@ -45,17 +49,25 @@ export class Tasks {
     reply(201, this.record({ taskId: randomUUID(), assetId: body.assetId, command, state: 'pending' }));
   }
 
+  cancel(id: string, reply: Reply) {
+    const task = this.tasks.get(id);
+    if (!task) return reply(404, {});
+    if (finished(task.state)) return reply(409, { error: 'Task is already finished' });
+    this.append({ type: 'taskCancelRequested', taskId: id, assetId: task.assetId });
+    reply(202, {});
+  }
+
   report(id: string, gateway: string, body: unknown, reply: Reply) {
     const task = this.tasks.get(id);
     if (!task) return reply(404, {});
     if (this.assets.get(task.assetId)?.gateway !== gateway) return reply(403, {});
     if (!body || typeof body !== 'object' || !('state' in body)) return reply(400, {});
     const { state } = body;
-    if (state !== 'queued' && state !== 'running' && state !== 'done' && state !== 'failed') return reply(400, {});
+    if (state !== 'queued' && state !== 'running' && state !== 'done' && state !== 'failed' && state !== 'cancelled') return reply(400, {});
     const reason = 'reason' in body ? body.reason : undefined;
     if (state === 'failed' && (typeof reason !== 'string' || !reason.trim())) return reply(400, { error: 'Failure reason required' });
     if (state === task.state && reason === task.reason) return reply(200, task);
-    if (task.state === 'done' || task.state === 'failed' ||
+    if (finished(task.state) ||
         (state === 'queued' && task.state !== 'pending') ||
         (state === 'running' && task.state !== 'queued') ||
         (state === 'done' && task.state !== 'running')) return reply(409, { error: 'Invalid Task transition' });
@@ -69,6 +81,8 @@ export function taskRoutes(tasks: Tasks): Route[] {
       handle: ({ reply }, [, asset]) => tasks.list(asset, reply) },
     { method: 'POST', path: /^\/tasks$/,
       handle: ({ reply, withJson }) => withJson(body => tasks.create(body, reply)) },
+    { method: 'POST', path: /^\/tasks\/([^/]+)\/cancel$/,
+      handle: ({ reply }, [, id]) => tasks.cancel(id, reply) },
     { method: 'POST', path: /^\/tasks\/([^/]+)\/reports$/,
       handle: ({ apiKey, reply, withJson }, [, id]) => withJson(body => tasks.report(id, apiKey, body, reply)) }
   ];
