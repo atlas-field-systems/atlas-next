@@ -37,10 +37,10 @@ for (const state of ['pending', 'queued', 'running']) {
       const { cursor, ...request } = JSON.parse(value[0].toString());
       assert.deepEqual(request, { type: 'taskCancelRequested', taskId, assetId });
       const list = '/assets/' + assetId + '/tasks';
-      assert.deepEqual((await gateway.send(list)).body, [{ taskId, assetId, command, state, cancelRequested: true }]);
+      assert.deepEqual((await gateway.send(list)).body, [{ task: { taskId, assetId, command, state }, requests: { cancelRequested: true } }]);
       assert.equal((await operator.send(reports, { state: 'cancelled' })).status, 403);
       assert.equal((await gateway.send(reports, { state: 'cancelled' })).status, 200);
-      assert.deepEqual((await gateway.send(list)).body, [{ taskId, assetId, command, state: 'cancelled' }]);
+      assert.deepEqual((await gateway.send(list)).body, [{ task: { taskId, assetId, command, state: 'cancelled' }, requests: {} }]);
       assert.equal((await operator.send(cancel, {})).status, 409);
       assert.equal((await gateway.send(reports, { state: 'failed', reason: 'late' })).status, 409);
     } finally { socket.terminate(); }

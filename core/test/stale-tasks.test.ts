@@ -20,9 +20,10 @@ test('an out-of-contact Asset keeps its queued Task until contact returns', asyn
       ? [{ inContact: false }, { inContact: true }] : [{ inContact: false }]);
     const { body } = await operator.send(path + '/tasks');
     assert.ok(Array.isArray(body));
+    assert.deepEqual((await operator.send(path + '/queue')).body, { queue: [taskId], stale: !inContact });
     const [current] = body;
-    assert.equal(current.taskId, taskId);
-    assert.equal(current?.state, 'queued');
+    assert.equal(current.task.taskId, taskId);
+    assert.equal(current.task.state, 'queued');
     assert.equal(current.stale === true, !inContact);
   }
   assert.equal((await gateway.send(path + '/reports/contact', { inContact: false })).status, 201);

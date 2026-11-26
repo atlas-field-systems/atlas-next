@@ -31,31 +31,28 @@ export async function startCore(config: Config) {
   const run = createRun(config.dataDir);
   const keys = new ApiKeys(config.dataDir, config.apiKeys);
   const log = createEventLog(run.eventLog, id => keys.active(id));
-  const append = (event: object) => log.append(event);
-  const contact = new GatewayContact(gatewayContactTimeout(config.dataDir, config.gatewayContactTimeoutMs), event => {
-    try { append(event); }
-    catch (error) {
-      if (!('inContact' in event) || event.inContact !== false) throw error;
-      run.diagnostic('Could not record gateway contact timeout: ' + String(error));
-    }
-  });
+  const append = (...events: object[]) => log.append(...events);
+  const timeoutMs = gatewayContactTimeout(config.dataDir, config.gatewayContactTimeoutMs);
+  const contact = new GatewayContact(timeoutMs, append,
+    error => run.diagnostic('Could not record gateway contact timeout: ' + String(error)));
   const picture = new AssetPicture(contact);
   const tasks = new Tasks(append, picture);
   const authenticate = (header?: string) => keys.authenticate(header);
+  const objects = objectRoutes(run.directory);
   const routes = [
     ...pluginRoutes(),
     ...registrationRoutes(picture, contact),
     ...pauseRoutes(picture),
     ...reportRoutes(picture),
     ...taskRoutes(tasks),
-    ...objectRoutes(run.directory),
+    ...objects.routes,
     ...geoFeatureRoutes(append),
-    ...apiKeyRoutes(keys, accounts, id => log.disconnect(id)),
+    ...apiKeyRoutes(keys, accounts, id => { log.disconnect(id); objects.disconnect(id); }),
     ...accountRoutes(accounts)
   ];
   const server = createServer(config.tls, dispatch(routes, authenticate, append, key => contact.heard(key)));
   server.once('close', () => { accounts.close(); keys.close(); contact.close(); run.diagnostic('Core stopped'); });
-  log.attach(server, header => {
+  log.attach(server, timeoutMs, header => {
     const key = authenticate(header);
     return key && fingerprint(key);
   }, header => { if (header) contact.heard(header.slice(7)); });

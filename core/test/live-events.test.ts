@@ -62,3 +62,13 @@ test('another run rejects a saved cursor even at the same position', async t => 
   try { await assert.rejects(once(socket, 'open'), /409/); }
   finally { socket.terminate(); }
 });
+
+test('Core pings an idle live-events connection', async t => {
+  const core = await startTestCore(t, undefined, [], 100);
+  const socket = new WebSocket(new URL('/events', core.url), { ca: core.cert, headers: {
+    authorization: 'Bearer ' + core.apiKey, 'atlas-protocol-version': protocolVersion
+  } });
+  try {
+    await once(socket, 'ping', { signal: AbortSignal.timeout(1000) });
+  } finally { socket.terminate(); }
+});

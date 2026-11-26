@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { get } from 'node:https';
 import { once } from 'node:events';
 import { DatabaseSync } from 'node:sqlite';
 import { createHash } from 'node:crypto';
@@ -42,9 +43,17 @@ test('Admin manages program access across runs and disconnects a revoked key', a
   } });
   try {
     await once(socket, 'open');
+    const uploaded = await admin.send('/objects?name=large', 'x'.repeat(12 * 1024 * 1024));
+    assert.ok(uploaded.body && typeof uploaded.body === 'object' && 'objectId' in uploaded.body);
+    const download = get(new URL('/objects/' + uploaded.body.objectId, core.url), { ca: core.cert,
+      headers: { authorization: 'Bearer ' + key.key, 'atlas-protocol-version': protocolVersion } });
+    const [response] = await once(download, 'response');
     const closed = once(socket, 'close', { signal: AbortSignal.timeout(2000) });
     assert.equal((await admin.call(path, 'DELETE')).status, 200);
     await closed;
+    response.resume();
+    await new Promise<void>(resolve => response.once('close', resolve));
+    assert.equal(response.complete, false);
     assert.equal((await core.gateway(key.key).send('/picture')).status, 401);
   } finally { socket.terminate(); }
 });

@@ -23,13 +23,15 @@ export function createEventLog(path: string, active: (id: string) => boolean) {
     return JSON.stringify({ ...JSON.parse(line), cursor: runId + "." + cursor });
   }
   return {
-    append(event: object) {
-      const line = JSON.stringify(event);
-      appendFileSync(path, line + '\n', { flush: true });
-      const cursor = eventLogEntries.push(line);
-      const frame = message(line, cursor);
-      for (const client of sockets.clients) {
-        if (client.readyState === WebSocket.OPEN && authorized(client)) client.send(frame);
+    append(...events: object[]) {
+      const lines = events.map(event => JSON.stringify(event));
+      appendFileSync(path, lines.join('\n') + '\n', { flush: true });
+      for (const line of lines) {
+        const cursor = eventLogEntries.push(line);
+        const frame = message(line, cursor);
+        for (const client of sockets.clients) {
+          if (client.readyState === WebSocket.OPEN && authorized(client)) client.send(frame);
+        }
       }
     },
     disconnect(id: string) {
@@ -37,9 +39,13 @@ export function createEventLog(path: string, active: (id: string) => boolean) {
         if (identities.get(client) === id) client.terminate();
       }
     },
-    attach(server: Server, authenticate: (header?: string) => string | undefined, heard: (header?: string) => void) {
+    attach(server: Server, timeoutMs: number, authenticate: (header?: string) => string | undefined, heard: (header?: string) => void) {
+      const timer = setInterval(() => {
+        for (const client of sockets.clients) if (client.readyState === WebSocket.OPEN) client.ping();
+      }, Math.max(1, Math.floor(timeoutMs / 2))).unref();
       const close = server.close.bind(server);
       server.close = callback => {
+        clearInterval(timer);
         for (const client of sockets.clients) client.terminate();
         return close(callback);
       };

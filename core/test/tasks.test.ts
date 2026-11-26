@@ -18,7 +18,7 @@ test('Operator sends a supported Task and the gateway reports its progress', asy
   assert.ok(task && typeof task === 'object' && 'taskId' in task);
   const route = '/tasks/' + task.taskId + '/reports';
   assert.deepEqual((await gateway.send('/assets/' + assetId + '/tasks')).body,
-    [{ taskId: task.taskId, assetId, command, state: 'pending' }]);
+    [{ task: { taskId: task.taskId, assetId, command, state: 'pending' }, requests: {} }]);
   assert.equal((await operator.send(route, { state: 'queued' })).status, 403);
   assert.equal((await gateway.send(route, { state: 'queued', queue: [task.taskId], extra: true })).status, 400);
   assert.equal((await gateway.send(route, { state: 'queued', queue: [task.taskId] })).status, 200);

@@ -1,3 +1,4 @@
+import { fingerprint } from './api-keys.ts';
 import type { Route } from './routing.ts';
 import { createHash, randomUUID } from 'node:crypto';
 import { renameSync, mkdirSync, unlinkSync } from 'node:fs';
@@ -31,7 +32,7 @@ export async function handleObject(req: IncomingMessage, res: ServerResponse, da
           addedBy: createHash('sha256').update(apiKey).digest('hex') });
       } finally { await file.close(); }
     } catch (error) {
-      unlinkSync(published ? path : temporary);
+      try { unlinkSync(published ? path : temporary); } catch { /* Preserve the upload error. */ }
       throw error;
     }
     return res.writeHead(201, { 'content-type': 'application/json' }).end(JSON.stringify({ objectId }));
@@ -54,6 +55,7 @@ export async function handleObject(req: IncomingMessage, res: ServerResponse, da
     }
     if (req.method !== 'GET') return res.writeHead(405).end();
     const file = await open(path, 'r');
+    try { requireKey(); } catch (error) { await file.close(); throw error; }
     res.writeHead(200, { 'content-type': 'application/octet-stream' });
     await pipeline(file.createReadStream(), res);
   } catch (error) {
@@ -62,11 +64,17 @@ export async function handleObject(req: IncomingMessage, res: ServerResponse, da
   }
 }
 
-export function objectRoutes(dataDir: string): Route[] {
-  return [{
+export function objectRoutes(dataDir: string) {
+  const downloads = new Map<ServerResponse, string>();
+  const routes: Route[] = [{
     path: /^\/objects(?:[/?]|$)/,
     async handle({ req, res, apiKey, requireKey, append }) {
-      await handleObject(req, res, dataDir, apiKey, requireKey, append);
+      if (req.method === 'GET') downloads.set(res, fingerprint(apiKey));
+      try { await handleObject(req, res, dataDir, apiKey, requireKey, append); }
+      finally { downloads.delete(res); }
     }
   }];
+  return { routes, disconnect(id: string) {
+    for (const [response, key] of downloads) if (key === id) response.destroy();
+  } };
 }

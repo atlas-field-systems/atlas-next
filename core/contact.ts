@@ -11,7 +11,10 @@ export class GatewayContact {
   private readonly timeoutMs: number;
   private readonly append: (event: object) => void;
 
-  constructor(timeoutMs: number, append: (event: object) => void) {
+  private readonly diagnostic: (error: unknown) => void;
+
+  constructor(timeoutMs: number, append: (event: object) => void, diagnostic: (error: unknown) => void) {
+    this.diagnostic = diagnostic;
     this.timeoutMs = timeoutMs;
     this.append = append;
   }
@@ -32,7 +35,13 @@ export class GatewayContact {
     if (!gateway) return;
     if (!gateway.inContact) this.change(gateway, true);
     if (gateway.timer) gateway.timer.refresh();
-    else gateway.timer = setTimeout(() => this.change(gateway, false), this.timeoutMs).unref();
+    else gateway.timer = setTimeout(() => {
+      try { this.change(gateway, false); }
+      catch (error) {
+        gateway.timer?.refresh();
+        try { this.diagnostic(error); } catch { /* Retry even if both logs are unavailable. */ }
+      }
+    }, this.timeoutMs).unref();
   }
 
   private change(gateway: Gateway, inContact: boolean) {

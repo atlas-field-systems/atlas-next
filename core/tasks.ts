@@ -20,48 +20,62 @@ interface Task {
   pendingPlacement?: Placement;
   requestId?: string;
 }
+function listing(entry: Task) {
+  const { requestId, pendingPlacement, cancelRequested, ...task } = entry;
+  return { task, requests: { requestId, pendingPlacement, cancelRequested } };
+}
 type Reply = (status: number, body: unknown) => void;
 
 export class Tasks {
   private queues = new Map<string, string[]>();
   private tasks = new Map<string, Task>();
-  private append: (event: object) => void;
+  private append: (...events: object[]) => void;
 
   private readonly picture: AssetPicture;
 
-  constructor(append: (event: object) => void, picture: AssetPicture) {
+  constructor(append: (...events: object[]) => void, picture: AssetPicture) {
     this.picture = picture;
     this.append = append;
   }
 
   private record(task: Task, queue?: string[]) {
-    const { requestId, pendingPlacement, cancelRequested, ...record } = task;
-    const reasons = validate('task', record);
+    const current = listing(task);
+    const previous = this.tasks.get(task.taskId);
+    const reasons = validate('task', current.task);
     if (reasons.length) throw new Error(reasons.join(', '));
-    this.append({ type: 'task', ...task, ...(queue && { queue }) });
-    if (queue) {
-      this.queues.set(task.assetId, queue);
-      for (const id of queue) {
-        const queued = this.tasks.get(id);
-        if (queued) {
-          delete queued.requestId;
-          delete queued.pendingPlacement;
-        }
+    const events: object[] = [];
+    if (!previous || previous.state !== task.state) events.push({ type: 'task', ...current.task });
+    const updated = [task];
+    const recordRequests = (entry: Task) => events.push({ type: 'taskRequests', taskId: entry.taskId, requests: listing(entry).requests });
+    if (previous?.requestId !== task.requestId || previous?.pendingPlacement !== task.pendingPlacement ||
+        previous?.cancelRequested !== task.cancelRequested) recordRequests(task);
+    const oldOrder = this.queues.get(task.assetId) ?? [];
+    if (queue && (oldOrder.length !== queue.length || oldOrder.some((id, i) => id !== queue[i]))) {
+      events.push({ type: 'taskQueue', assetId: task.assetId, queue });
+      for (const queued of this.tasks.values()) {
+        if (queued.assetId !== task.assetId || (queued.taskId === task.taskId && queued !== task) ||
+            (!queued.pendingPlacement && !queued.requestId)) continue;
+        if ((!queued.requestId || queue.includes(queued.taskId)) && placed(queue, queued.taskId, queued.pendingPlacement)) continue;
+        const { requestId, pendingPlacement, ...cleared } = queued;
+        updated.push(cleared);
+        recordRequests(cleared);
       }
     }
-    this.tasks.set(task.taskId, task);
-    return task;
+    if (events.length) this.append(...events);
+    if (queue) this.queues.set(task.assetId, queue);
+    for (const entry of updated) this.tasks.set(entry.taskId, entry);
+    return current.task;
   }
 
   list(assetId: string, reply: Reply) {
     if (!this.picture.get(assetId)) return reply(404, {});
     const tasks = [...this.tasks.values()].filter(task => task.assetId === assetId);
-    reply(200, this.picture.inContact(assetId) === false ? tasks.map(task => ({ ...task, stale: true })) : tasks);
+    reply(200, this.picture.inContact(assetId) === false ? tasks.map(task => ({ ...listing(task), stale: true })) : tasks.map(listing));
   }
 
   queue(assetId: string, reply: Reply) {
     if (!this.picture.get(assetId)) return reply(404, {});
-    reply(200, this.queues.get(assetId) ?? []);
+    reply(200, { queue: this.queues.get(assetId) ?? [], stale: this.picture.inContact(assetId) === false });
   }
 
   move(id: string, body: unknown, reply: Reply) {
@@ -70,14 +84,15 @@ export class Tasks {
     const placement = readPlacement(body);
     if (!body || typeof body !== 'object' || Array.isArray(body) || 'taskId' in body ||
         validate('queueChangeRequest', { ...body, taskId: id }).length) return reply(400, {});
-    if (task.state !== 'queued' ||
+    if (task.state !== 'queued' || !this.queues.get(task.assetId)?.includes(id) ||
         !placed(this.queues.get(task.assetId) ?? [], id, placement)) return reply(409, {});
-    reply(202, this.record({ ...task, pendingPlacement: placement, requestId: randomUUID() }));
+    const requestId = randomUUID();
+    this.record({ ...task, pendingPlacement: placement, requestId });
+    reply(202, { requestId });
   }
 
-  private confirmedOrder(assetId: string, queue: unknown, joining?: string): queue is string[] {
+  private confirmedOrder(assetId: string, queue: unknown): queue is string[] {
     const expected = new Set(this.queues.get(assetId));
-    if (joining) expected.add(joining);
     return !validate('queueConfirmation', { assetId, queue }).length &&
       Array.isArray(queue) && queue.length === expected.size && queue.every(id => expected.has(id));
   }
@@ -137,17 +152,22 @@ export class Tasks {
     if (state !== 'queued' && state !== 'running' && state !== 'done' && state !== 'failed' && state !== 'cancelled') return reply(400, {});
     const reason = 'reason' in body ? body.reason : undefined;
     if (queue !== undefined && state !== 'queued') return reply(400, {});
-    if (state === task.state) return reply(200, task);
-    if (finished(task.state) || (state === 'queued' && task.state !== 'pending')) {
+    if (state === task.state && state !== 'queued') return reply(200, listing(task).task);
+    if (finished(task.state) || (state === 'queued' && task.state !== 'pending' && task.state !== 'queued')) {
       return reply(409, { error: 'Invalid Task transition' });
     }
     let appliedOrder: string[] | undefined;
     if (state === 'queued') {
-      if (!this.confirmedOrder(task.assetId, queue, id)) return reply(400, {});
+      if (!Array.isArray(queue) || validate('queueConfirmation', { assetId: task.assetId, queue }).length ||
+          !queue.includes(id) || !queue.every(item => {
+            const member = this.tasks.get(item);
+            return member?.assetId === task.assetId && !finished(member.state);
+          })) return reply(400, {});
+      if (state === task.state) return reply(200, this.record(task, queue));
       appliedOrder = queue;
     }
     const previous = this.queues.get(task.assetId) ?? [];
-    const order = appliedOrder ?? previous.filter(item => item !== id);
+    const order = appliedOrder ?? (previous.includes(id) ? previous.filter(item => item !== id) : undefined);
     const { pendingPlacement, requestId, cancelRequested, reason: previousReason, ...confirmed } = task;
     const result = this.record({ ...confirmed, ...(!finished(state) && cancelRequested && { cancelRequested }), state, ...(typeof reason === 'string' ? { reason } : {}) }, order);
     reply(200, result);
