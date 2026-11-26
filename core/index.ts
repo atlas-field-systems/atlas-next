@@ -30,7 +30,8 @@ export async function startCore(config: Config) {
   const append = (event: object) => log.append(event);
   const contact = new GatewayContact(config.gatewayContactTimeoutMs ?? 30_000, append);
   const picture = new AssetPicture(contact);
-  const tasks = new Tasks(append, assetId => picture.get(assetId)?.reports.settings?.pause === true);
+  const tasks = new Tasks(append, assetId => picture.get(assetId)?.reports.settings?.pause === true,
+    assetId => picture.inContact(assetId) === false);
   const keys = new ApiKeys(config.dataDir, config.apiKeys);
   const authenticate = (header?: string) => keys.authenticate(header);
   const routes = [
