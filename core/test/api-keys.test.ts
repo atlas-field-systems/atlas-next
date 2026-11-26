@@ -46,7 +46,7 @@ test('Admin manages program access across runs and disconnects a revoked key', a
     await once(socket, 'open');
     const uploaded = await admin.send('/objects?name=large', 'x'.repeat(12 * 1024 * 1024));
     assert.ok(uploaded.body && typeof uploaded.body === 'object' && 'objectId' in uploaded.body);
-    const download = get(new URL('/objects/' + uploaded.body.objectId, core.url), { ca: core.cert,
+    const download = get(new URL('/objects/' + uploaded.body.objectId + '/file', core.url), { ca: core.cert,
       headers: { authorization: 'Bearer ' + key.key, 'atlas-protocol-version': protocolVersion } });
     const response = await new Promise<IncomingMessage>(resolve => download.once('response', resolve));
     const closed = once(socket, 'close', { signal: AbortSignal.timeout(2000) });
@@ -121,7 +121,7 @@ test('SQLite revocation closes a socket and download before the next heartbeat',
   const core = await startTestCore(t, undefined, [], 60000);
   const uploaded = await core.commandInterface.send('/objects?name=large', 'x'.repeat(12 * 1024 * 1024));
   assert.ok(uploaded.body && typeof uploaded.body === 'object' && 'objectId' in uploaded.body);
-  const download = get(new URL('/objects/' + uploaded.body.objectId, core.url), { ca: core.cert,
+  const download = get(new URL('/objects/' + uploaded.body.objectId + '/file', core.url), { ca: core.cert,
     headers: { authorization: 'Bearer ' + core.apiKey, 'atlas-protocol-version': protocolVersion } });
   try {
     const response = await new Promise<IncomingMessage>(resolve => download.once('response', resolve));

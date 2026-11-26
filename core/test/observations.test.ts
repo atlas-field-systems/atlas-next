@@ -10,7 +10,7 @@ test('a gateway appends independent Observations with and without an Object', { 
   const gateway = core.gateway();
   const registration = await gateway.register({ description: { reports: ['observation'], commands: [], settings: [] } });
   const asset = registration.body;
-  assert.ok(asset && typeof asset === 'object' && 'assetId' in asset);
+  assert.ok(isRecord(asset) && typeof asset.assetId === 'string');
   const path = '/assets/' + asset.assetId + '/reports/observation';
   const seen = { description: 'Bridge', latitude: 42, longitude: -73 };
   const upload = await gateway.send('/objects?name=bridge.json', { bridge: true });
@@ -18,9 +18,18 @@ test('a gateway appends independent Observations with and without an Object', { 
   assert.equal((await core.commandInterface.send(path, seen)).status, 403);
   assert.equal((await gateway.send(path, { ...seen, assetId: 'another' })).status, 400);
   const observations = [seen, { ...seen, objectId: upload.body.objectId }];
-  for (const observation of observations) {
-    assert.equal((await gateway.send(path, observation)).status, 201);
+  const records: { observationId: string; assetId: string; payload: typeof seen }[] = [];
+  for (const payload of observations) {
+    const result = await gateway.send(path, payload);
+    assert.equal(result.status, 201);
+    assert.ok(isRecord(result.body) && typeof result.body.observationId === 'string');
+    const record: (typeof records)[number] = { observationId: result.body.observationId, assetId: asset.assetId, payload };
+    records.push(record);
+    assert.deepEqual((await core.commandInterface.send('/observations/' + record.observationId)).body, record);
   }
+  assert.deepEqual((await core.commandInterface.send('/observations')).body, records.map(record => record.observationId));
+  assert.partialDeepStrictEqual((await core.commandInterface.send('/picture')).body, { observations: records });
+  assert.equal((await core.commandInterface.send('/observations/missing')).status, 404);
   for (const method of ['PUT', 'DELETE']) {
     assert.equal((await gateway.call(path, method)).status, 404);
   }
@@ -32,7 +41,7 @@ test('a gateway appends independent Observations with and without an Object', { 
   try {
     const messages = on(socket, 'message');
     await once(socket, 'open');
-    for (const payload of observations) {
+    for (const record of records) {
       let event: Record<string, unknown>;
       do {
         const { value } = await messages.next();
@@ -43,7 +52,7 @@ test('a gateway appends independent Observations with and without an Object', { 
       } while (event.kind !== 'observation');
       const { cursor, ...rest } = event;
       assert.equal(typeof cursor, 'string');
-      assert.deepEqual(rest, { type: 'report', kind: 'observation', assetId: asset.assetId, payload });
+      assert.deepEqual(rest, { type: 'report', kind: 'observation', ...record });
     }
   } finally { socket.terminate(); }
 });

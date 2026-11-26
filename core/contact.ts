@@ -6,6 +6,10 @@ interface Gateway {
   timer?: NodeJS.Timeout;
 }
 
+function publicGateway({ gatewayId, inContact }: Gateway) {
+  return { gatewayId, inContact };
+}
+
 export class GatewayContact {
   private readonly gateways = new Map<string, Gateway>();
   private readonly timeoutMs: number;
@@ -52,8 +56,18 @@ export class GatewayContact {
     gateway.inContact = inContact;
   }
 
+  *ids() {
+    for (const gateway of this.gateways.values()) yield gateway.gatewayId;
+  }
+
+  get(gatewayId: string) {
+    for (const gateway of this.gateways.values()) {
+      if (gateway.gatewayId === gatewayId) return publicGateway(gateway);
+    }
+  }
+
   snapshot() {
-    return Array.from(this.gateways.values(), ({ gatewayId, inContact }) => ({ gatewayId, inContact }));
+    return Array.from(this.gateways.values(), publicGateway);
   }
 
   close() {

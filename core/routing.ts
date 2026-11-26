@@ -5,7 +5,7 @@ type Reply = (status: number, body: unknown) => void;
 
 class RevokedKey extends Error {}
 
-interface Context {
+export interface Context {
   requireKey: () => void;
   req: IncomingMessage;
   res: ServerResponse;
@@ -20,6 +20,17 @@ export interface Route {
   method?: string;
   path: RegExp;
   handle: (context: Context, match: RegExpExecArray) => void | Promise<void>;
+}
+
+export function readRoutes(path: string, ids: () => Iterable<string>, get: (id: string) => object | undefined): Route[] {
+  return [
+    { method: 'GET', path: new RegExp('^' + path + '$'), handle: ({ reply }) => reply(200, Array.from(ids())) },
+    { method: 'GET', path: new RegExp('^' + path + '/([^/?]+)$'), handle: ({ reply }, [, id]) => {
+      const item = get(id);
+      if (item === undefined) return reply(404, {});
+      reply(200, item);
+    } }
+  ];
 }
 
 async function readJson(req: IncomingMessage, reply: Reply, handle: (body: unknown) => void | Promise<void>) {

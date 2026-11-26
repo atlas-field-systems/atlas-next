@@ -93,6 +93,7 @@ hold the durable results; this log points to them.
 | D83 | 2026-11-26 | Will a Command Interface run in a browser? | Yes, at least one. Core needs a browser-friendly WebSocket handshake | this log |
 | D84 | 2026-11-26 | Should an Asset description declare `contact` as a report kind? | No. The gateway's Fieldlink reports contact for every Asset (D20), so `contact` is removed from the declarable report kinds | this log |
 | D85 | 2026-11-26 | (Owner) Keep the `CLAUDE.md` pointer and the "open a PR only when the owner asks" rule? | No. Claude reads `AGENTS.md` directly, so `CLAUDE.md` is removed (replaces the pointer in D1). The PR rule is dropped from `AGENTS.md` | `AGENTS.md` |
+| D86 | 2026-11-26 | What does each per-kind list in D81 return? | An array of IDs. Clients fetch full records from the item endpoint or from `/picture`. Task queues use Asset IDs. | this log |
 
 ## Open questions
 
