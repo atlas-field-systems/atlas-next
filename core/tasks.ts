@@ -28,7 +28,11 @@ export class Tasks {
 
   private readonly isPaused: (assetId: string) => boolean;
 
-  constructor(append: (event: object) => void, isPaused: (assetId: string) => boolean) {
+  private readonly isOutOfContact: (assetId: string) => boolean;
+
+  constructor(append: (event: object) => void, isPaused: (assetId: string) => boolean,
+    isOutOfContact: (assetId: string) => boolean) {
+    this.isOutOfContact = isOutOfContact;
     this.isPaused = isPaused;
     this.append = append;
   }
@@ -42,7 +46,8 @@ export class Tasks {
 
   list(assetId: string, reply: Reply) {
     if (!this.assets.has(assetId)) return reply(404, {});
-    reply(200, [...this.tasks.values()].filter(task => task.assetId === assetId));
+    const tasks = [...this.tasks.values()].filter(task => task.assetId === assetId);
+    reply(200, this.isOutOfContact(assetId) ? tasks.map(task => ({ ...task, stale: true })) : tasks);
   }
 
   queue(assetId: string, reply: Reply) {
