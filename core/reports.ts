@@ -1,3 +1,4 @@
+import type { Route } from './routing.ts';
 import { validate } from '@atlas/protocol';
 
 interface Asset {
@@ -41,4 +42,15 @@ export class AssetPicture {
     }
     return { status: 201, body: {} };
   }
+}
+
+export function reportRoutes(picture: AssetPicture): Route[] {
+  return [
+    { method: 'GET', path: /^\/picture$/, handle: ({ reply }) => reply(200, picture.snapshot()) },
+    { method: 'POST', path: /^\/assets\/([^/]+)\/reports\/([^/]+)$/,
+      handle: ({ apiKey, append, reply, withJson }, [, asset, kind]) => withJson(body => {
+        const result = picture.report(asset, apiKey, kind, body, append);
+        reply(result.status, result.body);
+      }) }
+  ];
 }
