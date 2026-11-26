@@ -72,11 +72,11 @@ hold the durable results; this log points to them.
 | D62 | 2026-11-26 | Add a CI check that comments on any PR touching Protocol, built with the first Protocol files? | Yes | this log |
 | D63 | 2026-11-26 | Does a reconnecting program catch up by reading the event log from the last event it saw, within the run? | Yes | this log |
 | D64 | 2026-11-26 | Within a run, does a returning Asset keep its Asset ID and Task queue? | Yes | `GLOSSARY.md` |
+| D65 | 2026-11-26 | Does the gateway map radio identity to Asset ID, so Core never knows radio identities? | Yes | ADR-0017 |
 
 ## Open questions
 
 | # | Question | Blocks |
 | --- | --- | --- |
-| Q55 | Does the gateway (via its Fieldlink) recognize a returning Asset and map it to its Asset ID, so Core never knows radio identities? | Fieldlink contract, Core API |
 | Q35 | Which Fieldlinks carry Objects? (Unknown, per Fieldlink) | Fieldlink contract |
 | Q26 | How are Plugins distributed and installed? (Deferred by owner) | Plugin spec |
