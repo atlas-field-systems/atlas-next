@@ -9,4 +9,4 @@ Core refuses any program that connects to it (gateway, Command Interface, Plugin
 
 ## Consequences
 
-Versioning starts with the first release, at 0.0.1. Before that release the version stays 0.0.1 and does not change with Protocol edits (D79).
+Versioning starts with the first release, at 0.0.1. Before that release the version stays 0.0.1 and does not change with Protocol edits; Git holds the history (D79).
