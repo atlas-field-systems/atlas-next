@@ -14,6 +14,7 @@ owner confirms it here.
   - Terms: `GLOSSARY.md`.
   - Everything else, plus open questions: `docs/decision-log.md`.
 - An agent may propose. Only the owner decides. Mark agent proposals as proposed.
+- Keep Protocol minimal so it is easy to read and check. Every Protocol change goes to the owner first.
 
 ## Working rules
 

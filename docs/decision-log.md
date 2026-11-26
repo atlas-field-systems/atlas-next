@@ -67,11 +67,13 @@ hold the durable results; this log points to them.
 | D57 | 2026-11-26 | Is stopping and waiting a pause (an Asset setting), not a Task, with the Asset holding and starting no Task while paused? | Yes | `GLOSSARY.md` |
 | D58 | 2026-11-26 | While paused, does the in-progress Task stay running and continue on unpause, with no paused Task state? | Yes | this log |
 | D59 | 2026-11-26 | Are Asset settings, like pause, defined only in Protocol, as Commands are? | Yes | ADR-0013 (amended), `GLOSSARY.md` |
+| D60 | 2026-11-26 | Do Assets first report position (altitude, heading), battery, and Asset settings' values, each defined in Protocol? | Yes | this log |
+| D61 | 2026-11-26 | (Owner) How big is Protocol, and who changes it? | Minimal, so it is easy to read, verify and review. Every Protocol change is run by the owner | `AGENTS.md` |
 
 ## Open questions
 
 | # | Question | Blocks |
 | --- | --- | --- |
-| Q51 | Do Assets first report position (with altitude and heading), battery, and their Asset settings' values? | Protocol report records |
+| Q52 | Add a CI check that comments on any PR touching Protocol, listing what changed, once Protocol files exist? (Owner leaning yes) | CI, Protocol review |
 | Q35 | Which Fieldlinks carry Objects? (Unknown, per Fieldlink) | Fieldlink contract |
 | Q26 | How are Plugins distributed and installed? (Deferred by owner) | Plugin spec |
