@@ -24,10 +24,11 @@ hold the durable results; this log points to them.
 | D14 | 2026-11-26 | Is Task order explicit, with the operator placing each Task in the queue and new Tasks at the end by default? | Yes | this log |
 | D15 | 2026-11-26 | Is the Asset's copy of its Task queue the truth, with reorders pending until the Asset confirms? | Yes | ADR-0006 |
 | D16 | 2026-11-26 | Can the operator cancel any unfinished Task, with the Asset deciding how to stop safely and confirming? | Yes | this log |
+| D17 | 2026-11-26 | When an Asset is out of contact, are its Tasks shown as unknown (last state, marked stale) rather than failed or done? | Yes | `GLOSSARY.md` |
 
 ## Open questions
 
 | # | Question | Blocks |
 | --- | --- | --- |
-| Q16 | When Core loses contact with an Asset, does it show that Asset's Tasks as "unknown" (not failed, not done) until the Asset reports again? | Task states, shared picture |
+| Q17 | Is an Asset out of contact when Core hasn't heard from it within a timeout the Asset declares in its description? | Asset description, Core |
 | Q5 | Are gateways and Plugins in scope for this spec, and what exactly is each? | Glossary, Core API callers |

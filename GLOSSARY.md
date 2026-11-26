@@ -53,3 +53,7 @@ _Avoid_: plan, mission, job, command
 **Task queue**:
 An Asset's ordered list of Tasks. The Asset runs them one at a time, in order, and never reorders them.
 _Avoid_: schedule, plan
+
+**Out of contact**:
+Core has not heard from an Asset recently. Its Tasks show their last reported state, marked stale, as unknown.
+_Avoid_: offline, disconnected, lost
