@@ -36,9 +36,10 @@ hold the durable results; this log points to them.
 | D26 | 2026-11-26 | Can a Plugin create Tasks? | Yes. Core does not restrict it: less code, more open. Plugins that shouldn't, aren't built to | ADR-0008 |
 | D27 | 2026-11-26 | Split the strategic and tactical systems into separate glossaries, specs or repos? | No. Keep them together | this log |
 | D28 | 2026-11-26 | (Follows D25) Add Plugins back to ADR-0002 | Done | ADR-0002 |
+| D29 | 2026-11-26 | Is every connected program fully trusted, with no per-program permissions? | Yes | ADR-0009 |
 
 ## Open questions
 
 | # | Question | Blocks |
 | --- | --- | --- |
-| Q23 | Is every program connected to Core trusted fully (reads everything, may do anything), with no per-program permissions? | Core API, security |
+| Q24 | Does the user decide who may connect before a run, by giving Core a key for each allowed program, with Core refusing anything else? | Core config, connection |
