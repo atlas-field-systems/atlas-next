@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync, readFileSync } from 'node:fs';
+import { appendFileSync } from 'node:fs';
 import type { Server } from 'node:https';
 import { STATUS_CODES } from 'node:http';
 import { WebSocket, WebSocketServer } from 'ws';
@@ -6,7 +6,7 @@ import { versionMismatch } from './version.ts';
 
 export function createEventLog(path: string) {
   // The one-based line number is stable for the lifetime of this run's log.
-  const history = existsSync(path) ? readFileSync(path, 'utf8').split('\n').filter(Boolean) : [];
+  const history: string[] = [];
   const sockets = new WebSocketServer({ noServer: true });
   const identities = new WeakMap<WebSocket, string>();
   function message(line: string, cursor: number) {
@@ -28,10 +28,16 @@ export function createEventLog(path: string) {
       }
     },
     attach(server: Server, authenticate: (header?: string) => string | undefined) {
+      const close = server.close.bind(server);
+      server.close = callback => {
+        for (const client of sockets.clients) client.terminate();
+        return close(callback);
+      };
       server.on('upgrade', (req, socket, head) => {
         const reject = (status: number, error = STATUS_CODES[status]) =>
           socket.end('HTTP/1.1 ' + status + ' ' + STATUS_CODES[status] +
             '\r\nConnection: close\r\nContent-Type: application/json\r\n\r\n' + JSON.stringify({ error }));
+        if (!server.listening) return reject(503);
         const id = authenticate(req.headers.authorization);
         if (!id) return reject(401);
         const mismatch = versionMismatch('Program', req.headers['atlas-protocol-version']);

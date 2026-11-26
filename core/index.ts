@@ -2,7 +2,8 @@ import { pluginRoutes } from './plugins.ts';
 import { createEventLog } from './live-events.ts';
 import { createServer, type ServerOptions } from 'node:https';
 import { once } from 'node:events';
-import { join } from 'node:path';
+import { createRun } from './run.ts';
+import { gatewayContactTimeout } from './settings.ts';
 import { dispatch } from './routing.ts';
 import { registrationRoutes } from './registration.ts';
 import { objectRoutes } from './objects.ts';
@@ -27,9 +28,10 @@ interface Config {
 
 export async function startCore(config: Config) {
   const accounts = new Accounts(config.dataDir);
-  const log = createEventLog(join(config.dataDir, 'events.jsonl'));
+  const run = createRun(config.dataDir);
+  const log = createEventLog(run.eventLog);
   const append = (event: object) => log.append(event);
-  const contact = new GatewayContact(config.gatewayContactTimeoutMs ?? 30_000, append);
+  const contact = new GatewayContact(gatewayContactTimeout(config.dataDir, config.gatewayContactTimeoutMs), append);
   const picture = new AssetPicture(contact);
   const tasks = new Tasks(append, assetId => picture.get(assetId)?.reports.settings?.pause === true,
     assetId => picture.inContact(assetId) === false);
@@ -41,18 +43,19 @@ export async function startCore(config: Config) {
     ...pauseRoutes(picture),
     ...reportRoutes(picture),
     ...taskRoutes(tasks),
-    ...objectRoutes(config.dataDir),
+    ...objectRoutes(run.directory),
     ...geoFeatureRoutes(append),
     ...apiKeyRoutes(keys, accounts, id => log.disconnect(id)),
     ...accountRoutes(accounts)
   ];
   const server = createServer(config.tls, dispatch(routes, authenticate, append, key => contact.heard(key)));
-  server.once('close', () => { accounts.close(); keys.close(); contact.close(); });
+  server.once('close', () => { accounts.close(); keys.close(); contact.close(); run.diagnostic('Core stopped'); });
   log.attach(server, header => {
     const key = authenticate(header);
     return key && fingerprint(key);
   });
   server.listen(config.port, config.host);
   await once(server, 'listening');
-  return server;
+  run.diagnostic('Core started');
+  return Object.assign(server, { eventLog: run.eventLog });
 }

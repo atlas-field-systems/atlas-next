@@ -4,12 +4,17 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { request } from 'node:https';
-import type { TestContext } from 'node:test';
+import { after, type TestContext } from 'node:test';
 import { startCore } from '../index.ts';
+
+const temporaryDirs: string[] = [];
+after(async () => {
+  for (const dir of temporaryDirs) await rm(dir, { recursive: true, force: true });
+});
 
 export async function startTestCore(t: TestContext, existingDir?: string, additionalKeys: readonly string[] = [], gatewayContactTimeoutMs?: number) {
   const dataDir = existingDir ?? await mkdtemp(join(tmpdir(), 'atlas-'));
-  if (!existingDir) t.after(() => rm(dataDir, { recursive: true, force: true }));
+  if (!existingDir) temporaryDirs.push(dataDir);
   const keyFile = join(dataDir, 'key.pem');
   const certFile = join(dataDir, 'cert.pem');
   execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
@@ -46,5 +51,5 @@ export async function startTestCore(t: TestContext, existingDir?: string, additi
     return { call, send, register: (record: unknown, assetVersion = protocolVersion) =>
       call('/registrations', 'POST', record, assetVersion) };
   }
-  return { close, url, cert, dataDir, apiKey, gateway, commandInterface: gateway('command-key'), eventLog: join(dataDir, 'events.jsonl') };
+  return { close, url, cert, dataDir, apiKey, gateway, commandInterface: gateway('command-key'), eventLog: server.eventLog };
 }

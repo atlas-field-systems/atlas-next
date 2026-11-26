@@ -12,9 +12,6 @@ export class GatewayContact {
   private readonly append: (event: object) => void;
 
   constructor(timeoutMs: number, append: (event: object) => void) {
-    if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 2147483647) {
-      throw new RangeError('gatewayContactTimeoutMs must be a positive timer duration');
-    }
     this.timeoutMs = timeoutMs;
     this.append = append;
   }
