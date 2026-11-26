@@ -1,3 +1,4 @@
+import { handleObject } from './objects.ts';
 import { versionMismatch } from './version.ts';
 import { randomUUID } from 'node:crypto';
 import { appendFileSync } from 'node:fs';
@@ -19,11 +20,16 @@ export async function startCore(config: Config) {
     const reply = (status: number, body: unknown) => {
       res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
     };
-    const authorized = config.apiKeys.some(key =>
+    const authorized = config.apiKeys.find(key =>
       key.length > 0 && req.headers.authorization === 'Bearer ' + key);
     if (!authorized) return reply(401, { error: 'Valid API key required' });
     const programMismatch = versionMismatch('Program', req.headers['atlas-protocol-version']);
     if (programMismatch) return reply(409, programMismatch);
+    if (/^\/objects(?:[/?]|$)/.test(req.url ?? '')) {
+      try { await handleObject(req, res, config.dataDir, authorized); }
+      catch { if (!res.headersSent) reply(500, { error: 'Object storage failed' }); }
+      return;
+    }
     if (req.method !== 'POST' || req.url !== '/registrations') return reply(404, {});
     const assetMismatch = versionMismatch('Asset', req.headers['atlas-asset-protocol-version']);
     if (assetMismatch) return reply(409, assetMismatch);
