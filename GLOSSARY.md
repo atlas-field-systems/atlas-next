@@ -49,3 +49,7 @@ _Avoid_: capabilities, manifest, profile
 **Task**:
 One piece of work for one Asset. The only unit of work.
 _Avoid_: plan, mission, job, command
+
+**Task queue**:
+An Asset's ordered list of Tasks. The Asset runs them one at a time, in order, and never reorders them.
+_Avoid_: schedule, plan
