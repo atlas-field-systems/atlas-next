@@ -65,3 +65,13 @@ _Avoid_: bridge, relay, base station
 **Fieldlink**:
 The part a gateway runs to manage one kind of radio link (for example Meshtastic): the radios and the communication over them.
 _Avoid_: driver, transport, adapter
+
+**Command Interface**:
+The operator's app for watching Assets and requesting work. It talks to Core.
+_Avoid_: GCS, dashboard, frontend
+
+**Strategic layer**:
+The Command Interface, Core and gateways, and the links between them.
+
+**Tactical layer**:
+A gateway, its Fieldlinks and the Assets they reach, over field links that are not IP (for example LoRa).
