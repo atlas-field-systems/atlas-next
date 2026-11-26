@@ -1,4 +1,5 @@
 import { pluginRoutes } from './plugins.ts';
+import { createEventTickets } from './event-tickets.ts';
 import { createEventLog } from './live-events.ts';
 import { createServer, type ServerOptions } from 'node:https';
 import { once } from 'node:events';
@@ -33,6 +34,7 @@ export async function startCore(config: Config) {
   const active = (id: string) => {
     try { return keys.active(id); } catch { return undefined; }
   };
+  const tickets = createEventTickets(session => accounts.sessionActive(session));
   const log = createEventLog(run.eventLog, active, () => {
     process.exitCode = 1;
     server.close();
@@ -65,6 +67,7 @@ export async function startCore(config: Config) {
     ...readRoutes('/objects', () => objects.objects.keys(), id => objects.objects.get(id)),
     ...readRoutes('/task-queues', () => picture.assetIds(), id => tasks.getQueue(id)),
     ...readRoutes('/tasks', () => tasks.ids(), id => tasks.get(id)),
+    tickets.route,
     ...pluginRoutes(),
     ...registrationRoutes(picture, contact),
     ...pauseRoutes(picture),
@@ -85,7 +88,7 @@ export async function startCore(config: Config) {
     log.close();
     run.diagnostic('Core stopped');
   });
-  log.attach(server, timeoutMs, header => {
+  log.attach(server, timeoutMs, tickets.consume, header => {
     const key = authenticate(header);
     return key && fingerprint(key);
   }, header => { if (header) contact.heard(header.slice(7)); }, () => objects.recheck(active));

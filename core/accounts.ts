@@ -21,6 +21,11 @@ export class Accounts {
       role TEXT NOT NULL, salt TEXT NOT NULL, hash BLOB NOT NULL)`);
   }
 
+  sessionActive(session: string) {
+    const id = this.sessions.get(session);
+    return id !== undefined && Boolean(this.db.prepare('SELECT id FROM accounts WHERE id = ?').get(id));
+  }
+
   adminStatus(session: string) {
     const id = this.sessions.get(session);
     const actor = id === undefined ? undefined : this.db.prepare('SELECT role FROM accounts WHERE id = ?').get(id);
