@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { validate } from '@atlas/protocol';
 
 import { AssetPicture } from './reports.ts';
+import { Tasks } from './tasks.ts';
 import { Accounts } from './accounts.ts';
 
 interface Config {
@@ -23,6 +24,7 @@ export async function startCore(config: Config) {
   const accounts = new Accounts(config.dataDir);
   const log = createEventLog(join(config.dataDir, 'events.jsonl'));
   const append = (event: object) => log.append(event);
+  const tasks = new Tasks(append);
   const isAuthorized = (header?: string) => config.apiKeys.some(key =>
     key.length > 0 && header === 'Bearer ' + key);
   const server = createServer(config.tls, async (req, res) => {
@@ -40,9 +42,13 @@ export async function startCore(config: Config) {
       return;
     }
     if (req.method === 'GET' && req.url === '/picture') return reply(200, picture.snapshot());
+    const url = req.url ?? '';
+    const listedAsset = /^\/assets\/([^/]+)\/tasks$/.exec(url)?.[1];
+    if (req.method === 'GET' && listedAsset) return tasks.list(listedAsset, reply);
+    const taskId = /^\/tasks\/([^/]+)\/reports$/.exec(url)?.[1];
     const report = /^\/assets\/([^/]+)\/reports\/([^/]+)$/.exec(req.url ?? '');
     const accountRoutes = ['/login', '/accounts/create', '/accounts/remove', '/accounts/role', '/accounts/password'];
-    if (req.method !== 'POST' || (!report && req.url !== '/registrations' && !accountRoutes.includes(req.url ?? ''))) return reply(404, {});
+    if (req.method !== 'POST' || (!report && !taskId && url !== '/tasks' && req.url !== '/registrations' && !accountRoutes.includes(req.url ?? ''))) return reply(404, {});
     if (req.url === '/registrations') {
       const assetMismatch = versionMismatch('Asset', req.headers['atlas-asset-protocol-version']);
       if (assetMismatch) return reply(409, assetMismatch);
@@ -62,6 +68,8 @@ export async function startCore(config: Config) {
       } catch {
         return reply(400, { reasons: ['Invalid JSON'] });
       }
+      if (url === '/tasks') return tasks.create(registration, reply);
+      if (taskId) return tasks.report(taskId, authorized, registration, reply);
       if (report) {
         const result = picture.report(report[1], authorized, report[2], registration, append);
         return reply(result.status, result.body);
@@ -76,7 +84,9 @@ export async function startCore(config: Config) {
       const event = { type: 'registration', assetId, ...registration };
       append(event);
       // The Protocol validator checked the full description before the event was accepted.
-      picture.register(assetId, (registration as { description: Parameters<AssetPicture['register']>[1] }).description, authorized);
+      const { description } = registration as { description: Parameters<AssetPicture['register']>[1] };
+      picture.register(assetId, description, authorized);
+      tasks.assets.set(assetId, { commands: description.commands, gateway: authorized });
       reply(201, { assetId });
     } catch {
       reply(500, { error: 'Could not process request' });
