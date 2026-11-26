@@ -47,10 +47,11 @@ hold the durable results; this log points to them.
 | D37 | 2026-11-26 | (Owner) How does Core run? | In Docker, and every Plugin in Docker. Layout delegated: one Compose project, one container for Core and one per Plugin (working choice) | ADR-0012 |
 | D38 | 2026-11-26 | (Owner) How is Core managed? | A TUI: install it with one command, then use it to install, start, update Core and pick which Plugins are installed and running | ADR-0012 |
 | D39 | 2026-11-26 | Does the TUI manage only Core's machine, with accounts and API keys managed by Admins through the Core API? | Yes, and the TUI also sets Core's and each Plugin's settings | `GLOSSARY.md` |
+| D40 | 2026-11-26 | Do Core settings apply only on Core restart (new run), and a Plugin's settings on that Plugin's restart, mid-run? | Yes | this log |
 
 ## Open questions
 
 | # | Question | Blocks |
 | --- | --- | --- |
-| Q31 | Do Core settings take effect only when Core restarts (a new run), while a Plugin's settings take effect when that Plugin restarts, mid-run? | Core config, Plugin lifecycle |
+| Q32 | Does the first shared picture hold Assets (with position and status), Tasks, Observations (what Assets see) and places (points, lines, areas), with files left for later? | Protocol record set |
 | Q26 | How are Plugins distributed and installed? (Deferred by owner) | Plugin spec |
