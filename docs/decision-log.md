@@ -14,10 +14,11 @@ hold the durable results; this log points to them.
 | D4 | 2026-11-26 | Does Protocol own only shared record shapes, and Core own the server and Core API? | Yes | `GLOSSARY.md` |
 | D5 | 2026-11-26 | Does every program talk only to Core, never directly to each other? | Yes | ADR-0002 |
 | D6 | 2026-11-26 | Does Core keep every shared record in one append-only event log, and build the shared picture from it? | Yes | ADR-0003, `GLOSSARY.md` |
+| D7 | 2026-11-26 | Does an event log last only one Core run, with nothing carried into the next? | Yes. Core tracks no past runs, assumes clean start and end, no crash recovery. The environment is the user's job | ADR-0004 |
 
 ## Open questions
 
 | # | Question | Blocks |
 | --- | --- | --- |
-| Q6 | Does an event log last only one Core run, archived when Core stops, with nothing carried into the next run? | Core storage, Asset identity |
+| Q7 | When a run ends, does Core write its event log out as one file for the user to keep, and then forget it? | Evidence, Core storage |
 | Q5 | Are gateways and Plugins in scope for this spec, and what exactly is each? | Glossary, Core API callers |

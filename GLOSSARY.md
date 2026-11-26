@@ -26,3 +26,7 @@ _Avoid_: history, audit log
 **Shared picture**:
 The current state of every Asset, Task, and place, built from the event log.
 _Avoid_: state, world model
+
+**Run**:
+One session of Core, from start to stop. Each run starts from nothing.
+_Avoid_: session, mission
