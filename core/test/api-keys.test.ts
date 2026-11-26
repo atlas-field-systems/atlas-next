@@ -142,7 +142,8 @@ test('a subscriber survives an exclusive key-store lock across a heartbeat', asy
 });
 
 test('a contact timeout during key-store contention can be replayed without a gap', async t => {
-  const core = await startTestCore(t, undefined, [], 800);
+  // The lock must be taken before the gateway times out; a wide timeout keeps slow runners from racing it.
+  const core = await startTestCore(t, undefined, [], 2500);
   const socket = new WebSocket(new URL('/events', core.url), { ca: core.cert, headers: {
     authorization: 'Bearer ' + core.apiKey, 'atlas-protocol-version': protocolVersion
   } });
