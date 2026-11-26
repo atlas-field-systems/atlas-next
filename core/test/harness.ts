@@ -25,12 +25,12 @@ export async function startTestCore(t: TestContext, existingDir?: string, additi
   const address = server.address();
   if (!address || typeof address === 'string') throw new Error('Expected TCP address');
   const url = new URL('https://127.0.0.1:' + address.port);
-  function gateway(key: string | null = apiKey, programVersion = protocolVersion) {
+  function gateway(key: string | null = apiKey, programVersion = protocolVersion, session = '') {
     function call(path: string, method: string, record?: unknown, assetVersion = protocolVersion) {
       return new Promise<{ status: number | undefined; body: unknown }>((resolve, reject) => {
         const req = request(new URL(path, url), { method, ca: cert,
           headers: { ...(key === null ? {} : { authorization: 'Bearer ' + key }),
-            'atlas-protocol-version': programVersion, 'atlas-asset-protocol-version': assetVersion } }, res => {
+            'x-atlas-session': session, 'atlas-protocol-version': programVersion, 'atlas-asset-protocol-version': assetVersion } }, res => {
           let body = '';
           res.setEncoding('utf8').on('data', chunk => { body += chunk; }).on('error', reject);
           res.on('end', () => {

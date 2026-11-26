@@ -11,6 +11,8 @@ import { AssetPicture, reportRoutes } from './reports.ts';
 import { Tasks, taskRoutes } from './tasks.ts';
 import { Accounts, accountRoutes } from './accounts.ts';
 
+import { ApiKeys, apiKeyRoutes, fingerprint } from './api-keys.ts';
+
 interface Config {
   dataDir: string;
   apiKeys: readonly string[];
@@ -25,19 +27,23 @@ export async function startCore(config: Config) {
   const log = createEventLog(join(config.dataDir, 'events.jsonl'));
   const append = (event: object) => log.append(event);
   const tasks = new Tasks(append);
-  const authenticate = (header?: string) => config.apiKeys.find(key =>
-    key.length > 0 && header === 'Bearer ' + key);
+  const keys = new ApiKeys(config.dataDir, config.apiKeys);
+  const authenticate = (header?: string) => keys.authenticate(header);
   const routes = [
     ...registrationRoutes(picture, tasks),
     ...reportRoutes(picture),
     ...taskRoutes(tasks),
     ...objectRoutes(config.dataDir),
     ...geoFeatureRoutes(append),
+    ...apiKeyRoutes(keys, accounts, id => log.disconnect(id)),
     ...accountRoutes(accounts)
   ];
   const server = createServer(config.tls, dispatch(routes, authenticate, append));
-  server.once('close', () => accounts.close());
-  log.attach(server, header => Boolean(authenticate(header)));
+  server.once('close', () => { accounts.close(); keys.close(); });
+  log.attach(server, header => {
+    const key = authenticate(header);
+    return key && fingerprint(key);
+  });
   server.listen(config.port, config.host);
   await once(server, 'listening');
   return server;

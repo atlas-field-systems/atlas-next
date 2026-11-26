@@ -21,6 +21,13 @@ export class Accounts {
       role TEXT NOT NULL, salt TEXT NOT NULL, hash BLOB NOT NULL)`);
   }
 
+  adminStatus(session: string) {
+    const id = this.sessions.get(session);
+    const actor = id === undefined ? undefined : this.db.prepare('SELECT role FROM accounts WHERE id = ?').get(id);
+    if (!actor) return 401;
+    return actor.role === 'Admin' ? 200 : 403;
+  }
+
   close() { this.db.close(); }
 
   async setup(username: string, password: string) {
