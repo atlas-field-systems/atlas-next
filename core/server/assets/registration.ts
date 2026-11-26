@@ -1,0 +1,42 @@
+import type { Route } from '../http/routing.ts';
+
+import { randomUUID } from 'node:crypto';
+import { validate } from '@atlas/protocol';
+import type { AssetPicture } from './reports.ts';
+import type { GatewayContact } from './contact.ts';
+
+export function registrationRoutes(picture: AssetPicture, contact: GatewayContact): Route[] {
+  return [{
+    method: 'POST', path: /^\/gateways\/registrations$/,
+    handle({ apiKey, reply }) {
+      const gatewayId = contact.idForRegistration(apiKey);
+      contact.register(apiKey, gatewayId, [{ type: 'gatewayRegistration', gatewayId }]);
+      reply(201, { gatewayId });
+    }
+  }, {
+    method: 'POST', path: /^\/registrations$/,
+    handle({ req, apiKey, reply, versionMismatch, withJson }) {
+      const mismatch = versionMismatch('Asset', req.headers['atlas-asset-protocol-version']);
+      if (mismatch) return reply(409, mismatch);
+      return withJson(registration => {
+        if (registration && typeof registration === 'object' && 'assetId' in registration) {
+          const { assetId } = registration;
+          if (typeof assetId !== 'string' || Object.keys(registration).length !== 1) {
+            return reply(400, { reasons: ['Re-presentation requires only the known Asset ID'] });
+          }
+          // The Fieldlink judges Asset contact (D20), so re-presenting leaves it as last reported.
+          if (!picture.get(assetId)) return reply(404, { error: 'Unknown Asset' });
+          if (picture.gatewayFor(assetId) !== apiKey) return reply(403, { error: 'Asset belongs to another gateway' });
+          return reply(200, { assetId });
+        }
+        const reasons = validate('registration', registration);
+        if (reasons.length || typeof registration !== 'object' || registration === null) return reply(400, { reasons });
+        const assetId = randomUUID();
+        // The Protocol validator checked the full description before the event was accepted.
+        const { description } = registration as { description: Parameters<AssetPicture['register']>[1] };
+        picture.register(assetId, description, apiKey);
+        reply(201, { assetId });
+      });
+    }
+  }];
+}
