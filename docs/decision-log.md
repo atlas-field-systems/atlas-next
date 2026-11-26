@@ -32,11 +32,13 @@ hold the durable results; this log points to them.
 | D22 | 2026-11-26 | Does every Asset reach Core through a gateway, even one on IP? | Yes. Worth the inefficiency so the Core API and Core-to-gateway contract are set in stone. Variation goes in Fieldlinks, such as an IP Fieldlink | ADR-0007 |
 | D23 | 2026-11-26 | Reword ADR-0002: gateways relay and report contact, never direct Assets; drop Plugins until Q5 settles? | Yes | ADR-0002 |
 | D24 | 2026-11-26 | Are Plugins out of scope for this spec? | No. Plan for Plugins early so they are not a nightmare to bolt on later. How is open (Q5) | this log |
+| D25 | 2026-11-26 | Do Plugins and gateways share one way of connecting to Core? | Yes. Plugins also need Plugin-specific API parts | ADR-0008 |
+| D26 | 2026-11-26 | Can a Plugin create Tasks? | Yes. Core does not restrict it: less code, more open. Plugins that shouldn't, aren't built to | ADR-0008 |
+| D27 | 2026-11-26 | Split the strategic and tactical systems into separate glossaries, specs or repos? | No. Keep them together | this log |
+| D28 | 2026-11-26 | (Follows D25) Add Plugins back to ADR-0002 | Done | ADR-0002 |
 
 ## Open questions
 
 | # | Question | Blocks |
 | --- | --- | --- |
-| Q5 | Do Plugins and gateways share one way of connecting to Core (register, declare what they offer), with Plugin details designed later? | Core API, ADR-0002 |
-| Q21 | Can a Plugin create Tasks for Assets ("operating"), or only answer the operator? | Plugin role, Task authority |
-| Q22 | Owner sees two near-separate systems: strategic (IP, APIs) and tactical (edge, hardware, RF). Should they get separate glossaries, specs or repos? | Repo layout, domain docs |
+| Q23 | Is every program connected to Core trusted fully (reads everything, may do anything), with no per-program permissions? | Core API, security |

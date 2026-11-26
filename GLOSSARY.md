@@ -70,8 +70,12 @@ _Avoid_: driver, transport, adapter
 The operator's app for watching Assets and requesting work. It talks to Core.
 _Avoid_: GCS, dashboard, frontend
 
+**Plugin**:
+A program that connects to Core like a gateway does and offers actions. It may create Tasks.
+_Avoid_: extension, add-on, integration
+
 **Strategic layer**:
-The Command Interface, Core and gateways, and the links between them.
+The Command Interface, Core, gateways and Plugins, and the IP links between them.
 
 **Tactical layer**:
 A gateway, its Fieldlinks and the Assets they reach, over field links that are not IP (for example LoRa).
