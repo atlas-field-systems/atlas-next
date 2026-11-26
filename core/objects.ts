@@ -1,15 +1,13 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { appendFileSync, renameSync, mkdirSync, unlinkSync } from 'node:fs';
+import { renameSync, mkdirSync, unlinkSync } from 'node:fs';
 import { open } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 
-export async function handleObject(req: IncomingMessage, res: ServerResponse, dataDir: string, apiKey: string) {
+export async function handleObject(req: IncomingMessage, res: ServerResponse, dataDir: string, apiKey: string, log: (event: object) => void) {
   const url = new URL(req.url ?? '/', 'https://localhost');
   const dir = join(dataDir, 'objects');
-  const log = (event: object) => appendFileSync(join(dataDir, 'events.jsonl'),
-    JSON.stringify(event) + '\n', { flush: true });
   if (url.pathname === '/objects') {
     if (req.method !== 'POST') return res.writeHead(405).end();
     const name = url.searchParams.get('name');

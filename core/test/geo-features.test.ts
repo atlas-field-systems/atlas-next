@@ -7,7 +7,7 @@ import { startTestCore } from './harness.ts';
 
 test('clients and gateways share geo features and preserve each change in order', async t => {
   const client = 'client';
-  const core = await startTestCore(t, [client]);
+  const core = await startTestCore(t, undefined, [client]);
   function call(key: string, method: string, path: string, geometry?: unknown) {
     return new Promise<{ status?: number, body: string }>((resolve, reject) => {
       const req = request(new URL(path, core.url), { method, ca: core.cert,

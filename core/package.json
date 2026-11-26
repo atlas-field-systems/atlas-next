@@ -4,6 +4,7 @@
   "type": "module",
   "exports": "./index.ts",
   "dependencies": {
-    "@atlas/protocol": "*"
+    "@atlas/protocol": "*",
+    "ws": "^8.23.0"
   }
 }
