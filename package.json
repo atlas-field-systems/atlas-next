@@ -3,14 +3,14 @@
   "private": true,
   "workspaces": [
     "protocol",
-    "core",
-    "tui"
+    "core/server",
+    "core/tui"
   ],
   "engines": {
     "node": ">=24"
   },
   "scripts": {
-    "check": "tsc --noEmit && eslint . && node scripts/check-text.mjs && node --test protocol/*.test.ts core/test/*.test.ts scripts/*.test.mjs tui/*.test.ts"
+    "check": "tsc --noEmit && eslint . && node scripts/check-text.mjs && node --test \"protocol/**/*.test.ts\" \"core/**/*.test.ts\" scripts/*.test.mjs"
   },
   "devDependencies": {
     "@types/node": "^24.19.4",
