@@ -116,5 +116,5 @@ A point, line or area on the map.
 _Avoid_: place, location, shape, zone
 
 **Object**:
-A file Core stores, such as a photo or imagery.
+A file Core stores, such as a photo or imagery. Never edited, only added or deleted.
 _Avoid_: file, attachment, blob
