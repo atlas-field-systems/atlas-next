@@ -30,3 +30,7 @@ _Avoid_: state, world model
 **Run**:
 One session of Core, from start to stop. Each run starts from nothing.
 _Avoid_: session, mission
+
+**Diagnostic log**:
+A program's own log for debugging. Not a shared record and not part of the event log.
+_Avoid_: debug log, trace
