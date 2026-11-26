@@ -43,7 +43,7 @@ _Avoid_: enrollment, pairing, provisioning
 The ID Core gives an Asset at registration. It is valid for one run only.
 
 **Asset description**:
-What an Asset says it is at registration: the reports it sends and the Commands it supports. Fixed for the run.
+What an Asset says it is at registration: the reports it sends, and the Commands and Asset settings it supports. Fixed for the run.
 _Avoid_: capabilities, manifest, profile
 
 **Command**:
@@ -118,6 +118,10 @@ _Avoid_: place, location, shape, zone
 **Object**:
 A file Core stores, such as a photo or imagery. Never edited, only added or deleted.
 _Avoid_: file, attachment, blob
+
+**Asset setting**:
+A value on an Asset that an operator can change, defined in Protocol, such as pause.
+_Avoid_: config, parameter, option
 
 **Pause**:
 An Asset setting the operator turns on and off. While paused, the Asset holds where it is and starts or continues no Task.
