@@ -18,9 +18,12 @@ test('a program resumes after its last event and then follows live registrations
     const messages = on(socket, 'message');
     await once(socket, 'open');
     return { socket, async next() {
-      const { value } = await messages.next();
-      assert.ok(value);
-      return JSON.parse(value[0].toString());
+      for (;;) {
+        const { value } = await messages.next();
+        assert.ok(value);
+        const event = JSON.parse(value[0].toString());
+        if (event.type !== 'gatewayContact') return event;
+      }
     } };
   }
   async function register() {
