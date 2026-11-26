@@ -1,0 +1,128 @@
+# atlas-next
+
+One person in a field watches Assets and sends them work.
+
+## Language
+
+**Asset**:
+A drone, sensor, or other equipment that Atlas watches and sends work to. An Asset holds its own state, such as its position.
+_Avoid_: device, vehicle, node
+
+**Protocol**:
+The definitions of the shared records every part of Atlas builds and checks, plus the one validator for them. It does not define how programs talk.
+_Avoid_: schema, wire format
+
+**Core**:
+The server that keeps the shared picture and serves the Core API.
+_Avoid_: backend, hub
+
+**Core API**:
+How other programs talk to Core. Owned by Core, not Protocol.
+
+**Event log**:
+The append-only record of every shared record Core has accepted.
+_Avoid_: history, audit log
+
+**Shared picture**:
+The current state of every Asset, Task, Observation, geo feature and Object, built from the event log.
+_Avoid_: state, world model
+
+**Run**:
+One session of Core, from start to stop. Each run starts with an empty picture and event log; administrative data and settings carry over.
+_Avoid_: session, mission
+
+**Diagnostic log**:
+A program's own log for debugging. Not a shared record and not part of the event log.
+_Avoid_: debug log, trace
+
+**Registration**:
+An Asset joining a run. Core gives it an Asset ID in reply.
+_Avoid_: enrollment, pairing, provisioning
+
+**Asset ID**:
+The ID Core gives an Asset at registration. It is valid for one run only, and kept if the Asset drops out and returns within the run.
+
+**Asset description**:
+What an Asset says it is at registration: the reports it sends, and the Commands and Asset settings it supports. Fixed for the run.
+_Avoid_: capabilities, manifest, profile
+
+**Command**:
+A defined kind of work that can be completed, such as move to. An Asset declares which Commands it supports. A Command is the definition of a Task.
+_Avoid_: action, capability, verb
+
+**Task**:
+One use of a Command, sent to one Asset. Sending a Command makes a Task. The only unit of work. A Task holds its own state, such as in progress.
+_Avoid_: plan, mission, job
+
+**Task queue**:
+An Asset's ordered list of Tasks. The Asset runs them one at a time, in order, and never reorders them.
+_Avoid_: schedule, plan
+
+**Out of contact**:
+An Asset its Fieldlink reports as not heard within that link's tolerance, or any Asset whose gateway is out of contact with Core. Its Tasks show their last reported state, marked stale, as unknown.
+_Avoid_: offline, disconnected, lost
+
+**Gateway**:
+The program on an edge machine that connects Core to Assets over field links, by running Fieldlinks.
+_Avoid_: bridge, relay, base station
+
+**Fieldlink**:
+The part a gateway runs to manage one kind of link to Assets (for example a Meshtastic radio, or IP): the hardware and the communication over it. Each Fieldlink defines whether it carries Objects.
+_Avoid_: driver, transport, adapter
+
+**Command Interface**:
+The operator's app for watching Assets and requesting work. It talks to Core.
+_Avoid_: GCS, dashboard, frontend
+
+**Plugin**:
+A program that connects to Core like a gateway does and offers actions. It may create Tasks.
+_Avoid_: extension, add-on, integration
+
+**Strategic layer**:
+The Command Interface, Core, gateways and Plugins, and the IP links between them.
+
+**Tactical layer**:
+A gateway, its Fieldlinks and the Assets they reach. Usually over non-IP field links (for example LoRa), but an IP Fieldlink is part of it too.
+
+**Administrative data**:
+What carries over between runs: accounts and API keys.
+_Avoid_: config, settings
+
+**Account**:
+A person who can log in on a Command Interface.
+_Avoid_: user, login, profile
+
+**API key**:
+What a gateway, Command Interface or Plugin presents to connect to Core. Plugins get theirs automatically.
+_Avoid_: token, credential
+
+**Operator**:
+An account role that watches Assets and requests work. Cannot manage administrative data, except its own password.
+_Avoid_: spectator, user, pilot
+
+**Admin**:
+An Operator who can also manage administrative data: create, view and revoke API keys, and create and remove accounts and set their roles.
+
+**TUI**:
+The terminal app on Core's machine that installs, starts, stops and updates Core, installs and runs Plugins, sets their settings, and creates the first Admin.
+_Avoid_: CLI, installer, launcher
+
+**Observation**:
+Something an Asset sees, or a Plugin works out, and where. Records who made it. A link to an Object is optional. Never edited or deleted.
+_Avoid_: detection, sighting, track
+
+**Geo feature**:
+A point, line or area on the map.
+_Avoid_: place, location, shape, zone
+
+**Object**:
+A file Core stores, such as a photo or imagery. Never edited, only added or deleted.
+_Avoid_: file, attachment, blob
+
+**Asset setting**:
+A value on an Asset that an operator can change, defined in Protocol, such as pause.
+_Avoid_: config, parameter, option
+
+**Pause**:
+An Asset setting the operator turns on and off. While paused, the Asset holds where it is and starts or continues no Task.
+_Avoid_: hold, stop, freeze

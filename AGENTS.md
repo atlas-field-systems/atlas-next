@@ -1,0 +1,37 @@
+# Working on atlas-next
+
+atlas-next is at the spec stage. No runtime code yet. Work happens in specs,
+the glossary, and ADRs until the owner says to build.
+
+[atlas-field-systems/atlas](https://github.com/atlas-field-systems/atlas) is a
+reference for examples only. Nothing there is decided for atlas-next until the
+owner confirms it here.
+
+## Decisions
+
+- Owner decisions on product and ownership are recorded the moment they are made:
+  - Hard-to-reverse tradeoffs: an ADR in `docs/adr/`.
+  - Terms: `GLOSSARY.md`.
+  - Everything else, plus open questions: `docs/decision-log.md`.
+- An agent may propose. Only the owner decides. Mark agent proposals as proposed.
+- Prefer a small Protocol, easy to read and check, but not at any cost. Every Protocol change goes to the owner first.
+
+## Working rules
+
+- Commit as `the-Drunken-coder` with `183743141+the-Drunken-coder@users.noreply.github.com`.
+- Never put a personal name or email in any file, commit, or PR. Refer to "the owner".
+- Open a PR only when the owner asks.
+
+## Agent skills
+
+### Issue tracker
+
+Issues live in GitHub Issues on atlas-field-systems/atlas-next, via `gh`. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five canonical labels, unchanged (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: one root `GLOSSARY.md` plus `docs/adr/`, both created lazily. See `docs/agents/domain.md`.
