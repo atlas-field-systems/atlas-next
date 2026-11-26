@@ -1,0 +1,9 @@
+**
+!core
+!core/**
+!protocol
+!protocol/**
+!package*.json
+!tui
+!tui/package.json
+!tui/server.ts
