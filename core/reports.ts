@@ -26,9 +26,15 @@ export class AssetPicture {
     return this.assets.get(assetId)?.asset;
   }
 
+  inContact(assetId: string) {
+    const entry = this.assets.get(assetId);
+    if (!entry) return null;
+    return entry.link.inContact ? entry.reportedContact : false;
+  }
+
   snapshot() {
     return { gateways: this.contact.snapshot(), assets: Array.from(this.assets.values(), entry => ({
-      ...entry.asset, gatewayId: entry.link.gatewayId, inContact: entry.link.inContact ? entry.reportedContact : false
+      ...entry.asset, gatewayId: entry.link.gatewayId, inContact: this.inContact(entry.asset.assetId)
     })) };
   }
 
