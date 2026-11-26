@@ -10,6 +10,20 @@ function save(path: string, value: unknown) {
   renameSync(temp, path);
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+// Reads the Compose file the TUI wrote for a Plugin, and its service's environment.
+function readPlugin(path: string, id: string) {
+  const config: unknown = JSON.parse(readFileSync(path, 'utf8'));
+  const services = isRecord(config) ? config.services : undefined;
+  const service = isRecord(services) ? services[id] : undefined;
+  const environment = isRecord(service) ? service.environment : undefined;
+  if (!isRecord(environment)) throw new Error('Unreadable Plugin configuration: ' + path);
+  return { config, environment };
+}
+
 export class Installation {
   readonly dir: string;
   readonly port: number;
@@ -75,18 +89,19 @@ export class Installation {
   removePlugin(name: string) {
     const id = this.plugin(name);
     const path = join(this.dir, id + '.json');
-    const config = JSON.parse(readFileSync(path, 'utf8'));
+    const key = readPlugin(path, id).environment.ATLAS_API_KEY;
+    if (typeof key !== 'string') throw new Error('Plugin has no API key: ' + path);
     this.compose(['rm', '--stop', '--force', id]);
     const keys = new ApiKeys(join(this.dir, 'data'), []);
-    try { keys.revoke(fingerprint(config.services[id].environment.ATLAS_API_KEY)); }
+    try { keys.revoke(fingerprint(key)); }
     finally { keys.close(); }
     unlinkSync(path);
   }
   setPluginSettings(name: string, settings: unknown) {
     const id = this.plugin(name);
     const path = join(this.dir, id + '.json');
-    const config = JSON.parse(readFileSync(path, 'utf8'));
-    config.services[id].environment.ATLAS_SETTINGS = JSON.stringify(settings).replaceAll('$', '$$$$');
+    const { config, environment } = readPlugin(path, id);
+    environment.ATLAS_SETTINGS = JSON.stringify(settings).replaceAll('$', '$$$$');
     save(path, config);
   }
   startPlugin(name: string) { this.compose(['up', '-d', this.plugin(name)]); }

@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { readFile, rename } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
-import { startTestCore } from './harness.ts';
+import { isRecord, parseJson, startTestCore } from './harness.ts';
 
 test('clean stop keeps the logs and the next run starts fresh', async t => {
   const first = await startTestCore(t);
@@ -27,7 +27,9 @@ test('clean stop keeps the logs and the next run starts fresh', async t => {
   const fresh = await second.gateway().register(registration);
   assert.equal(fresh.status, 201);
   assert.notDeepEqual(previous.body, fresh.body);
-  assert.deepEqual(previous.body, { assetId: (await readFile(first.eventLog, 'utf8')).split('\n').filter(Boolean).map(line => JSON.parse(line)).find(event => event.type === 'registration')?.assetId });
+  const logged = (await readFile(first.eventLog, 'utf8')).split('\n').filter(Boolean).map(parseJson);
+  const logEntry = logged.find(entry => isRecord(entry) && entry.type === 'registration');
+  assert.deepEqual(previous.body, { assetId: isRecord(logEntry) ? logEntry.assetId : undefined });
   assert.match(await readFile(join(dirname(first.eventLog), 'diagnostic.log'), 'utf8'), /stopped/);
 });
 
@@ -38,8 +40,7 @@ test('the configured gateway contact timeout applies after restart', async t => 
   await second.gateway().register({ description: { reports: [], commands: [], settings: [] } });
   await new Promise(resolve => setTimeout(resolve, 150));
   const picture = (await second.commandInterface.send('/picture')).body;
-  assert.ok(picture && typeof picture === 'object' && 'gateways' in picture && Array.isArray(picture.gateways));
-  assert.equal(picture.gateways[0]?.inContact, false);
+  assert.partialDeepStrictEqual(picture, { gateways: [{ inContact: false }] });
 });
 
 test('clean stop disconnects live event subscribers', async t => {
