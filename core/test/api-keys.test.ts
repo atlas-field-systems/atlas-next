@@ -7,7 +7,8 @@ import { createHash } from 'node:crypto';
 import test from 'node:test';
 import { WebSocket } from 'ws';
 import { protocolVersion } from '@atlas/protocol';
-import { eventLogEntries, startTestCore } from './harness.ts';
+import { eventLogEntries, isRecord, parseJson, startTestCore } from './harness.ts';
+import type { IncomingMessage } from 'node:http';
 
 test('Admin manages program access across runs and disconnects a revoked key', async t => {
   let core = await startTestCore(t);
@@ -30,7 +31,7 @@ test('Admin manages program access across runs and disconnects a revoked key', a
   admin = await login('root');
   const list = await admin.send('/api-keys');
   assert.equal(list.status, 200);
-  assert.ok(Array.isArray(list.body) && list.body.some(row => row.id === key.id && row.name === 'field gateway'));
+  assert.ok(Array.isArray(list.body) && list.body.some((row: unknown) => isRecord(row) && row.id === key.id && row.name === 'field gateway'));
   assert.ok(!JSON.stringify(list.body).includes(key.key));
   await admin.send('/accounts/create', { username: 'crew', password: 'password', role: 'Operator' });
   const crew = await login('crew');
@@ -47,7 +48,7 @@ test('Admin manages program access across runs and disconnects a revoked key', a
     assert.ok(uploaded.body && typeof uploaded.body === 'object' && 'objectId' in uploaded.body);
     const download = get(new URL('/objects/' + uploaded.body.objectId, core.url), { ca: core.cert,
       headers: { authorization: 'Bearer ' + key.key, 'atlas-protocol-version': protocolVersion } });
-    const [response] = await once(download, 'response');
+    const response = await new Promise<IncomingMessage>(resolve => download.once('response', resolve));
     const closed = once(socket, 'close', { signal: AbortSignal.timeout(2000) });
     assert.equal((await admin.call(path, 'DELETE')).status, 200);
     await closed;
@@ -123,7 +124,7 @@ test('SQLite revocation closes a socket and download before the next heartbeat',
   const download = get(new URL('/objects/' + uploaded.body.objectId, core.url), { ca: core.cert,
     headers: { authorization: 'Bearer ' + core.apiKey, 'atlas-protocol-version': protocolVersion } });
   try {
-    const [response] = await once(download, 'response');
+    const response = await new Promise<IncomingMessage>(resolve => download.once('response', resolve));
     const socket = new WebSocket(new URL('/events', core.url), { ca: core.cert, headers: {
       authorization: 'Bearer ' + core.apiKey, 'atlas-protocol-version': protocolVersion
     } });
@@ -164,7 +165,10 @@ test('a contact timeout during key-store contention can be replayed without a ga
     authorization: 'Bearer ' + core.apiKey, 'atlas-protocol-version': protocolVersion
   } });
   const received: { cursor: string }[] = [];
-  socket.on('message', data => received.push(JSON.parse(data.toString())));
+  socket.on('message', data => {
+    const event = parseJson(String(data));
+    if (isRecord(event) && typeof event.cursor === 'string') received.push({ ...event, cursor: event.cursor });
+  });
   const db = new DatabaseSync(core.dataDir + '/api-keys.sqlite');
   try {
     await once(socket, 'open');

@@ -1,7 +1,11 @@
 # Working on atlas-next
 
-atlas-next is at the spec stage. No runtime code yet. Work happens in specs,
-the glossary, and ADRs until the owner says to build.
+Monorepo: `protocol/` (shared JSON records and their validator), `core/` (the
+Core server), `tui/` (manages Core and Plugins in Docker), `scripts/` (CI
+helpers), `docs/` (ADRs and the decision log). The spec is GitHub issue #1.
+
+`npm run check` runs everything CI runs: types, lint, the text check and all
+tests. When reviewing a diff, apply `CODING_STANDARDS.md`.
 
 [atlas-field-systems/atlas](https://github.com/atlas-field-systems/atlas) is a
 reference for examples only. Nothing there is decided for atlas-next until the

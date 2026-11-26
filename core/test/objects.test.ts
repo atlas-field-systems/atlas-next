@@ -2,7 +2,7 @@ import { protocolVersion } from '@atlas/protocol';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { request } from 'node:https';
-import { startTestCore } from './harness.ts';
+import { isRecord, parseJson, startTestCore } from './harness.ts';
 
 test('a connected program stores and reads an immutable binary Object', async t => {
   const core = await startTestCore(t);
@@ -12,7 +12,7 @@ test('a connected program stores and reads an immutable binary Object', async t 
         headers: { 'atlas-protocol-version': protocolVersion, authorization: 'Bearer ' + core.apiKey } }, async res => {
         try {
           const chunks: Buffer[] = [];
-          for await (const chunk of res) chunks.push(Buffer.from(chunk));
+          for await (const chunk of res) { const data: unknown = chunk; if (Buffer.isBuffer(data)) chunks.push(data); }
           resolve({ status: res.statusCode, body: Buffer.concat(chunks) });
         } catch (error) { reject(error); }
       });
@@ -22,7 +22,9 @@ test('a connected program stores and reads an immutable binary Object', async t 
   const bytes = Buffer.from([0, 255, 128]);
   const uploaded = await call('POST', '/objects?name=photo.jpg', bytes);
   assert.equal(uploaded.status, 201);
-  const { objectId } = JSON.parse(uploaded.body.toString());
+  const created = parseJson(uploaded.body);
+  assert.ok(isRecord(created) && typeof created.objectId === 'string');
+  const { objectId } = created;
   const path = '/objects/' + objectId;
   assert.equal((await call('PUT', path, Buffer.from('replacement'))).status, 405);
   assert.deepEqual((await call('GET', path)).body, bytes);

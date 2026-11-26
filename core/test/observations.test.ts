@@ -3,7 +3,7 @@ import { on, once } from 'node:events';
 import { WebSocket } from 'ws';
 import { protocolVersion } from '@atlas/protocol';
 import test from 'node:test';
-import { startTestCore } from './harness.ts';
+import { isRecord, parseJson, startTestCore } from './harness.ts';
 
 test('a gateway appends independent Observations with and without an Object', { timeout: 10000 }, async t => {
   const core = await startTestCore(t);
@@ -33,11 +33,13 @@ test('a gateway appends independent Observations with and without an Object', { 
     const messages = on(socket, 'message');
     await once(socket, 'open');
     for (const payload of observations) {
-      let event;
+      let event: Record<string, unknown>;
       do {
         const { value } = await messages.next();
         assert.ok(value);
-        event = JSON.parse(value[0].toString());
+        const parsed = parseJson(String(value[0]));
+        assert.ok(isRecord(parsed));
+        event = parsed;
       } while (event.kind !== 'observation');
       const { cursor, ...rest } = event;
       assert.equal(typeof cursor, 'string');
