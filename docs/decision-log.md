@@ -59,11 +59,12 @@ hold the durable results; this log points to them.
 | D49 | 2026-11-26 | Are Objects never edited, only added or deleted, with the log keeping that a deleted Object existed? | Yes | `GLOSSARY.md` |
 | D50 | 2026-11-26 | Can Plugins also create Observations, linked to Objects, with the maker recorded? | Yes | `GLOSSARY.md` |
 | D51 | 2026-11-26 | Are Observations never edited or deleted, with corrections made as new Observations? | Yes | `GLOSSARY.md` |
+| D52 | 2026-11-26 | Must every connected program use exactly Core's Protocol version, refused otherwise? | Yes | ADR-0014 |
 
 ## Open questions
 
 | # | Question | Blocks |
 | --- | --- | --- |
-| Q43 | Must every connected program use exactly the same Protocol version as Core, and be refused if not? | Protocol versioning, Core API |
+| Q44 | Is the stack the same as atlas: TypeScript on Node, with Protocol definitions as plain JSON files? | Protocol format, all code |
 | Q35 | Which Fieldlinks carry Objects? (Unknown, per Fieldlink) | Fieldlink contract |
 | Q26 | How are Plugins distributed and installed? (Deferred by owner) | Plugin spec |

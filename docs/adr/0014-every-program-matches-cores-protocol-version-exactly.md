@@ -1,0 +1,8 @@
+---
+status: accepted
+date: 2026-11-26
+---
+
+# Every program matches Core's Protocol version exactly
+
+Core refuses any program (gateway, Command Interface, Plugin, Asset) built against a different Protocol version, with a clear version-mismatch message. We chose an exact match over compatibility ranges so there is no compatibility code and no two programs read a record differently. The cost is updating everything together.
