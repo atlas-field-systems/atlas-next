@@ -61,11 +61,12 @@ hold the durable results; this log points to them.
 | D51 | 2026-11-26 | Are Observations never edited or deleted, with corrections made as new Observations? | Yes | `GLOSSARY.md` |
 | D52 | 2026-11-26 | Must every connected program use exactly Core's Protocol version, refused otherwise? | Yes | ADR-0014 |
 | D53 | 2026-11-26 | Same stack as atlas: TypeScript on Node, Protocol definitions as plain JSON? | Yes | ADR-0015 |
+| D54 | 2026-11-26 | Is the Core API HTTPS for requests plus one WebSocket per program for live events? | Yes | ADR-0016 |
 
 ## Open questions
 
 | # | Question | Blocks |
 | --- | --- | --- |
-| Q45 | Is the Core API HTTPS for requests plus one WebSocket per program for live events, the same for Command Interfaces, gateways and Plugins? | Core API |
+| Q46 | Are the first Commands: move to, hold (stop and wait), return home, capture photo? | Protocol Command definitions |
 | Q35 | Which Fieldlinks carry Objects? (Unknown, per Fieldlink) | Fieldlink contract |
 | Q26 | How are Plugins distributed and installed? (Deferred by owner) | Plugin spec |
