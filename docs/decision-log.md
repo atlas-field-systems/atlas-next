@@ -16,10 +16,11 @@ hold the durable results; this log points to them.
 | D6 | 2026-11-26 | Does Core keep every shared record in one append-only event log, and build the shared picture from it? | Yes | ADR-0003, `GLOSSARY.md` |
 | D7 | 2026-11-26 | Does an event log last only one Core run, with nothing carried into the next? | Yes. Core tracks no past runs, assumes clean start and end, no crash recovery. The environment is the user's job | ADR-0004 |
 | D8 | 2026-11-26 | When a run ends, is its event log written out and kept? | Yes. Every log is kept: the event log and every program's diagnostic logs | `GLOSSARY.md` |
+| D9 | 2026-11-26 | Does each program keep its own diagnostic logs, with Core keeping only its event log and its own diagnostic log? | Yes. The user collects logs from each machine | this log |
 
 ## Open questions
 
 | # | Question | Blocks |
 | --- | --- | --- |
-| Q8 | Does each program keep its own diagnostic logs, with Core keeping only its event log and its own diagnostic log? | Core API, Asset spec |
+| Q9 | Does Core give each Asset a fresh ID every run, with no Asset identity carried between runs? | Protocol records, registration |
 | Q5 | Are gateways and Plugins in scope for this spec, and what exactly is each? | Glossary, Core API callers |
