@@ -26,7 +26,8 @@ test('Core serves authenticated HTTPS from Compose and stops on request', async 
     '--retry-connrefused', '--cacert', join(dir, 'cert.pem'), '-H', 'Authorization: Bearer ' + key,
     '-H', 'atlas-protocol-version: ' + protocolVersion, '-H', 'atlas-asset-protocol-version: ' + protocolVersion,
     '-d', JSON.stringify({ description: { reports: [], commands: [], settings: [] } }), url + '/registrations']);
-  assert.equal(typeof JSON.parse(result.toString()).assetId, 'string');
+  const registered: unknown = JSON.parse(result.toString());
+  assert.ok(registered && typeof registered === 'object' && 'assetId' in registered && typeof registered.assetId === 'string');
   atlas.setupAdmin('first', 'test-password');
   assert.throws(() => atlas.setupAdmin('second', 'test-password'));
   const fixture = 'atlas-test-plugin-' + randomUUID();
@@ -57,8 +58,11 @@ test('Core serves authenticated HTTPS from Compose and stops on request', async 
     assert.ok(await registered());
     atlas.stopPlugin('sensor');
   }
-  const pluginKey = JSON.parse(readFileSync(join(dir, 'plugin-sensor.json'), 'utf8'))
-    .services['plugin-sensor'].environment.ATLAS_API_KEY;
+  const config: unknown = JSON.parse(readFileSync(join(dir, 'plugin-sensor.json'), 'utf8'));
+  const field = (value: unknown, key: string): unknown =>
+    value && typeof value === 'object' && key in value ? Object.entries(value).find(([name]) => name === key)?.[1] : undefined;
+  const pluginKey = field(field(field(field(config, 'services'), 'plugin-sensor'), 'environment'), 'ATLAS_API_KEY');
+  assert.equal(typeof pluginKey, 'string');
   atlas.removePlugin('sensor');
   const status = execFileSync('curl', ['-sS', '-o', '/dev/null', '-w', '%{http_code}',
     '--cacert', join(dir, 'cert.pem'), '-H', 'Authorization: Bearer ' + pluginKey,

@@ -3,8 +3,9 @@ import { WebSocket } from 'ws';
 import { protocolVersion } from '@atlas/protocol';
 import { execFileSync } from 'node:child_process';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { request } from 'node:https';
 import { after, type TestContext } from 'node:test';
 import { startCore } from '../index.ts';
@@ -14,7 +15,10 @@ export async function eventLogEntries(url: URL, cert: Buffer, key: string, after
     authorization: 'Bearer ' + key, 'atlas-protocol-version': protocolVersion
   } });
   const entries: Record<string, unknown>[] = [];
-  socket.on('message', data => entries.push(JSON.parse(data.toString())));
+  socket.on('message', data => {
+    const entry = parseJson(String(data));
+    if (isRecord(entry)) entries.push(entry);
+  });
   const signal = AbortSignal.timeout(5000);
   try {
     await once(socket, 'open', { signal });
@@ -24,6 +28,15 @@ export async function eventLogEntries(url: URL, cert: Buffer, key: string, after
     await caughtUp;
     return entries;
   } finally { socket.terminate(); }
+}
+
+export function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+// Parses JSON as `unknown`, so tests narrow it before reading fields.
+export function parseJson(text: string | Buffer): unknown {
+  return JSON.parse(String(text));
 }
 
 // Finds a Task's state in an `/assets/:id/tasks` listing.
@@ -69,6 +82,11 @@ export async function startTestCore(t: TestContext, existingDir?: string, additi
           let body = '';
           res.setEncoding('utf8').on('data', chunk => { body += chunk; }).on('error', reject);
           res.on('end', () => {
+            // A 500 hides its cause from the client; show the run's diagnostic log instead.
+            if (res.statusCode === 500) {
+              try { console.error(readFileSync(join(dirname(server.eventLog), 'diagnostic.log'), 'utf8').trim().split('\n').slice(-5).join('\n')); }
+              catch { /* No diagnostic log yet. */ }
+            }
             try { resolve({ status: res.statusCode, body: JSON.parse(body) }); }
             catch (error) { reject(error); }
           });

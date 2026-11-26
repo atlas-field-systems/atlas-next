@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { request } from 'node:https';
 import { test } from 'node:test';
-import { startTestCore } from './harness.ts';
+import { isRecord, parseJson, startTestCore } from './harness.ts';
 
 test('local setup creates one Admin who can log in through a Command Interface', async t => {
   let core = await startTestCore(t);
@@ -16,7 +16,10 @@ test('local setup creates one Admin who can log in through a Command Interface',
       headers: { 'atlas-protocol-version': protocolVersion, authorization: 'Bearer ' + core.apiKey, 'x-atlas-session': session } }, res => {
       let data = '';
       res.setEncoding('utf8').on('data', chunk => { data += chunk; });
-      res.on('end', () => resolve({ status: res.statusCode, body: JSON.parse(data) }));
+      res.on('end', () => {
+        const parsed = parseJson(data);
+        resolve({ status: res.statusCode, body: isRecord(parsed) && typeof parsed.session === 'string' ? { session: parsed.session } : {} });
+      });
     });
     req.on('error', reject).end(JSON.stringify(body));
   });

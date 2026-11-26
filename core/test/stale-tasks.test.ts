@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { startTestCore } from './harness.ts';
+import { isRecord, startTestCore } from './harness.ts';
 
 test('an out-of-contact Asset keeps its queued Task until contact returns', async t => {
   const core = await startTestCore(t);
@@ -19,11 +19,11 @@ test('an out-of-contact Asset keeps its queued Task until contact returns', asyn
     assert.deepEqual(contacts.map(event => event.payload), inContact
       ? [{ inContact: false }, { inContact: true }] : [{ inContact: false }]);
     const { body } = await operator.send(path + '/tasks');
-    assert.ok(Array.isArray(body));
     assert.deepEqual((await operator.send(path + '/queue')).body, { queue: [taskId], wanted: [taskId], awaitingAsset: false, stale: !inContact });
-    const [current] = body;
-    assert.equal(current.task.taskId, taskId);
-    assert.equal(current.task.state, 'queued');
+    assert.ok(Array.isArray(body) && body.length === 1);
+    const current: unknown = body[0];
+    assert.ok(isRecord(current));
+    assert.partialDeepStrictEqual(current, { task: { taskId, state: 'queued' } });
     assert.equal(current.stale === true, !inContact);
   }
   assert.equal((await gateway.send(path + '/reports/contact', { inContact: false })).status, 201);

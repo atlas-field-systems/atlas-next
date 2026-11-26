@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import { once, on } from 'node:events';
 import { WebSocket } from 'ws';
 import { protocolVersion } from '@atlas/protocol';
-import { startTestCore } from './harness.ts';
+import { isRecord, parseJson, startTestCore } from './harness.ts';
 
 test('a program resumes after its last event and then follows live registrations', { timeout: 5000 }, async t => {
   const core = await startTestCore(t);
   const description = { reports: [], commands: [], settings: [] };
-  async function connect(after?: string) {
+  async function connect(after?: unknown) {
     const url = new URL('/events', core.url);
     url.protocol = 'wss:';
     if (after !== undefined) url.searchParams.set('after', String(after));
@@ -21,7 +21,8 @@ test('a program resumes after its last event and then follows live registrations
       for (;;) {
         const { value } = await messages.next();
         assert.ok(value);
-        const event = JSON.parse(value[0].toString());
+        const event = parseJson(String(value[0]));
+        assert.ok(isRecord(event));
         if (event.type !== 'gatewayContact') return event;
       }
     } };
