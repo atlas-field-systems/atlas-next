@@ -79,6 +79,7 @@ hold the durable results; this log points to them.
 | D69 | 2026-11-26 | Which Fieldlinks carry Objects? (Q35) | Each Fieldlink defines its own file-transfer support | `GLOSSARY.md` |
 | D70 | 2026-11-26 | Can an Observation exist without an Object? | Yes. The Object link is optional | `GLOSSARY.md` |
 | D71 | 2026-11-26 | Code review found three Protocol gaps (Protocol-only Commands and settings, queue confirmation carries the applied order, Task record definitions). Approve? | Draft them first; the owner reviews the definitions before they land | this log |
+| D72 | 2026-11-26 | Approve the Protocol draft (Protocol-only Commands and pause setting, Task, Task state report, cancel, queue change request, queue confirmation with the applied order)? | Yes. Also give move-to an optional altitude, and restrict declared report names to Protocol's report kinds | this log |
 
 ## Open questions
 
