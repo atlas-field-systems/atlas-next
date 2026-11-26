@@ -1,0 +1,108 @@
+{
+  "type": "object",
+  "properties": {
+    "type": {
+      "const": "geoFeature"
+    },
+    "featureId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "geometry": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "point"
+            },
+            "vertices": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/position"
+              },
+              "minItems": 1,
+              "maxItems": 1
+            }
+          },
+          "required": [
+            "kind",
+            "vertices"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "line"
+            },
+            "vertices": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/position"
+              },
+              "minItems": 2
+            }
+          },
+          "required": [
+            "kind",
+            "vertices"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "area"
+            },
+            "vertices": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/position"
+              },
+              "minItems": 3
+            }
+          },
+          "required": [
+            "kind",
+            "vertices"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "type",
+    "featureId",
+    "geometry"
+  ],
+  "additionalProperties": false,
+  "definitions": {
+    "position": {
+      "type": "object",
+      "properties": {
+        "latitude": {
+          "type": "number",
+          "minimum": -90,
+          "maximum": 90
+        },
+        "longitude": {
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180
+        }
+      },
+      "required": [
+        "latitude",
+        "longitude"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

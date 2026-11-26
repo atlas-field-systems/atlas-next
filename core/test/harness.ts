@@ -7,7 +7,7 @@ import { protocolVersion } from '@atlas/protocol';
 import type { TestContext } from 'node:test';
 import { startCore } from '../index.ts';
 
-export async function startTestCore(t: TestContext) {
+export async function startTestCore(t: TestContext, additionalKeys: readonly string[] = []) {
   const dataDir = await mkdtemp(join(tmpdir(), 'atlas-'));
   t.after(() => rm(dataDir, { recursive: true, force: true }));
   const keyFile = join(dataDir, 'key.pem');
@@ -17,7 +17,7 @@ export async function startTestCore(t: TestContext) {
     '-keyout', keyFile, '-out', certFile], { stdio: 'ignore' });
   const cert = await readFile(certFile);
   const apiKey = 'test-key';
-  const server = await startCore({ dataDir, apiKeys: [apiKey], tls: { cert, key: await readFile(keyFile) },
+  const server = await startCore({ dataDir, apiKeys: [apiKey, ...additionalKeys], tls: { cert, key: await readFile(keyFile) },
     host: '127.0.0.1', port: 0 });
   t.after(() => new Promise<void>((resolve, reject) =>
     server.close(error => error ? reject(error) : resolve())));
