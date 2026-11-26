@@ -1,0 +1,6 @@
+{
+  "type": "object",
+  "required": ["description"],
+  "additionalProperties": false,
+  "properties": {"description": {"$ref": "urn:atlas:asset-description"}}
+}

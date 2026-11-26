@@ -58,6 +58,10 @@ _Avoid_: plan, mission, job
 An Asset's ordered list of Tasks. The Asset runs them one at a time, in order, and never reorders them.
 _Avoid_: schedule, plan
 
+**Wanted order**:
+The order Operators want an Asset's Task queue in. Core sends it whole to the gateway each time it changes. The Task queue shows awaiting Asset while it differs from the order the Asset reports holding.
+_Avoid_: desired queue, target order
+
 **Out of contact**:
 An Asset its Fieldlink reports as not heard within that link's tolerance, or any Asset whose gateway is out of contact with Core. Its Tasks show their last reported state, marked stale, as unknown.
 _Avoid_: offline, disconnected, lost

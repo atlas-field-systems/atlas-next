@@ -1,0 +1,39 @@
+{
+  "$id": "urn:atlas:task-state-report",
+  "type": "object",
+  "required": [
+    "taskId",
+    "state"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "taskId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "state": {
+      "enum": [
+        "running",
+        "done",
+        "failed",
+        "cancelled"
+      ]
+    },
+    "reason": {
+      "type": "string",
+      "pattern": "\\S"
+    }
+  },
+  "if": {
+    "properties": {
+      "state": {
+        "const": "failed"
+      }
+    }
+  },
+  "then": {
+    "required": [
+      "reason"
+    ]
+  }
+}

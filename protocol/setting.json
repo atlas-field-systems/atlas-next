@@ -1,0 +1,18 @@
+{
+  "$id": "urn:atlas:setting",
+  "description": "While true, the Asset holds position and suspends Task execution. A running Task stays running and resumes when false.",
+  "type": "object",
+  "required": [
+    "name",
+    "value"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "name": {
+      "const": "pause"
+    },
+    "value": {
+      "type": "boolean"
+    }
+  }
+}

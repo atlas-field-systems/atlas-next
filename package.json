@@ -1,0 +1,20 @@
+{
+  "name": "atlas-next",
+  "private": true,
+  "workspaces": [
+    "protocol",
+    "core",
+    "tui"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "check": "tsc --noEmit && node --test protocol/*.test.ts core/test/*.test.ts scripts/*.test.mjs tui/*.test.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "@types/ws": "^8.18.2",
+    "typescript": "~5.9"
+  }
+}

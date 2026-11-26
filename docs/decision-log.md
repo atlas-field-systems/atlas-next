@@ -20,7 +20,7 @@ hold the durable results; this log points to them.
 | D10 | 2026-11-26 | Does Core give each Asset a fresh ID every run? | Yes. The Asset registers, Core assigns the ID and returns it so the Asset knows its own ID | `GLOSSARY.md` |
 | D11 | 2026-11-26 | Does an Asset send a description of itself at registration, fixed for the run, which Core uses to reject work it can't do? | Yes | `GLOSSARY.md` |
 | D12 | 2026-11-26 | Is a Task the only unit of work, one Task for one Asset, with no plans? | Yes | ADR-0005, `GLOSSARY.md` |
-| D13 | 2026-11-26 | Does the Asset own its Task queue and decide order? | Partly. The Asset holds an ordered list and runs Tasks in that sequence. It never reorders or optimizes them. How the order is set is open (Q13) | `GLOSSARY.md` |
+| D13 | 2026-11-26 | Does the Asset own its Task queue and decide order? | Partly. The Asset holds an ordered list and runs Tasks in that sequence. It never reorders or optimizes them. How the order is set was open (Q13), settled by D74 | `GLOSSARY.md` |
 | D14 | 2026-11-26 | Is Task order explicit, with the operator placing each Task in the queue and new Tasks at the end by default? | Yes | this log |
 | D15 | 2026-11-26 | Is the Asset's copy of its Task queue the truth, with reorders pending until the Asset confirms? | Yes | ADR-0006 |
 | D16 | 2026-11-26 | Can the operator cancel any unfinished Task, with the Asset deciding how to stop safely and confirming? | Yes | this log |
@@ -78,6 +78,20 @@ hold the durable results; this log points to them.
 | D68 | 2026-11-26 | Who owns Plugin installation and distribution? (Q26) | The TUI | ADR-0011 |
 | D69 | 2026-11-26 | Which Fieldlinks carry Objects? (Q35) | Each Fieldlink defines its own file-transfer support | `GLOSSARY.md` |
 | D70 | 2026-11-26 | Can an Observation exist without an Object? | Yes. The Object link is optional | `GLOSSARY.md` |
+| D71 | 2026-11-26 | Code review found three Protocol gaps (Protocol-only Commands and settings, queue confirmation carries the applied order, Task record definitions). Approve? | Draft them first; the owner reviews the definitions before they land | this log |
+| D72 | 2026-11-26 | Approve the Protocol draft (Protocol-only Commands and pause setting, Task, Task state report, cancel, queue change request, queue confirmation with the applied order)? | Yes. Also give move-to an optional altitude, and restrict declared report names to Protocol's report kinds | this log |
+| D73 | 2026-11-26 | (Owner) Should every part be designed for low bandwidth? | No. Check whether a link really is low bandwidth first. Operator to Core and Core to gateway are IP and are not; only the field leg is | ADR-0018 |
+| D74 | 2026-11-26 | (Owner) How does a Task queue reach the Asset? | Core sends the gateway the whole order it wants; the gateway's Fieldlink owns getting it to the Asset; the gateway reports the order the Asset holds. The picture shows the Asset's order with a pending marker while they differ | ADR-0019 |
+| D75 | 2026-11-26 | Approve the queue Protocol change: replace queue change request and queue confirmation with one Task queue record (the whole order, both ways), and drop queued from the Task state report? | Yes | ADR-0019 |
+| D76 | 2026-11-26 | A Task the Asset leaves out of its reported order: back to pending, or stay queued with only the difference shown? | Stay queued. Task state never moves backward | ADR-0019 |
+| D77 | 2026-11-26 | An Operator's wanted order is out of date (a Task was added, started or finished meanwhile): refuse it, or apply it? | Apply it. Started or finished Tasks drop out; Tasks it left out keep their order at the end | this log |
+| D78 | 2026-11-26 | Name the order Core wants, and the queue's marker while the Asset's order differs? | "Wanted order" in the glossary. The marker is "awaiting Asset" (`awaitingAsset`) | `GLOSSARY.md` |
+| D79 | 2026-11-26 | (Owner) Bump the Protocol version for the queue change? | No. The system is in pre-development. The Protocol version is 0.0.1 and versioning starts with the first release. Until then Git holds the Protocol's history; bumping on every pre-development change would only add noise | ADR-0014 |
+| D80 | 2026-11-26 | Log every queue report exactly as the gateway sent it, and accept the whole Task queue record from the gateway? | Yes. Core no longer edits the reported order; the view leaves out started or finished Tasks | ADR-0019 |
+| D81 | 2026-11-26 | How does a client read the current shared picture without replaying the event log? | `/picture` returns the whole picture, and each kind gets its own endpoints: a list (such as `/objects`, `/geo-features`) and one item by ID. An SDK will wrap them later | this log |
+| D82 | 2026-11-26 | How does Core keep memory bounded during a run? | Disconnect a live-event client whose unsent backlog passes a limit; it reconnects and catches up from its cursor. Replay from disk only if memory pressure shows up | this log |
+| D83 | 2026-11-26 | Will a Command Interface run in a browser? | Yes, at least one. Core needs a browser-friendly WebSocket handshake | this log |
+| D84 | 2026-11-26 | Should an Asset description declare `contact` as a report kind? | No. The gateway's Fieldlink reports contact for every Asset (D20), so `contact` is removed from the declarable report kinds | this log |
 
 ## Open questions
 

@@ -1,0 +1,16 @@
+From the checkout, run `npm ci` to install the terminal app, then
+`npx --no-install atlas` to open it. Use Node 24, OpenSSL and Docker with
+Compose v2 and access to the local daemon.
+
+Install Core, start it, then select **Create first Admin**. State lives in
+`~/.atlas` (override with `ATLAS_HOME`). Core listens on port 8443.
+The generated certificate covers localhost, 127.0.0.1 and the Compose service
+name core. For external gateways, provision a certificate and key for the
+machine's reachable hostname and the service name core at cert.pem and key.pem before installation.
+The bootstrap program credential is in bootstrap.key. Core updates rebuild
+the checked-out source and start a fresh Run. Accounts and logs persist.
+
+Install a Plugin by its Docker image reference and a local name. Start Core
+before starting the Plugin. The image receives ATLAS_CORE_URL, ATLAS_API_KEY
+and ATLAS_SETTINGS (JSON). Its trust certificate is mounted at /tls/cert.pem.
+Stop and start the selected service to apply its settings.
