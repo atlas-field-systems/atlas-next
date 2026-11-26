@@ -48,7 +48,9 @@ test('move-to accepts an optional altitude in meters', () => {
 });
 
 test('Asset descriptions declare only Protocol report kinds', () => {
-  const description = { commands: [], settings: [], reports: ['position', 'battery', 'setting', 'contact', 'observation'] };
+  const description = { commands: [], settings: [], reports: ['position', 'battery', 'setting', 'observation'] };
   assert.deepEqual(validate('assetDescription', description), []);
   assert.ok(validate('assetDescription', { ...description, reports: ['temperature'] }).length);
+  // The gateway's Fieldlink judges contact for every Asset (D20), so an Asset never declares it.
+  assert.ok(validate('assetDescription', { ...description, reports: ['contact'] }).length);
 });

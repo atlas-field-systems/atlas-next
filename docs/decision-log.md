@@ -88,6 +88,10 @@ hold the durable results; this log points to them.
 | D78 | 2026-11-26 | Name the order Core wants, and the queue's marker while the Asset's order differs? | "Wanted order" in the glossary. The marker is "awaiting Asset" (`awaitingAsset`) | `GLOSSARY.md` |
 | D79 | 2026-11-26 | (Owner) Bump the Protocol version for the queue change? | No. The system is in pre-development. The Protocol version is 0.0.1 and versioning starts with the first release. Until then Git holds the Protocol's history; bumping on every pre-development change would only add noise | ADR-0014 |
 | D80 | 2026-11-26 | Log every queue report exactly as the gateway sent it, and accept the whole Task queue record from the gateway? | Yes. Core no longer edits the reported order; the view leaves out started or finished Tasks | ADR-0019 |
+| D81 | 2026-11-26 | How does a client read the current shared picture without replaying the event log? | `/picture` returns the whole picture, and each kind gets its own endpoints: a list (such as `/objects`, `/geo-features`) and one item by ID. An SDK will wrap them later | this log |
+| D82 | 2026-11-26 | How does Core keep memory bounded during a run? | Disconnect a live-event client whose unsent backlog passes a limit; it reconnects and catches up from its cursor. Replay from disk only if memory pressure shows up | this log |
+| D83 | 2026-11-26 | Will a Command Interface run in a browser? | Yes, at least one. Core needs a browser-friendly WebSocket handshake | this log |
+| D84 | 2026-11-26 | Should an Asset description declare `contact` as a report kind? | No. The gateway's Fieldlink reports contact for every Asset (D20), so `contact` is removed from the declarable report kinds | this log |
 
 ## Open questions
 

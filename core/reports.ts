@@ -46,6 +46,7 @@ export class AssetPicture {
     if (!entry) return { status: 404, body: { error: 'Unknown Asset' } };
     if (entry.gateway !== gateway) return { status: 403, body: { error: 'Asset belongs to another gateway' } };
     const { asset } = entry;
+    // Every Asset's gateway reports its contact, so contact needs no declaration (D20).
     if (kind === 'contact') {
       const reasons = validate('contact', payload);
       if (reasons.length || !payload || typeof payload !== 'object' || !('inContact' in payload) ||
