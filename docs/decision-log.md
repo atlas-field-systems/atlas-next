@@ -86,6 +86,8 @@ hold the durable results; this log points to them.
 | D76 | 2026-11-26 | A Task the Asset leaves out of its reported order: back to pending, or stay queued with only the difference shown? | Stay queued. Task state never moves backward | ADR-0019 |
 | D77 | 2026-11-26 | An Operator's wanted order is out of date (a Task was added, started or finished meanwhile): refuse it, or apply it? | Apply it. Started or finished Tasks drop out; Tasks it left out keep their order at the end | this log |
 | D78 | 2026-11-26 | Name the order Core wants, and the queue's marker while the Asset's order differs? | "Wanted order" in the glossary. The marker is "awaiting Asset" (`awaitingAsset`) | `GLOSSARY.md` |
+| D79 | 2026-11-26 | (Owner) Bump the Protocol version for the queue change? | No. The system is in pre-development. The Protocol version is 0.0.1 and versioning starts with the first release | ADR-0014 |
+| D80 | 2026-11-26 | Log every queue report exactly as the gateway sent it, and accept the whole Task queue record from the gateway? | Yes. Core no longer edits the reported order; the view leaves out started or finished Tasks | ADR-0019 |
 
 ## Open questions
 

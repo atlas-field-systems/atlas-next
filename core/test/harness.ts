@@ -1,4 +1,4 @@
-import { once } from 'node:events';
+import { on, once } from 'node:events';
 import { WebSocket } from 'ws';
 import { protocolVersion } from '@atlas/protocol';
 import { execFileSync } from 'node:child_process';
@@ -24,6 +24,17 @@ export async function eventLogEntries(url: URL, cert: Buffer, key: string, after
     await caughtUp;
     return entries;
   } finally { socket.terminate(); }
+}
+
+// Finds a Task's state in an `/assets/:id/tasks` listing.
+export function taskState(listing: unknown, taskId: unknown): unknown {
+  if (!Array.isArray(listing)) return;
+  const entries: unknown[] = listing;
+  for (const entry of entries) {
+    if (!entry || typeof entry !== 'object' || !('task' in entry)) continue;
+    const { task } = entry;
+    if (task && typeof task === 'object' && 'taskId' in task && task.taskId === taskId && 'state' in task) return task.state;
+  }
 }
 
 const temporaryDirs: string[] = [];
@@ -70,5 +81,19 @@ export async function startTestCore(t: TestContext, existingDir?: string, additi
     return { call, send, register: (record: unknown, assetVersion = protocolVersion) =>
       call('/registrations', 'POST', record, assetVersion) };
   }
-  return { events: () => eventLogEntries(url, cert, apiKey), close, url, cert, dataDir, apiKey, gateway, commandInterface: gateway('command-key'), eventLog: server.eventLog };
+  // Opens a WebSocket that receives live events only, from now on.
+  async function liveEvents(t: TestContext) {
+    const socket = new WebSocket(new URL('/events', url), { ca: cert, headers: {
+      authorization: 'Bearer ' + apiKey, 'atlas-protocol-version': protocolVersion
+    } });
+    t.after(() => socket.terminate());
+    const messages = on(socket, 'message');
+    await once(socket, 'open');
+    return { socket, async next(): Promise<unknown> {
+      const { value, done } = await messages.next();
+      if (done || !value) throw new Error('Event stream closed');
+      return JSON.parse(String(value[0]));
+    } };
+  }
+  return { liveEvents, events: () => eventLogEntries(url, cert, apiKey), close, url, cert, dataDir, apiKey, gateway, commandInterface: gateway('command-key'), eventLog: server.eventLog };
 }

@@ -3,8 +3,12 @@ import type { Route } from './routing.ts';
 import { randomUUID } from 'node:crypto';
 import { validate } from '@atlas/protocol';
 
-type State = 'pending' | 'queued' | 'running' | 'done' | 'failed' | 'cancelled';
+const states = ['pending', 'queued', 'running', 'done', 'failed', 'cancelled'] as const;
+type State = typeof states[number];
 
+function isState(value: unknown): value is State {
+  return states.some(state => state === value);
+}
 function finished(state: State) {
   return state === 'done' || state === 'failed' || state === 'cancelled';
 }
@@ -20,7 +24,7 @@ interface Task {
   cancelRequested?: true;
 }
 // `wanted` is the wanted order: every waiting Task, sent whole to the gateway. `reported` is the
-// order the Asset holds, as its gateway reports it (ADR-0006, ADR-0019).
+// order the Asset holds, kept exactly as its gateway last reported it (ADR-0006, ADR-0019).
 interface Queue {
   wanted: string[];
   reported: string[];
@@ -31,15 +35,6 @@ function listing(entry: Task) {
 }
 function isOrder(value: unknown): value is string[] {
   return Array.isArray(value) && value.every(id => typeof id === 'string');
-}
-// Reads `{ queue }`, a whole Task queue order for this Asset.
-function readQueue(assetId: string, body: unknown): { queue: string[] } | { reasons: string[] } {
-  if (!body || typeof body !== 'object' || !('queue' in body) || Object.keys(body).length !== 1) {
-    return { reasons: ['Expected only queue'] };
-  }
-  const { queue } = body;
-  const reasons = validate('taskQueue', { assetId, queue });
-  return reasons.length || !isOrder(queue) ? { reasons } : { queue };
 }
 function same(a: readonly string[], b: readonly string[]) {
   return a.length === b.length && a.every((id, i) => id === b[i]);
@@ -62,7 +57,8 @@ export class Tasks {
     return this.queues.get(assetId) ?? { wanted: [], reported: [] };
   }
 
-  // Logs every change first, so a failed write leaves Core's state untouched.
+  // Logs every change first, so a failed write leaves Core's state untouched. A reported order is
+  // logged even when unchanged, so the log keeps every report the gateway sent.
   private commit(assetId: string, tasks: Task[], orders: Partial<Queue> = {}) {
     const queue = this.queueOf(assetId);
     const next = { ...queue, ...orders };
@@ -78,7 +74,7 @@ export class Tasks {
       }
     }
     if (!same(next.wanted, queue.wanted)) events.push({ type: 'wantedOrder', assetId, queue: next.wanted });
-    if (!same(next.reported, queue.reported)) events.push({ type: 'taskQueue', assetId, queue: next.reported });
+    if (orders.reported) events.push({ type: 'taskQueue', assetId, queue: orders.reported });
     if (events.length) this.append(...events);
     for (const task of tasks) this.tasks.set(task.taskId, task);
     this.queues.set(assetId, next);
@@ -89,8 +85,18 @@ export class Tasks {
     return state !== undefined && waiting(state);
   }
 
-  private belongs(assetId: string, ids: readonly string[]) {
-    return ids.every(id => this.tasks.get(id)?.assetId === assetId);
+  // Reads a Task queue record, `{ queue }` or the whole `{ assetId, queue }`, naming only this Asset's Tasks.
+  private readOrder(assetId: string, body: unknown, reply: Reply): string[] | undefined {
+    if (!body || typeof body !== 'object' || Array.isArray(body)) return void reply(400, {});
+    const record = { assetId, ...body };
+    const reasons = validate('taskQueue', record);
+    if (reasons.length || record.assetId !== assetId || !('queue' in record) || !isOrder(record.queue)) {
+      return void reply(400, { reasons });
+    }
+    if (!record.queue.every(id => this.tasks.get(id)?.assetId === assetId)) {
+      return void reply(400, { error: 'Unknown Task for this Asset' });
+    }
+    return record.queue;
   }
 
   list(assetId: string, reply: Reply) {
@@ -99,20 +105,21 @@ export class Tasks {
     reply(200, this.picture.inContact(assetId) === false ? tasks.map(task => ({ ...listing(task), stale: true })) : tasks.map(listing));
   }
 
+  // The view leaves out Tasks that started or finished since the Asset's last report.
   queue(assetId: string, reply: Reply) {
     if (!this.picture.get(assetId)) return reply(404, {});
     const { wanted, reported } = this.queueOf(assetId);
-    reply(200, { queue: reported, wanted, awaitingAsset: !same(wanted, reported), stale: this.picture.inContact(assetId) === false });
+    const queue = reported.filter(id => this.isWaiting(id));
+    reply(200, { queue, wanted, awaitingAsset: !same(wanted, queue), stale: this.picture.inContact(assetId) === false });
   }
 
-  // An Operator sets the whole wanted order. Last write wins: Tasks that started or finished
-  // meanwhile drop out, and Tasks the Operator left out keep their order at the end.
-  order(assetId: string, body: unknown, reply: Reply) {
+  // Last write wins: Tasks that started or finished meanwhile drop out, and Tasks the Operator
+  // left out keep their order at the end.
+  setWantedOrder(assetId: string, body: unknown, reply: Reply) {
     if (!this.picture.get(assetId)) return reply(404, {});
-    const read = readQueue(assetId, body);
-    if ('reasons' in read) return reply(400, read);
-    if (!this.belongs(assetId, read.queue)) return reply(400, { error: 'Unknown Task for this Asset' });
-    const placed = read.queue.filter(id => this.isWaiting(id));
+    const order = this.readOrder(assetId, body, reply);
+    if (!order) return;
+    const placed = order.filter(id => this.isWaiting(id));
     const rest = this.queueOf(assetId).wanted.filter(id => !placed.includes(id));
     this.commit(assetId, [], { wanted: [...placed, ...rest] });
     this.queue(assetId, reply);
@@ -123,11 +130,8 @@ export class Tasks {
   reportQueue(assetId: string, gateway: string, body: unknown, reply: Reply) {
     if (!this.picture.get(assetId)) return reply(404, {});
     if (this.picture.gatewayFor(assetId) !== gateway) return reply(403, {});
-    const read = readQueue(assetId, body);
-    if ('reasons' in read) return reply(400, read);
-    if (!this.belongs(assetId, read.queue)) return reply(400, { error: 'Unknown Task for this Asset' });
-    // A Task that started or finished while this report was in flight is no longer waiting.
-    const reported = read.queue.filter(id => this.isWaiting(id));
+    const reported = this.readOrder(assetId, body, reply);
+    if (!reported) return;
     const queued = [...this.tasks.values()].flatMap((task): Task[] =>
       task.state === 'pending' && reported.includes(task.taskId) ? [{ ...task, state: 'queued' }] : []);
     this.commit(assetId, queued, { reported });
@@ -136,7 +140,7 @@ export class Tasks {
 
   create(body: unknown, reply: Reply) {
     if (!body || typeof body !== 'object' || !('assetId' in body) || typeof body.assetId !== 'string' ||
-        !('command' in body)) return reply(400, { error: 'Expected assetId and command' });
+        !('command' in body) || Object.keys(body).length !== 2) return reply(400, { error: 'Expected only assetId and command' });
     const command = body.command;
     const reasons = validate('command', command);
     if (reasons.length || !command || typeof command !== 'object' || !('name' in command) ||
@@ -164,16 +168,14 @@ export class Tasks {
     if (!task) return reply(404, {});
     if (this.picture.gatewayFor(task.assetId) !== gateway) return reply(403, {});
     if (!body || typeof body !== 'object' || 'taskId' in body ||
-        validate('taskStateReport', { taskId: id, ...body }).length || !('state' in body)) return reply(400, {});
+        validate('taskStateReport', { taskId: id, ...body }).length || !('state' in body) || !isState(body.state)) return reply(400, {});
     const { state } = body;
-    if (state !== 'running' && state !== 'done' && state !== 'failed' && state !== 'cancelled') return reply(400, {});
     if (state === task.state) return reply(200, listing(task).task);
     if (finished(task.state)) return reply(409, { error: 'Invalid Task transition' });
     const reason = 'reason' in body && typeof body.reason === 'string' ? { reason: body.reason } : {};
     const { cancelRequested, reason: previousReason, ...rest } = task;
     const next: Task = { ...rest, state, ...(!finished(state) && cancelRequested && { cancelRequested }), ...reason };
-    const { wanted, reported } = this.queueOf(task.assetId);
-    this.commit(task.assetId, [next], { wanted: wanted.filter(item => item !== id), reported: reported.filter(item => item !== id) });
+    this.commit(task.assetId, [next], { wanted: this.queueOf(task.assetId).wanted.filter(item => item !== id) });
     reply(200, listing(next).task);
   }
 }
@@ -183,7 +185,7 @@ export function taskRoutes(tasks: Tasks): Route[] {
     { method: 'GET', path: /^\/assets\/([^/]+)\/queue$/,
       handle: ({ reply }, [, asset]) => tasks.queue(asset, reply) },
     { method: 'PUT', path: /^\/assets\/([^/]+)\/queue$/,
-      handle: ({ withJson, reply }, [, asset]) => withJson(body => tasks.order(asset, body, reply)) },
+      handle: ({ withJson, reply }, [, asset]) => withJson(body => tasks.setWantedOrder(asset, body, reply)) },
     { method: 'POST', path: /^\/assets\/([^/]+)\/queue\/reports$/,
       handle: ({ withJson, reply, apiKey }, [, asset]) => withJson(body => tasks.reportQueue(asset, apiKey, body, reply)) },
     { method: 'GET', path: /^\/assets\/([^/]+)\/tasks$/,

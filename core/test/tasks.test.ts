@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { startTestCore } from './harness.ts';
+import { startTestCore, taskState } from './harness.ts';
 
 test('Operator sends a supported Task and the gateway reports its progress', async t => {
   const core = await startTestCore(t);
@@ -63,8 +63,6 @@ test('Asset progress may skip states and cannot go backward', async t => {
     assert.equal((await gateway.send(route, { state: 'done' })).status, 200);
     assert.equal((await gateway.send(queuePath, { queue: [task.taskId] })).status, 200);
     assert.equal((await gateway.send(route, { state: 'running' })).status, 409);
-    const { body: tasks } = await gateway.send('/assets/' + assetId + '/tasks');
-    assert.ok(Array.isArray(tasks));
-    assert.equal(tasks.find(entry => entry.task.taskId === task.taskId)?.task.state, 'done');
+    assert.equal(taskState((await gateway.send('/assets/' + assetId + '/tasks')).body, task.taskId), 'done');
   }
 });
