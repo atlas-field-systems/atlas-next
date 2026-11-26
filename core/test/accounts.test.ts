@@ -23,6 +23,9 @@ test('local setup creates one Admin who can log in through a Command Interface',
   const login = (username: string, password: string) => call('/login', { username, password });
   const admin = (await login('root', 'first password')).body.session;
   assert.ok(admin);
+  for (const action of ['role', 'remove']) {
+    assert.equal((await call('/accounts/' + action, { username: 'root', role: 'Operator' }, admin)).status, 409);
+  }
   const operator = { username: 'crew', password: 'initial', role: 'Operator' };
   assert.equal((await call('/accounts/create', operator, admin)).status, 201);
   const crew = (await login('crew', 'initial')).body.session;
@@ -31,7 +34,8 @@ test('local setup creates one Admin who can log in through a Command Interface',
     assert.equal((await call('/accounts/' + action, operator, crew)).status, 403);
   }
   assert.equal((await call('/accounts/password', { username: 'root', password: 'oops' }, crew)).status, 403);
-  assert.equal((await call('/accounts/password', { password: 'changed' }, crew)).status, 200);
+  const rotations = await Promise.all([1, 2].map(() => call('/accounts/password', { password: 'changed' }, crew)));
+  assert.deepEqual(rotations.map(result => result.status).sort(), [200, 401]);
   assert.equal((await login('crew', 'initial')).status, 401);
   assert.equal((await call('/accounts/role', { username: 'crew', role: 'Admin' }, admin)).status, 200);
   await core.close();

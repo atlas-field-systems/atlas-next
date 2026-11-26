@@ -15,7 +15,7 @@ export class Accounts {
   constructor(dataDir: string) {
     const path = join(dataDir, 'accounts.sqlite');
     closeSync(openSync(path, 'a', 0o600));
-    this.db = new DatabaseSync(path);
+    this.db = new DatabaseSync(path, { timeout: 1000 });
     this.db.exec(`CREATE TABLE IF NOT EXISTS accounts (
       id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT UNIQUE NOT NULL,
       role TEXT NOT NULL, salt TEXT NOT NULL, hash BLOB NOT NULL)`);
@@ -39,7 +39,7 @@ export class Accounts {
   }
 
   async handle(path: string, body: unknown, session: string | undefined,
-    reply: (status: number, body: unknown) => void) {
+    requireKey: () => void, reply: (status: number, body: unknown) => void) {
     if (!body || typeof body !== 'object') return reply(400, {});
     const username = 'username' in body && typeof body.username === 'string' && body.username;
     const password = 'password' in body && typeof body.password === 'string' && body.password;
@@ -49,6 +49,7 @@ export class Accounts {
       if (!row || typeof row.salt !== 'string' || !(row.hash instanceof Uint8Array) ||
         typeof row.id !== 'number') return reply(401, {});
       const hash = await derive(password, row.salt, 64);
+      requireKey();
       if (!timingSafeEqual(hash, row.hash) ||
         !this.db.prepare('SELECT id FROM accounts WHERE id = ? AND hash = ?').get(row.id, hash)) return reply(401, {});
       const token = randomBytes(32).toString('hex');
@@ -64,6 +65,8 @@ export class Accounts {
       if (!password) return reply(400, {});
       const keySalt = salt();
       const hash = await derive(password, keySalt, 64);
+      requireKey();
+      if (this.sessions.get(session ?? '') !== id) return reply(401, {});
       if (!this.db.prepare('UPDATE accounts SET salt = ?, hash = ? WHERE id = ?')
         .run(keySalt, hash, id).changes) return reply(401, {});
       for (const [token, accountId] of this.sessions) {
@@ -73,19 +76,22 @@ export class Accounts {
     }
     if (actor.role !== 'Admin') return reply(403, {});
     if (!username) return reply(400, {});
+    const otherAdmin = "EXISTS (SELECT 1 FROM accounts other WHERE other.role = 'Admin' AND other.username <> accounts.username)";
+    const unchanged = () => reply(this.db.prepare('SELECT id FROM accounts WHERE username = ?').get(username) ? 409 : 404, {});
     if (path === '/accounts/remove') {
-      const result = this.db.prepare('DELETE FROM accounts WHERE username = ?').run(username);
-      return reply(result.changes ? 200 : 404, {});
+      const result = this.db.prepare(`DELETE FROM accounts WHERE username = ? AND (role <> 'Admin' OR ${otherAdmin})`).run(username);
+      return result.changes ? reply(200, {}) : unchanged();
     }
     const role = 'role' in body && body.role;
     if (role !== 'Admin' && role !== 'Operator') return reply(400, {});
     if (path === '/accounts/role') {
-      const result = this.db.prepare('UPDATE accounts SET role = ? WHERE username = ?').run(role, username);
-      return reply(result.changes ? 200 : 404, {});
+      const result = this.db.prepare(`UPDATE accounts SET role = ? WHERE username = ? AND (? = 'Admin' OR role <> 'Admin' OR ${otherAdmin})`).run(role, username, role);
+      return result.changes ? reply(200, {}) : unchanged();
     }
     if (path !== '/accounts/create' || !password) return reply(400, {});
     const keySalt = salt();
     const hash = await derive(password, keySalt, 64);
+    requireKey();
     const current = this.db.prepare('SELECT role FROM accounts WHERE id = ?').get(id);
     if (current?.role !== 'Admin' || !this.sessions.has(session ?? '')) return reply(403, {});
     const result = this.db.prepare(`INSERT INTO accounts(username, role, salt, hash)
@@ -97,9 +103,9 @@ export class Accounts {
 export function accountRoutes(accounts: Accounts): Route[] {
   return [{
     method: 'POST', path: /^\/(?:login|accounts\/(?:create|remove|role|password))$/,
-    handle({ req, withJson, reply }, [path]) {
+    handle({ req, withJson, requireKey, reply }, [path]) {
       const session = req.headers['x-atlas-session'];
-      return withJson(body => accounts.handle(path, body, typeof session === 'string' ? session : undefined, reply));
+      return withJson(body => accounts.handle(path, body, typeof session === 'string' ? session : undefined, requireKey, reply));
     }
   }];
 }

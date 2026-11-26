@@ -19,15 +19,16 @@ test('a Plugin registers its actions, creates a Task and records its own Observa
   assert.equal((await plugin.send('/tasks', { assetId: asset.body.assetId, command: { name: 'land' } })).status, 201);
   const payload = { description: 'Vehicle', latitude: 42, longitude: -73 };
   assert.equal((await plugin.send('/plugins/observations', payload)).status, 201);
+  const entries = await core.events();
   const socket = new WebSocket(new URL('/events?after=0', core.url).href.replace('https:', 'wss:'), {
     ca: core.cert, headers: { authorization: 'Bearer plugin-key', 'atlas-protocol-version': protocolVersion }
   });
   try {
     const events = on(socket, 'message');
     const next = async () => JSON.parse((await events.next()).value?.[0].toString());
-    assert.deepEqual(await next(), { cursor: 1, type: 'pluginRegistration', pluginId, actions });
+    assert.deepEqual(await next(), { cursor: entries[0].cursor, type: 'pluginRegistration', pluginId, actions });
     await next();
     await next();
-    assert.deepEqual(await next(), { cursor: 4, type: 'report', kind: 'observation', pluginId, payload });
+    assert.deepEqual(await next(), { cursor: entries[3].cursor, type: 'report', kind: 'observation', pluginId, payload });
   } finally { socket.terminate(); }
 });

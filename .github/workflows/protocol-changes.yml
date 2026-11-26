@@ -40,7 +40,7 @@ jobs:
               if (existing) await github.rest.issues.deleteComment({ owner, repo, comment_id: existing.id });
               return;
             }
-            const body = [marker, '**Changed Protocol definitions**', '', ...names.map(name =>
+            const body = [marker, '**Changed Protocol files**', '', ...names.map(name =>
               '- <code>' + name.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;') + '</code>'
             )].join('\n');
             if (!existing) await github.rest.issues.createComment({ ...issue, body });

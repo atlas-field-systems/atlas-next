@@ -27,10 +27,10 @@ test('clients and gateways share geo features and preserve each change in order'
     const { featureId } = JSON.parse(created.body);
     const path = '/geo-features/' + featureId;
     assert.equal((await call(editor, 'PUT', path, null)).status, 400);
-    assert.equal((await call(editor, 'PUT', path, line)).status, 204);
-    assert.equal((await call(creator, 'DELETE', path)).status, 204);
+    assert.deepEqual(await call(editor, 'PUT', path, line), { status: 204, body: '' });
+    assert.deepEqual(await call(creator, 'DELETE', path), { status: 204, body: '' });
     assert.equal((await call(editor, 'PUT', path, point)).status, 404);
     expected.push(...[point, line, null].map(geometry => ({ type: 'geoFeature', featureId, geometry })));
   }
-  assert.deepEqual(await core.events(), expected.map((event, index) => ({ ...event, cursor: index + 1 })));
+  assert.deepEqual((await core.events()).map(({ cursor, ...event }) => event), expected);
 });

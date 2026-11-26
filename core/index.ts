@@ -29,12 +29,18 @@ interface Config {
 export async function startCore(config: Config) {
   const accounts = new Accounts(config.dataDir);
   const run = createRun(config.dataDir);
-  const log = createEventLog(run.eventLog);
+  const keys = new ApiKeys(config.dataDir, config.apiKeys);
+  const log = createEventLog(run.eventLog, id => keys.active(id));
   const append = (event: object) => log.append(event);
-  const contact = new GatewayContact(gatewayContactTimeout(config.dataDir, config.gatewayContactTimeoutMs), append);
+  const contact = new GatewayContact(gatewayContactTimeout(config.dataDir, config.gatewayContactTimeoutMs), event => {
+    try { append(event); }
+    catch (error) {
+      if (!('inContact' in event) || event.inContact !== false) throw error;
+      run.diagnostic('Could not record gateway contact timeout: ' + String(error));
+    }
+  });
   const picture = new AssetPicture(contact);
   const tasks = new Tasks(append, picture);
-  const keys = new ApiKeys(config.dataDir, config.apiKeys);
   const authenticate = (header?: string) => keys.authenticate(header);
   const routes = [
     ...pluginRoutes(),
@@ -52,7 +58,7 @@ export async function startCore(config: Config) {
   log.attach(server, header => {
     const key = authenticate(header);
     return key && fingerprint(key);
-  });
+  }, header => { if (header) contact.heard(header.slice(7)); });
   server.listen(config.port, config.host);
   await once(server, 'listening');
   run.diagnostic('Core started');

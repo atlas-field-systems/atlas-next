@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { rename, readFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { startTestCore } from './harness.ts';
@@ -23,6 +25,17 @@ test('gateway silence overrides Fieldlink contact until the gateway returns', as
   await check(true, [true, false]);
   await delay(250);
   await check(false, [false, false]);
-  await gateway.send('/picture');
+  await core.events();
   await check(true, [true, false]);
+});
+
+test('Core logs a failed contact timeout append and continues serving', async t => {
+  const core = await startTestCore(t, undefined, [], 200);
+  await core.gateway().register({ description: { reports: [], commands: [], settings: [] } });
+  const { mkdir } = await import('node:fs/promises');
+  await rename(core.eventLog, core.eventLog + '.saved');
+  await mkdir(core.eventLog);
+  await delay(400);
+  assert.equal((await core.commandInterface.send('/picture')).status, 200);
+  assert.match(await readFile(join(dirname(core.eventLog), 'diagnostic.log'), 'utf8'), /contact timeout.*EISDIR/);
 });

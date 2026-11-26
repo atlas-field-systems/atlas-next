@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { once } from 'node:events';
+import { DatabaseSync } from 'node:sqlite';
+import { createHash } from 'node:crypto';
 import test from 'node:test';
 import { WebSocket } from 'ws';
 import { protocolVersion } from '@atlas/protocol';
@@ -8,6 +10,8 @@ import { startTestCore } from './harness.ts';
 
 test('Admin manages program access across runs and disconnects a revoked key', async t => {
   let core = await startTestCore(t);
+  const { stat } = await import('node:fs/promises');
+  assert.equal((await stat(core.dataDir + '/api-keys.sqlite')).mode & 0o777, 0o600);
   execFileSync(process.execPath, ['core/setup-admin.ts', core.dataDir, 'root'], { input: 'password\n' });
   async function login(username: string) {
     const { body } = await core.commandInterface.send('/login', { username, password: 'password' });
@@ -43,4 +47,31 @@ test('Admin manages program access across runs and disconnects a revoked key', a
     await closed;
     assert.equal((await core.gateway(key.key).send('/picture')).status, 401);
   } finally { socket.terminate(); }
+});
+
+test('a key revoked in SQLite stops receiving live events', { timeout: 5000 }, async t => {
+  const core = await startTestCore(t);
+  const socket = new WebSocket(new URL('/events', core.url), { ca: core.cert, headers: {
+    authorization: 'Bearer ' + core.apiKey, 'atlas-protocol-version': protocolVersion
+  } });
+  try {
+    await once(socket, 'open');
+    const db = new DatabaseSync(core.dataDir + '/api-keys.sqlite');
+    try {
+      db.prepare('INSERT INTO revoked_config VALUES (?)').run(createHash('sha256').update(core.apiKey).digest('hex'));
+    } finally { db.close(); }
+    const received = Promise.race([once(socket, 'message').then(() => 'message'), once(socket, 'close').then(() => 'close')]);
+    await core.commandInterface.register({ description: { commands: [], settings: [], reports: [] } });
+    assert.equal(await received, 'close');
+  } finally { socket.terminate(); }
+});
+
+test('authentication lock contention returns an error and Core recovers', async t => {
+  const core = await startTestCore(t);
+  const db = new DatabaseSync(core.dataDir + '/api-keys.sqlite');
+  try {
+    db.exec('BEGIN EXCLUSIVE');
+    assert.equal((await core.commandInterface.send('/picture')).status, 500);
+  } finally { db.close(); }
+  assert.equal((await core.commandInterface.send('/picture')).status, 200);
 });

@@ -24,7 +24,8 @@ test('a gateway appends independent Observations with and without an Object', { 
   for (const method of ['PUT', 'DELETE']) {
     assert.equal((await gateway.call(path, method)).status, 404);
   }
-  const url = new URL('/events?after=2', core.url);
+  const entries = await core.events();
+  const url = new URL('/events?after=' + entries[1].cursor, core.url);
   url.protocol = 'wss:';
   const socket = new WebSocket(url, { ca: core.cert, headers: {
     authorization: 'Bearer ' + core.apiKey, 'atlas-protocol-version': protocolVersion
@@ -36,7 +37,7 @@ test('a gateway appends independent Observations with and without an Object', { 
       const { value } = await messages.next();
       assert.ok(value);
       assert.deepEqual(JSON.parse(value[0].toString()), {
-        cursor: 3 + index, type: 'report', kind: 'observation', assetId: asset.assetId, payload
+        cursor: entries[2 + index].cursor, type: 'report', kind: 'observation', assetId: asset.assetId, payload
       });
     }
   } finally { socket.terminate(); }

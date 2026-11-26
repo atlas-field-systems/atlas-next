@@ -8,7 +8,7 @@ import { startTestCore } from './harness.ts';
 test('a program resumes after its last event and then follows live registrations', { timeout: 5000 }, async t => {
   const core = await startTestCore(t);
   const description = { reports: [], commands: [], settings: [] };
-  async function connect(after?: number) {
+  async function connect(after?: string) {
     const url = new URL('/events', core.url);
     url.protocol = 'wss:';
     if (after !== undefined) url.searchParams.set('after', String(after));
@@ -44,4 +44,18 @@ test('a program resumes after its last event and then follows live registrations
       }
     } finally { resumed.socket.terminate(); }
   } finally { first.socket.terminate(); }
+});
+
+test('another run rejects a saved cursor even at the same position', async t => {
+  const first = await startTestCore(t);
+  const registration = { description: { reports: [], commands: [], settings: [] } };
+  await first.gateway().register(registration);
+  const [{ cursor }] = await first.events();
+  await first.close();
+  const second = await startTestCore(t, first.dataDir);
+  await second.gateway().register(registration);
+  const socket = new WebSocket(new URL('/events?after=' + cursor, second.url), { ca: second.cert,
+    headers: { authorization: 'Bearer ' + second.apiKey, 'atlas-protocol-version': protocolVersion } });
+  try { await assert.rejects(once(socket, 'open'), /409/); }
+  finally { socket.terminate(); }
 });

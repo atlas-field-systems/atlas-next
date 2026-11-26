@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
+import { closeSync, openSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { Accounts } from './accounts.ts';
@@ -10,7 +11,9 @@ export class ApiKeys {
   private db: DatabaseSync;
 
   constructor(dataDir: string, configured: readonly string[]) {
-    this.db = new DatabaseSync(join(dataDir, 'api-keys.sqlite'));
+    const path = join(dataDir, 'api-keys.sqlite');
+    closeSync(openSync(path, 'a', 0o600));
+    this.db = new DatabaseSync(path, { timeout: 1000 });
     this.db.exec(`CREATE TABLE IF NOT EXISTS issued (id TEXT PRIMARY KEY, name TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS revoked_config (id TEXT PRIMARY KEY);
       CREATE TEMP TABLE configured (id TEXT PRIMARY KEY);
@@ -23,8 +26,10 @@ export class ApiKeys {
   authenticate(header?: string) {
     if (!header?.startsWith('Bearer ')) return;
     const key = header.slice(7);
-    if (this.db.prepare('SELECT id FROM active WHERE id = ?').get(fingerprint(key))) return key;
+    if (this.active(fingerprint(key))) return key;
   }
+
+  active(id: string) { return Boolean(this.db.prepare('SELECT id FROM active WHERE id = ?').get(id)); }
 
   list() { return this.db.prepare('SELECT id, name FROM active ORDER BY name, id').all(); }
   create(name: string) {

@@ -3,7 +3,10 @@ import { versionMismatch } from './version.ts';
 
 type Reply = (status: number, body: unknown) => void;
 
+class RevokedKey extends Error {}
+
 interface Context {
+  requireKey: () => void;
   req: IncomingMessage;
   res: ServerResponse;
   apiKey: string;
@@ -41,22 +44,28 @@ export function dispatch(routes: Route[], authenticate: (header?: string) => str
   append: Context['append'], heard: (key: string) => void): RequestListener {
   return async (req, res) => {
     const reply: Reply = (status, body) => {
+      if (status === 204) { res.writeHead(204).end(); return; }
       res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
     };
-    const apiKey = authenticate(req.headers.authorization);
-    if (!apiKey) return reply(401, { error: 'Valid API key required' });
-    const mismatch = versionMismatch('Program', req.headers['atlas-protocol-version']);
-    if (mismatch) return reply(409, mismatch);
     try {
+      const apiKey = authenticate(req.headers.authorization);
+      if (!apiKey) return reply(401, { error: 'Valid API key required' });
+      const mismatch = versionMismatch('Program', req.headers['atlas-protocol-version']);
+      if (mismatch) return reply(409, mismatch);
+      const requireKey = () => {
+        if (!authenticate(req.headers.authorization)) throw new RevokedKey();
+      };
       heard(apiKey);
       for (const route of routes) {
         if (route.method && route.method !== req.method) continue;
         const match = route.path.exec(req.url ?? '');
-        if (match) return await route.handle({ req, res, apiKey, append, reply, versionMismatch,
-          withJson: handle => readJson(req, reply, handle) }, match);
+        if (match) return await route.handle({ req, res, apiKey, requireKey, append, reply, versionMismatch,
+          withJson: handle => readJson(req, reply, body => { requireKey(); return handle(body); }) }, match);
       }
       reply(404, {});
-    } catch {
+    } catch (error) {
+      if (res.headersSent) { res.destroy(); return; }
+      if (error instanceof RevokedKey) return reply(401, { error: 'API key revoked' });
       reply(500, { error: 'Could not process request' });
     }
   };

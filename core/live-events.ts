@@ -1,16 +1,26 @@
+import { randomUUID } from 'node:crypto';
 import { appendFileSync } from 'node:fs';
 import type { Server } from 'node:https';
 import { STATUS_CODES } from 'node:http';
 import { WebSocket, WebSocketServer } from 'ws';
 import { versionMismatch } from './version.ts';
 
-export function createEventLog(path: string) {
+export function createEventLog(path: string, active: (id: string) => boolean) {
+  const runId = randomUUID();
   // The one-based line number is stable for the lifetime of this run's log.
   const eventLogEntries: string[] = [];
   const sockets = new WebSocketServer({ noServer: true });
   const identities = new WeakMap<WebSocket, string>();
+  function authorized(client: WebSocket) {
+    const id = identities.get(client);
+    try {
+      if (id && active(id)) return true;
+    } catch { /* Fail closed when the key store is unavailable. */ }
+    client.terminate();
+    return false;
+  }
   function message(line: string, cursor: number) {
-    return JSON.stringify({ ...JSON.parse(line), cursor });
+    return JSON.stringify({ ...JSON.parse(line), cursor: runId + "." + cursor });
   }
   return {
     append(event: object) {
@@ -19,7 +29,7 @@ export function createEventLog(path: string) {
       const cursor = eventLogEntries.push(line);
       const frame = message(line, cursor);
       for (const client of sockets.clients) {
-        if (client.readyState === WebSocket.OPEN) client.send(frame);
+        if (client.readyState === WebSocket.OPEN && authorized(client)) client.send(frame);
       }
     },
     disconnect(id: string) {
@@ -27,7 +37,7 @@ export function createEventLog(path: string) {
         if (identities.get(client) === id) client.terminate();
       }
     },
-    attach(server: Server, authenticate: (header?: string) => string | undefined) {
+    attach(server: Server, authenticate: (header?: string) => string | undefined, heard: (header?: string) => void) {
       const close = server.close.bind(server);
       server.close = callback => {
         for (const client of sockets.clients) client.terminate();
@@ -38,20 +48,30 @@ export function createEventLog(path: string) {
           socket.end('HTTP/1.1 ' + status + ' ' + STATUS_CODES[status] +
             '\r\nConnection: close\r\nContent-Type: application/json\r\n\r\n' + JSON.stringify({ error }));
         if (!server.listening) return reject(503);
-        const id = authenticate(req.headers.authorization);
+        let id: string | undefined;
+        try { id = authenticate(req.headers.authorization); } catch { return reject(503); }
         if (!id) return reject(401);
         const mismatch = versionMismatch('Program', req.headers['atlas-protocol-version']);
         if (mismatch) return reject(409, mismatch.error);
         const [path, query] = (req.url ?? '').split(/\?(.*)/s);
         if (path !== '/events') return reject(404);
         const after = new URLSearchParams(query).get('after');
-        const cursor = after === null ? eventLogEntries.length : Number(after);
-        if ((after !== null && !/^\d+$/.test(after)) || cursor > eventLogEntries.length) return reject(400);
+        const saved = after?.match(/^([a-f0-9-]+)\.(\d+)$/);
+        if (after && after !== '0' && saved?.[1] !== runId) return reject(409, 'Cursor is invalid for this run. Replay with after=0.');
+        const cursor = after === null ? eventLogEntries.length : Number(saved?.[2] ?? after);
+        if (after === '' || cursor > eventLogEntries.length) return reject(400);
+        try { heard(req.headers.authorization); } catch { return reject(503); }
         sockets.handleUpgrade(req, socket, head, client => {
           identities.set(client, id);
           client.on('error', () => client.terminate());
+          const heartbeat = () => {
+            try { if (authorized(client)) heard(req.headers.authorization); }
+            catch { client.terminate(); }
+          };
+          client.on('ping', heartbeat).on('pong', heartbeat);
           // Queue replay synchronously so subsequent appends follow it on this socket.
           for (let index = cursor; index < eventLogEntries.length; index++) {
+            if (!authorized(client)) return;
             client.send(message(eventLogEntries[index], index + 1));
           }
         });

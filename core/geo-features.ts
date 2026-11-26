@@ -17,7 +17,8 @@ export function geoFeatureRoutes(append: (event: object) => void): Route[] {
         append(event);
         if (geometry === null) active.delete(featureId);
         else active.add(featureId);
-        reply(id ? 204 : 201, { featureId });
+        if (id) return reply(204, undefined);
+        reply(201, { featureId });
       }
       if (req.method === 'DELETE') return record(null);
       return withJson(geometry => {

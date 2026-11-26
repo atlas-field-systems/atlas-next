@@ -6,7 +6,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 
-export async function handleObject(req: IncomingMessage, res: ServerResponse, dataDir: string, apiKey: string, log: (event: object) => void) {
+export async function handleObject(req: IncomingMessage, res: ServerResponse, dataDir: string, apiKey: string, requireKey: () => void, log: (event: object) => void) {
   const url = new URL(req.url ?? '/', 'https://localhost');
   const dir = join(dataDir, 'objects');
   if (url.pathname === '/objects') {
@@ -24,6 +24,7 @@ export async function handleObject(req: IncomingMessage, res: ServerResponse, da
         await file.writeFile(req);
         await file.sync();
         const { size } = await file.stat();
+        requireKey();
         renameSync(temporary, path);
         published = true;
         log({ type: 'object', objectId, name, size, timestamp: new Date().toISOString(),
@@ -64,9 +65,8 @@ export async function handleObject(req: IncomingMessage, res: ServerResponse, da
 export function objectRoutes(dataDir: string): Route[] {
   return [{
     path: /^\/objects(?:[/?]|$)/,
-    async handle({ req, res, apiKey, append, reply }) {
-      try { await handleObject(req, res, dataDir, apiKey, append); }
-      catch { if (!res.headersSent) reply(500, { error: 'Object storage failed' }); }
+    async handle({ req, res, apiKey, requireKey, append }) {
+      await handleObject(req, res, dataDir, apiKey, requireKey, append);
     }
   }];
 }
