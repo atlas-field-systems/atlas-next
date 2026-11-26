@@ -1,3 +1,4 @@
+import type { Route } from './routing.ts';
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 import { validate } from '@atlas/protocol';
@@ -33,4 +34,15 @@ export function geoFeatures(append: (event: object) => void) {
     else active.add(featureId);
     reply(id ? 204 : 201, { featureId });
   };
+}
+
+export function geoFeatureRoutes(append: (event: object) => void): Route[] {
+  const handleGeoFeature = geoFeatures(append);
+  return [{
+    path: /^\/geo-features(?:[/?]|$)/,
+    async handle({ req, reply }) {
+      try { await handleGeoFeature(req, reply); }
+      catch { reply(500, { error: 'Could not record geo feature' }); }
+    }
+  }];
 }

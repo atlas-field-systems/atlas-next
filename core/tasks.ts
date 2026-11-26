@@ -1,3 +1,4 @@
+import type { Route } from './routing.ts';
 import { randomUUID } from 'node:crypto';
 import { validate } from '@atlas/protocol';
 
@@ -60,4 +61,15 @@ export class Tasks {
         (state === 'done' && task.state !== 'running')) return reply(409, { error: 'Invalid Task transition' });
     reply(200, this.record({ ...task, state, ...(state === 'failed' && typeof reason === 'string' ? { reason } : {}) }));
   }
+}
+
+export function taskRoutes(tasks: Tasks): Route[] {
+  return [
+    { method: 'GET', path: /^\/assets\/([^/]+)\/tasks$/,
+      handle: ({ reply }, [, asset]) => tasks.list(asset, reply) },
+    { method: 'POST', path: /^\/tasks$/,
+      handle: ({ reply, withJson }) => withJson(body => tasks.create(body, reply)) },
+    { method: 'POST', path: /^\/tasks\/([^/]+)\/reports$/,
+      handle: ({ apiKey, reply, withJson }, [, id]) => withJson(body => tasks.report(id, apiKey, body, reply)) }
+  ];
 }

@@ -1,3 +1,4 @@
+import type { Route } from './routing.ts';
 import { randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { closeSync, openSync } from 'node:fs';
 import { join } from 'node:path';
@@ -84,4 +85,14 @@ export class Accounts {
       VALUES (?, ?, ?, ?) ON CONFLICT(username) DO NOTHING`).run(username, role, keySalt, hash);
     return reply(result.changes ? 201 : 409, {});
   }
+}
+
+export function accountRoutes(accounts: Accounts): Route[] {
+  return [{
+    method: 'POST', path: /^\/(?:login|accounts\/(?:create|remove|role|password))$/,
+    handle({ req, withJson, reply }, [path]) {
+      const session = req.headers['x-atlas-session'];
+      return withJson(body => accounts.handle(path, body, typeof session === 'string' ? session : undefined, reply));
+    }
+  }];
 }

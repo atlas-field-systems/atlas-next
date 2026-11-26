@@ -1,3 +1,4 @@
+import type { Route } from './routing.ts';
 import { createHash, randomUUID } from 'node:crypto';
 import { renameSync, mkdirSync, unlinkSync } from 'node:fs';
 import { open } from 'node:fs/promises';
@@ -58,4 +59,14 @@ export async function handleObject(req: IncomingMessage, res: ServerResponse, da
     if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return res.writeHead(404).end();
     throw error;
   }
+}
+
+export function objectRoutes(dataDir: string): Route[] {
+  return [{
+    path: /^\/objects(?:[/?]|$)/,
+    async handle({ req, res, apiKey, append, reply }) {
+      try { await handleObject(req, res, dataDir, apiKey, append); }
+      catch { if (!res.headersSent) reply(500, { error: 'Object storage failed' }); }
+    }
+  }];
 }
