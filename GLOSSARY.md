@@ -45,3 +45,7 @@ The ID Core gives an Asset at registration. It is valid for one run only.
 **Asset description**:
 What an Asset says it is at registration: the reports it sends and the kinds of work it accepts. Fixed for the run.
 _Avoid_: capabilities, manifest, profile
+
+**Task**:
+One piece of work for one Asset. The only unit of work.
+_Avoid_: plan, mission, job, command

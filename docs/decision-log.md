@@ -19,10 +19,11 @@ hold the durable results; this log points to them.
 | D9 | 2026-11-26 | Does each program keep its own diagnostic logs, with Core keeping only its event log and its own diagnostic log? | Yes. The user collects logs from each machine | this log |
 | D10 | 2026-11-26 | Does Core give each Asset a fresh ID every run? | Yes. The Asset registers, Core assigns the ID and returns it so the Asset knows its own ID | `GLOSSARY.md` |
 | D11 | 2026-11-26 | Does an Asset send a description of itself at registration, fixed for the run, which Core uses to reject work it can't do? | Yes | `GLOSSARY.md` |
+| D12 | 2026-11-26 | Is a Task the only unit of work, one Task for one Asset, with no plans? | Yes | ADR-0005, `GLOSSARY.md` |
 
 ## Open questions
 
 | # | Question | Blocks |
 | --- | --- | --- |
-| Q11 | Is a Task the only unit of work: one Task for one Asset, with no plans grouping Tasks? | Protocol records, Core API |
+| Q12 | Does the Asset own its own Task queue (order and execution), with Core only forwarding Tasks and recording what the Asset reports? | Core API, Task states |
 | Q5 | Are gateways and Plugins in scope for this spec, and what exactly is each? | Glossary, Core API callers |
