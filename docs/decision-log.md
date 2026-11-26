@@ -53,11 +53,12 @@ hold the durable results; this log points to them.
 | D43 | 2026-11-26 | Where does state live? | Each thing holds its own state: a Task's state (in progress) is on the Task, an Asset's state (position) is on the Asset. The Asset still reports Task state (ADR-0006) | `GLOSSARY.md` |
 | D44 | 2026-11-26 | Are Commands defined only in Protocol, with Assets declaring only from that list? | Yes | ADR-0013 |
 | D45 | 2026-11-26 | Are a Task's states queued, running, done, failed, cancelled, with unknown only a display for out-of-contact? | Yes | this log |
+| D46 | 2026-11-26 | Add pending (sent, not yet confirmed by the Asset) before queued? | Yes. States: pending, queued, running, done, failed, cancelled | this log |
 
 ## Open questions
 
 | # | Question | Blocks |
 | --- | --- | --- |
-| Q37 | D15 says a new Task shows as pending until the Asset confirms. Add a sixth state, pending (sent, not yet confirmed), before queued? | Protocol Task record |
+| Q38 | If an Asset refuses a Task (for example, low battery), is that failed with a reason, not a separate state? | Protocol Task record |
 | Q35 | Which Fieldlinks carry Objects? (Unknown, per Fieldlink) | Fieldlink contract |
 | Q26 | How are Plugins distributed and installed? (Deferred by owner) | Plugin spec |
