@@ -26,7 +26,7 @@ test('Operator sends a supported Task and the gateway reports its progress', asy
     assert.equal((await gateway.send(route, { state })).status, 200);
   }
   const events = await core.events();
-  assert.deepEqual(events.slice(1).map(event => event.state), ['pending', 'queued', 'running', 'done']);
+  assert.deepEqual(events.filter(event => event.type === 'task').map(event => event.state), ['pending', 'queued', 'running', 'done']);
 });
 
 test('Asset refusal ends a pending Task and logs the reason', async t => {
@@ -44,4 +44,20 @@ test('Asset refusal ends a pending Task and logs the reason', async t => {
   assert.ok(last);
   assert.equal(last.state, 'failed');
   assert.equal(last.reason, 'Landing area obstructed');
+});
+
+test('Asset progress may skip states and cannot go backward', async t => {
+  const core = await startTestCore(t);
+  const gateway = core.gateway();
+  const { body: asset } = await gateway.register({ description: { commands: ['land'], reports: [], settings: [] } });
+  assert.ok(asset && typeof asset === 'object' && 'assetId' in asset);
+  for (const first of ['queued', 'running']) {
+    const { body: task } = await core.commandInterface.send('/tasks', { assetId: asset.assetId, command: { name: 'land' } });
+    assert.ok(task && typeof task === 'object' && 'taskId' in task);
+    const route = '/tasks/' + task.taskId + '/reports';
+    const queued = { state: 'queued', queue: [task.taskId] };
+    assert.equal((await gateway.send(route, first === 'queued' ? queued : { state: first })).status, 200);
+    assert.equal((await gateway.send(route, { state: 'done' })).status, 200);
+    assert.equal((await gateway.send(route, queued)).status, 409);
+  }
 });

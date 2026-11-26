@@ -33,15 +33,19 @@ test('the Asset confirms default, relative and moved Task positions', async t =>
   assert.ok(move.body && typeof move.body === 'object' && 'requestId' in move.body);
   assert.deepEqual(await queue(), [a, c, b]);
   const ack = { requestId: move.body.requestId, queue: [b, c, a] };
-  for (const malformed of [{ requestId: ack.requestId }, { ...ack, queue: [a, a] }]) {
+  for (const malformed of [{ requestId: ack.requestId }, { ...ack, queue: [a, a] }, { ...ack, queue: [a] }]) {
     assert.equal((await gateway.send(route + '/confirm', malformed)).status, 400);
   }
   assert.deepEqual(await queue(), [a, c, b]);
   assert.equal((await operator.send(route + '/confirm', ack)).status, 403);
   assert.equal((await gateway.send(route + '/confirm', ack)).status, 200);
   assert.deepEqual(await queue(), [b, c, a]);
+  const pendingMove = await operator.send(route, { after: b });
+  assert.ok(pendingMove.body && typeof pendingMove.body === 'object' && 'requestId' in pendingMove.body);
   const next = await create({ before: c });
   assert.equal((await gateway.send('/tasks/' + c + '/reports', { state: 'cancelled' })).status, 200);
+  assert.equal((await gateway.send('/tasks/' + next + '/reports', { state: 'queued', queue: [next, b, a, c] })).status, 400);
+  assert.equal((await gateway.send(route + '/confirm', { requestId: pendingMove.body.requestId, queue: [b, a] })).status, 409);
   await confirm(next, [next, b, a]);
   assert.deepEqual(await queue(), [next, b, a]);
 });

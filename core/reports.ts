@@ -26,11 +26,6 @@ export class AssetPicture {
     return this.assets.get(assetId)?.asset;
   }
 
-  heardFromAsset(assetId: string) {
-    const entry = this.assets.get(assetId);
-    if (entry?.reportedContact === false) entry.reportedContact = true;
-  }
-
   gatewayFor(assetId: string) {
     return this.assets.get(assetId)?.gateway;
   }
@@ -79,7 +74,6 @@ export class AssetPicture {
       append(event);
       asset.reports[kind] = payload;
     }
-    this.heardFromAsset(assetId);
     return { status: 201, body: {} };
   }
 }

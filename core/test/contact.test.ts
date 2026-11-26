@@ -21,6 +21,7 @@ test('gateway silence overrides Fieldlink contact until the gateway returns', as
     assert.ok(picture.assets.every(asset => asset.gatewayId === picture.gateways[0].gatewayId));
   }
   await check(true, [true, false]);
+  assert.deepEqual((await core.events()).filter(event => event.type === 'gatewayContact').map(event => event.inContact), [true]);
   await delay(250);
   await check(false, [false, false]);
   await gateway.send('/picture');
