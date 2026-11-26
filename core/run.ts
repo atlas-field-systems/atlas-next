@@ -8,7 +8,9 @@ export function createRun(dataDir: string) {
   const eventLog = join(directory, 'events.jsonl');
   writeFileSync(eventLog, '');
   function diagnostic(message: string) {
-    appendFileSync(join(directory, 'diagnostic.log'), new Date().toISOString() + ' ' + message + '\n');
+    try {
+      appendFileSync(join(directory, 'diagnostic.log'), new Date().toISOString() + ' ' + message + '\n');
+    } catch { /* Diagnostics are best effort, including during shutdown. */ }
   }
   return { directory, eventLog, diagnostic };
 }

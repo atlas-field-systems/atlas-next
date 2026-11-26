@@ -74,8 +74,8 @@ export function objectRoutes(dataDir: string) {
       finally { downloads.delete(res); }
     }
   }];
-  return { routes, recheck(active: (id: string) => boolean) {
-    for (const [response, key] of downloads) if (!active(key)) response.destroy();
+  return { routes, recheck(active: (id: string) => boolean | undefined) {
+    for (const [response, key] of downloads) if (active(key) === false) response.destroy();
   }, disconnect(id: string) {
     for (const [response, key] of downloads) if (key === id) response.destroy();
   } };

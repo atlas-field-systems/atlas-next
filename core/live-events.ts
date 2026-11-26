@@ -5,7 +5,8 @@ import { STATUS_CODES } from 'node:http';
 import { WebSocket, WebSocketServer } from 'ws';
 import { versionMismatch } from './version.ts';
 
-export function createEventLog(path: string, active: (id: string) => boolean, stop: () => void) {
+export function createEventLog(path: string, active: (id: string) => boolean | undefined, stop: () => void) {
+  const file = openSync(path, 'a');
   let committedLength = 0;
   let failed = false;
   const runId = randomUUID();
@@ -15,11 +16,9 @@ export function createEventLog(path: string, active: (id: string) => boolean, st
   const identities = new WeakMap<WebSocket, string>();
   function authorized(client: WebSocket) {
     const id = identities.get(client);
-    try {
-      if (id && active(id)) return true;
-    } catch { /* Fail closed when the key store is unavailable. */ }
-    client.terminate();
-    return false;
+    const status = id && active(id);
+    if (status === false) client.terminate();
+    return status === true;
   }
   function message(line: string, cursor: number) {
     return JSON.stringify({ ...JSON.parse(line), cursor: runId + "." + cursor });
@@ -29,7 +28,6 @@ export function createEventLog(path: string, active: (id: string) => boolean, st
       const lines = events.map(event => JSON.stringify(event));
       if (failed) throw new Error('Event log is closed');
       const bytes = Buffer.from(lines.join('\n') + '\n');
-      const file = openSync(path, 'a');
       try {
         appendFileSync(file, bytes);
         fsyncSync(file);
@@ -43,7 +41,7 @@ export function createEventLog(path: string, active: (id: string) => boolean, st
           stop();
         }
         throw error;
-      } finally { closeSync(file); }
+      }
       for (const line of lines) {
         const cursor = eventLogEntries.push(line);
         const frame = message(line, cursor);
@@ -52,6 +50,8 @@ export function createEventLog(path: string, active: (id: string) => boolean, st
         }
       }
     },
+    close() { closeSync(file); },
+    recheck() { for (const client of sockets.clients) authorized(client); },
     disconnect(id: string) {
       for (const client of sockets.clients) {
         if (identities.get(client) === id) client.terminate();

@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
-import { rename, readFile, rmdir } from 'node:fs/promises';
+import fs from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
+import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -33,14 +35,20 @@ test('gateway silence overrides Fieldlink contact until the gateway returns', as
 test('Core logs a failed contact timeout append and continues serving', async t => {
   const core = await startTestCore(t, undefined, [], 200);
   await core.gateway().register({ description: { reports: [], commands: [], settings: [] } });
-  const { mkdir } = await import('node:fs/promises');
-  await rename(core.eventLog, core.eventLog + '.saved');
-  await mkdir(core.eventLog);
-  await delay(400);
-  assert.partialDeepStrictEqual((await core.commandInterface.send('/picture')).body, { gateways: [{ inContact: true }] });
-  await rmdir(core.eventLog);
-  await rename(core.eventLog + '.saved', core.eventLog);
+  const append = fs.appendFileSync;
+  const fault = t.mock.method(fs, 'appendFileSync', (file: fs.PathOrFileDescriptor, bytes: Uint8Array | string) => {
+    if (typeof file === 'number') throw new Error('injected write failure');
+    append(file, bytes);
+  });
+  syncBuiltinESMExports();
+  try {
+    await delay(400);
+    assert.partialDeepStrictEqual((await core.commandInterface.send('/picture')).body, { gateways: [{ inContact: true }] });
+  } finally {
+    fault.mock.restore();
+    syncBuiltinESMExports();
+  }
   await delay(300);
   assert.partialDeepStrictEqual((await core.commandInterface.send('/picture')).body, { gateways: [{ inContact: false }] });
-  assert.match(await readFile(join(dirname(core.eventLog), 'diagnostic.log'), 'utf8'), /contact timeout.*EISDIR/);
+  assert.match(await readFile(join(dirname(core.eventLog), 'diagnostic.log'), 'utf8'), /contact timeout.*injected write failure/);
 });

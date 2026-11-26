@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { closeSync, openSync } from 'node:fs';
+import { closeSync, openSync, watch } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { Accounts } from './accounts.ts';
@@ -8,9 +8,11 @@ import type { Route } from './routing.ts';
 const fingerprint = (key: string) => createHash('sha256').update(key).digest('hex');
 
 export class ApiKeys {
+  private readonly dataDir: string;
   private db: DatabaseSync;
 
   constructor(dataDir: string, configured: readonly string[]) {
+    this.dataDir = dataDir;
     const path = join(dataDir, 'api-keys.sqlite');
     closeSync(openSync(path, 'a', 0o600));
     this.db = new DatabaseSync(path, { timeout: 1000 });
@@ -21,6 +23,12 @@ export class ApiKeys {
       SELECT id, 'Configured key' FROM configured WHERE id NOT IN (SELECT id FROM revoked_config)`);
     const insert = this.db.prepare('INSERT OR IGNORE INTO configured VALUES (?)');
     for (const key of configured) if (key) insert.run(fingerprint(key));
+  }
+
+  watch(recheck: () => void) {
+    return watch(this.dataDir, (_event, name) => {
+      if (!name || name === 'api-keys.sqlite' || name.startsWith('api-keys.sqlite-')) recheck();
+    }).on('error', () => { /* The heartbeat continues to check active keys. */ });
   }
 
   authenticate(header?: string) {

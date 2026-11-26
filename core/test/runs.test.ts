@@ -4,17 +4,19 @@ import { protocolVersion } from '@atlas/protocol';
 import { once } from 'node:events';
 import { WebSocket } from 'ws';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, rename } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { startTestCore } from './harness.ts';
 
 test('clean stop keeps the logs and the next run starts fresh', async t => {
   const first = await startTestCore(t);
+  await rename(first.eventLog, first.eventLog + '.open');
   const registration = { description: { reports: [], commands: [], settings: [] } };
   const previous = await first.gateway().register(registration);
   assert.equal(previous.status, 201);
   await first.close();
+  await rename(first.eventLog + '.open', first.eventLog);
   const second = await startTestCore(t, first.dataDir);
   assert.deepEqual(await second.events(), []);
   const picture = (await second.gateway().send('/picture')).body;
@@ -76,20 +78,22 @@ test('Core stops the run when rolling back an append fails', async t => {
   const core = await startTestCore(t);
   const registration = { description: { reports: [], commands: [], settings: [] } };
   const append = fs.appendFileSync;
-  const write = t.mock.method(fs, 'appendFileSync', (file: fs.PathOrFileDescriptor, bytes: string | Uint8Array) => {
-    if (typeof file !== 'number') return append(file, bytes);
+  const write = t.mock.method(fs, 'appendFileSync', (file: fs.PathOrFileDescriptor) => {
+    if (typeof file !== 'number') throw new Error('diagnostic log unavailable');
     append(file, '{');
     throw new Error('injected write failure');
   });
   const truncate = t.mock.method(fs, 'ftruncateSync', () => { throw new Error('injected truncate failure'); });
   syncBuiltinESMExports();
+  const previousExitCode = process.exitCode;
   try {
     await assert.rejects(core.gateway().register(registration), { code: 'ECONNRESET' });
     await assert.rejects(core.gateway().send('/picture'), { code: 'ECONNREFUSED' });
+    assert.equal(process.exitCode, 1);
   } finally {
+    process.exitCode = previousExitCode;
     write.mock.restore();
     truncate.mock.restore();
     syncBuiltinESMExports();
   }
-  assert.match(await readFile(join(dirname(core.eventLog), 'diagnostic.log'), 'utf8'), /Core stopped/);
 });

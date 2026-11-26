@@ -100,22 +100,43 @@ test('heartbeat disconnects a silent revoked subscriber before sending a ping', 
   } finally { socket.terminate(); }
 });
 
-test('heartbeat aborts a download after SQLite revocation', async t => {
-  const core = await startTestCore(t, undefined, [], 100);
+test('SQLite revocation closes a socket and download before the next heartbeat', async t => {
+  const core = await startTestCore(t, undefined, [], 60000);
   const uploaded = await core.commandInterface.send('/objects?name=large', 'x'.repeat(12 * 1024 * 1024));
   assert.ok(uploaded.body && typeof uploaded.body === 'object' && 'objectId' in uploaded.body);
   const download = get(new URL('/objects/' + uploaded.body.objectId, core.url), { ca: core.cert,
     headers: { authorization: 'Bearer ' + core.apiKey, 'atlas-protocol-version': protocolVersion } });
   try {
     const [response] = await once(download, 'response');
+    const socket = new WebSocket(new URL('/events', core.url), { ca: core.cert, headers: {
+      authorization: 'Bearer ' + core.apiKey, 'atlas-protocol-version': protocolVersion
+    } });
+    t.after(() => socket.terminate());
+    await once(socket, 'open');
+    const disconnected = once(socket, 'close', { signal: AbortSignal.timeout(2000) });
     const db = new DatabaseSync(core.dataDir + '/api-keys.sqlite');
     try {
       db.prepare('INSERT INTO revoked_config VALUES (?)').run(createHash('sha256').update(core.apiKey).digest('hex'));
     } finally { db.close(); }
-    await new Promise(resolve => setTimeout(resolve, 200));
+    await disconnected;
     const closed = new Promise<void>(resolve => response.once('close', resolve));
     response.resume();
     await closed;
     assert.equal(response.complete, false);
   } finally { download.destroy(); }
+});
+
+test('a subscriber survives an exclusive key-store lock across a heartbeat', async t => {
+  const core = await startTestCore(t, undefined, [], 200);
+  const socket = new WebSocket(new URL('/events', core.url), { ca: core.cert, headers: {
+    authorization: 'Bearer ' + core.apiKey, 'atlas-protocol-version': protocolVersion
+  } });
+  const db = new DatabaseSync(core.dataDir + '/api-keys.sqlite');
+  try {
+    await once(socket, 'open');
+    db.exec('BEGIN EXCLUSIVE');
+    await new Promise(resolve => setTimeout(resolve, 250));
+    db.exec('ROLLBACK');
+    await once(socket, 'ping', { signal: AbortSignal.timeout(2000) });
+  } finally { db.close(); socket.terminate(); }
 });

@@ -31,9 +31,10 @@ export async function startCore(config: Config) {
   const run = createRun(config.dataDir);
   const keys = new ApiKeys(config.dataDir, config.apiKeys);
   const active = (id: string) => {
-    try { return keys.active(id); } catch { return false; }
+    try { return keys.active(id); } catch { return undefined; }
   };
   const log = createEventLog(run.eventLog, active, () => {
+    process.exitCode = 1;
     server.close();
     server.closeAllConnections();
     run.diagnostic('Stopping Core after event log rollback failed');
@@ -58,13 +59,26 @@ export async function startCore(config: Config) {
     ...accountRoutes(accounts)
   ];
   const server = createServer(config.tls, dispatch(routes, authenticate, append, key => contact.heard(key)));
-  server.once('close', () => { accounts.close(); keys.close(); contact.close(); run.diagnostic('Core stopped'); });
+  const watcher = keys.watch(() => { log.recheck(); objects.recheck(active); });
+  server.once('close', () => {
+    watcher.close();
+    accounts.close();
+    keys.close();
+    contact.close();
+    log.close();
+    run.diagnostic('Core stopped');
+  });
   log.attach(server, timeoutMs, header => {
     const key = authenticate(header);
     return key && fingerprint(key);
   }, header => { if (header) contact.heard(header.slice(7)); }, () => objects.recheck(active));
-  server.listen(config.port, config.host);
-  await once(server, 'listening');
+  try {
+    server.listen(config.port, config.host);
+    await once(server, 'listening');
+  } catch (error) {
+    server.close();
+    throw error;
+  }
   run.diagnostic('Core started');
   return Object.assign(server, { eventLog: run.eventLog });
 }
