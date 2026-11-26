@@ -32,7 +32,7 @@ test('a restarted gateway re-presents its Asset and keeps the queued Task', asyn
   assert.equal((await restarted.send('/assets/' + assetId + '/reports/contact', { inContact: true })).status, 201);
   assert.partialDeepStrictEqual((await restarted.send('/picture')).body, { assets: [{ assetId, inContact: true }] });
   assert.ok(!JSON.stringify(picture).includes(radioId));
-  const events = await core.events();
+  const events = await core.events(event => event.kind === 'contact' && isRecord(event.payload) && event.payload.inContact === true);
   assert.ok(!JSON.stringify(events).includes(radioId));
   assert.equal(events.filter(event => event.type === 'registration').length, 1);
 });

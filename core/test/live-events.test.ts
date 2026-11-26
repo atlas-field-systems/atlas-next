@@ -54,7 +54,7 @@ test('another run rejects a saved cursor even at the same position', async t => 
   const first = await startTestCore(t);
   const registration = { description: { reports: [], commands: [], settings: [] } };
   await first.gateway().register(registration);
-  const [{ cursor }] = await first.events();
+  const [{ cursor }] = await first.events(() => true);
   await first.close();
   const second = await startTestCore(t, first.dataDir);
   await second.gateway().register(registration);
@@ -72,4 +72,50 @@ test('Core pings an idle live-events connection', async t => {
   try {
     await once(socket, 'ping', { signal: AbortSignal.timeout(1000) });
   } finally { socket.terminate(); }
+});
+
+test('a stalled reader disconnects while a peer keeps up, then replays every missed event', { timeout: 30000 }, async t => {
+  const core = await startTestCore(t);
+  const slow = await core.liveEvents(t);
+  const peer = await core.liveEvents(t);
+  const gateway = core.gateway();
+  const registration = await gateway.register({ description: { reports: ['observation'], commands: [], settings: [] } });
+  assert.ok(isRecord(registration.body));
+  const path = '/assets/' + registration.body.assetId + '/reports/observation';
+  const first = await slow.next();
+  assert.ok(isRecord(first) && typeof first.cursor === 'string');
+  assert.deepEqual(first, await peer.next());
+  slow.socket.pause();
+  const closed = once(slow.socket, 'close');
+  const expected: Record<string, unknown>[] = [];
+  const padding = 'x'.repeat(512 * 1024);
+  async function publish(index: number) {
+    const payload = { description: index + padding, latitude: 0, longitude: 0 };
+    assert.equal((await gateway.send(path, payload)).status, 201);
+    for (;;) {
+      const event = await peer.next();
+      assert.ok(isRecord(event));
+      expected.push(event);
+      if (event.kind === 'observation') {
+        assert.deepEqual(event.payload, payload);
+        return;
+      }
+    }
+  }
+  for (let i = 0; i < 32; i++) await publish(i);
+  slow.socket.resume();
+  await closed;
+  const resumed = await core.liveEvents(t, first.cursor);
+  const lastHistoricalCursor = expected.at(-1)?.cursor;
+  let receivedHistory = false;
+  resumed.socket.on('message', data => {
+    const event = parseJson(String(data));
+    if (isRecord(event) && event.cursor === lastHistoricalCursor) receivedHistory = true;
+  });
+  // A pong on this socket cannot overtake replay frames already queued by Core.
+  const pong = once(resumed.socket, 'pong');
+  resumed.socket.ping();
+  await Promise.all([publish(32), pong]);
+  assert.equal(receivedHistory, false, 'Core should serve live traffic before finishing replay');
+  for (const event of expected) assert.deepEqual(await resumed.next(), event);
 });

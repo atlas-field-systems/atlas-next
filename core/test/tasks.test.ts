@@ -26,7 +26,7 @@ test('Operator sends a supported Task and the gateway reports its progress', asy
   for (const state of ['running', 'done']) {
     assert.equal((await gateway.send(route, { state })).status, 200);
   }
-  const events = await core.events();
+  const events = await core.events(event => event.type === 'task' && event.state === 'done');
   assert.deepEqual(events.filter(event => event.type === 'task').map(event => event.state), ['pending', 'queued', 'running', 'done']);
 });
 
@@ -41,7 +41,7 @@ test('Asset refusal ends a pending Task and logs the reason', async t => {
   assert.equal((await gateway.send(route, { state: 'failed' })).status, 400);
   assert.equal((await gateway.send(route, { state: 'failed', reason: 'Landing area obstructed' })).status, 200);
   assert.equal((await gateway.send(route, { state: 'running' })).status, 409);
-  const last = (await core.events()).findLast(event => event.type === 'task');
+  const last = (await core.events(event => event.type === 'task' && event.state === 'failed')).findLast(event => event.type === 'task');
   assert.ok(last);
   assert.equal(last.state, 'failed');
   assert.equal(last.reason, 'Landing area obstructed');

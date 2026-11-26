@@ -7,7 +7,7 @@ test('gateway receives the ID of its durably registered Asset', async t => {
   const description = { reports: ['battery'], commands: [], settings: [] };
   const response = await core.gateway().register({ description });
   assert.equal(response.status, 201);
-  const event = (await core.events())[0];
+  const event = (await core.events(() => true))[0];
   assert.equal(typeof event.assetId, 'string');
   assert.deepEqual(response.body, { assetId: event.assetId });
   assert.deepEqual(event.description, description);

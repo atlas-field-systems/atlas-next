@@ -181,8 +181,8 @@ test('a contact timeout during key-store contention can be replayed without a ga
     db.exec('BEGIN EXCLUSIVE');
     await once(socket, 'close', { signal: AbortSignal.timeout(10000) });
     db.exec('ROLLBACK');
-    const replay = await eventLogEntries(core.url, core.cert, core.apiKey, last.cursor);
+    const replay = await eventLogEntries(core.url, core.cert, core.apiKey, event => event.type === 'gatewayContact', last.cursor);
     assert.deepEqual(replay.map(event => [event.type, event.inContact]), [['gatewayContact', false]]);
-    assert.deepEqual([...received, ...replay], await core.events());
+    assert.deepEqual([...received, ...replay], await core.events(event => event.cursor === replay.at(-1)?.cursor));
   } finally { db.close(); socket.terminate(); }
 });

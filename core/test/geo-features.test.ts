@@ -34,5 +34,5 @@ test('clients and gateways share geo features and preserve each change in order'
     assert.equal((await call(editor, 'PUT', path, point)).status, 404);
     expected.push(...[point, line, null].map(geometry => ({ type: 'geoFeature', featureId, geometry })));
   }
-  assert.deepEqual((await core.events()).map(({ cursor, ...event }) => event), expected);
+  assert.deepEqual((await core.events((_, count) => count === expected.length)).map(({ cursor, ...event }) => event), expected);
 });

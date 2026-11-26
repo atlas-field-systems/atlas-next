@@ -15,7 +15,7 @@ test('an out-of-contact Asset keeps its queued Task until contact returns', asyn
   assert.equal((await gateway.send(path + '/queue/reports', { queue: [taskId] })).status, 200);
   async function checkContact(inContact: boolean) {
     assert.partialDeepStrictEqual((await operator.send('/picture')).body, { assets: [{ inContact }] });
-    const contacts = (await core.events()).filter(event => event.kind === 'contact');
+    const contacts = (await core.events(event => event.kind === 'contact' && isRecord(event.payload) && event.payload.inContact === inContact)).filter(event => event.kind === 'contact');
     assert.deepEqual(contacts.map(event => event.payload), inContact
       ? [{ inContact: false }, { inContact: true }] : [{ inContact: false }]);
     const { body } = await operator.send(path + '/tasks');
