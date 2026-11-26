@@ -21,10 +21,11 @@ hold the durable results; this log points to them.
 | D11 | 2026-11-26 | Does an Asset send a description of itself at registration, fixed for the run, which Core uses to reject work it can't do? | Yes | `GLOSSARY.md` |
 | D12 | 2026-11-26 | Is a Task the only unit of work, one Task for one Asset, with no plans? | Yes | ADR-0005, `GLOSSARY.md` |
 | D13 | 2026-11-26 | Does the Asset own its Task queue and decide order? | Partly. The Asset holds an ordered list and runs Tasks in that sequence. It never reorders or optimizes them. How the order is set is open (Q13) | `GLOSSARY.md` |
+| D14 | 2026-11-26 | Is Task order explicit, with the operator placing each Task in the queue and new Tasks at the end by default? | Yes | this log |
 
 ## Open questions
 
 | # | Question | Blocks |
 | --- | --- | --- |
-| Q13 | Is Task order explicit (the operator places each Task in the queue, end by default) rather than plain creation order? Owner leans explicit | Protocol task record, Core API |
+| Q14 | Is the Asset's copy of its Task queue the truth, with Core showing the last order the Asset reported, so a reorder is a request the Asset confirms? | Core API, shared picture |
 | Q5 | Are gateways and Plugins in scope for this spec, and what exactly is each? | Glossary, Core API callers |
