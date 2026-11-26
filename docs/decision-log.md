@@ -78,6 +78,7 @@ hold the durable results; this log points to them.
 | D68 | 2026-11-26 | Who owns Plugin installation and distribution? (Q26) | The TUI | ADR-0011 |
 | D69 | 2026-11-26 | Which Fieldlinks carry Objects? (Q35) | Each Fieldlink defines its own file-transfer support | `GLOSSARY.md` |
 | D70 | 2026-11-26 | Can an Observation exist without an Object? | Yes. The Object link is optional | `GLOSSARY.md` |
+| D71 | 2026-11-26 | Code review found three Protocol gaps (Protocol-only Commands and settings, queue confirmation carries the applied order, Task record definitions). Approve? | Draft them first; the owner reviews the definitions before they land | this log |
 
 ## Open questions
 
