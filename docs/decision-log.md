@@ -60,11 +60,12 @@ hold the durable results; this log points to them.
 | D50 | 2026-11-26 | Can Plugins also create Observations, linked to Objects, with the maker recorded? | Yes | `GLOSSARY.md` |
 | D51 | 2026-11-26 | Are Observations never edited or deleted, with corrections made as new Observations? | Yes | `GLOSSARY.md` |
 | D52 | 2026-11-26 | Must every connected program use exactly Core's Protocol version, refused otherwise? | Yes | ADR-0014 |
+| D53 | 2026-11-26 | Same stack as atlas: TypeScript on Node, Protocol definitions as plain JSON? | Yes | ADR-0015 |
 
 ## Open questions
 
 | # | Question | Blocks |
 | --- | --- | --- |
-| Q44 | Is the stack the same as atlas: TypeScript on Node, with Protocol definitions as plain JSON files? | Protocol format, all code |
+| Q45 | Is the Core API HTTPS for requests plus one WebSocket per program for live events, the same for Command Interfaces, gateways and Plugins? | Core API |
 | Q35 | Which Fieldlinks carry Objects? (Unknown, per Fieldlink) | Fieldlink contract |
 | Q26 | How are Plugins distributed and installed? (Deferred by owner) | Plugin spec |
