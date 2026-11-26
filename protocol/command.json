@@ -1,0 +1,19 @@
+{
+  "type": "object",
+  "oneOf": [
+    {
+      "required": ["name"],
+      "properties": { "name": { "enum": ["return-home", "takeoff", "land"] } },
+      "additionalProperties": false
+    },
+    {
+      "required": ["name", "latitude", "longitude"],
+      "properties": {
+        "name": { "const": "move-to" },
+        "latitude": { "type": "number", "minimum": -90, "maximum": 90 },
+        "longitude": { "type": "number", "minimum": -180, "maximum": 180 }
+      },
+      "additionalProperties": false
+    }
+  ]
+}

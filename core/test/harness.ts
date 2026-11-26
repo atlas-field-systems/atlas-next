@@ -16,7 +16,7 @@ export async function startTestCore(t: TestContext) {
     '-keyout', keyFile, '-out', certFile], { stdio: 'ignore' });
   const cert = await readFile(certFile);
   const apiKey = 'test-key';
-  const server = await startCore({ dataDir, apiKeys: [apiKey], tls: { cert, key: await readFile(keyFile) },
+  const server = await startCore({ dataDir, apiKeys: [apiKey, 'command-key'], tls: { cert, key: await readFile(keyFile) },
     host: '127.0.0.1', port: 0 });
   t.after(() => new Promise<void>((resolve, reject) =>
     server.close(error => error ? reject(error) : resolve())));
@@ -24,10 +24,9 @@ export async function startTestCore(t: TestContext) {
   if (!address || typeof address === 'string') throw new Error('Expected TCP address');
   const url = new URL('https://127.0.0.1:' + address.port);
   function gateway(key: string | null = apiKey) {
-    return {
-      register(record: unknown) {
+    function send(path: string, record?: unknown) {
         return new Promise<{ status: number | undefined; body: unknown }>((resolve, reject) => {
-          const req = request(new URL('/registrations', url), { method: 'POST', ca: cert,
+          const req = request(new URL(path, url), { method: record === undefined ? 'GET' : 'POST', ca: cert,
             headers: key === null ? {} : { authorization: 'Bearer ' + key } }, res => {
             let body = '';
             res.setEncoding('utf8').on('data', chunk => { body += chunk; }).on('error', reject);
@@ -38,8 +37,8 @@ export async function startTestCore(t: TestContext) {
           });
           req.on('error', reject).end(JSON.stringify(record));
         });
-      }
-    };
+    }
+    return { send, register: (record: unknown) => send('/registrations', record) };
   }
   return { url, cert, dataDir, apiKey, gateway, eventLog: join(dataDir, 'events.jsonl') };
 }

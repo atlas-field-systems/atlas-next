@@ -5,6 +5,8 @@ import { once } from 'node:events';
 import { join } from 'node:path';
 import { validate } from '@atlas/protocol';
 
+import { Tasks } from './tasks.ts';
+
 interface Config {
   dataDir: string;
   apiKeys: readonly string[];
@@ -14,14 +16,21 @@ interface Config {
 }
 
 export async function startCore(config: Config) {
+  const append = (event: object) =>
+    appendFileSync(join(config.dataDir, 'events.jsonl'), JSON.stringify(event) + '\n', { flush: true });
+  const tasks = new Tasks(append);
   const server = createServer(config.tls, async (req, res) => {
     const reply = (status: number, body: unknown) => {
       res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
     };
-    const authorized = config.apiKeys.some(key =>
+    const authorized = config.apiKeys.find(key =>
       key.length > 0 && req.headers.authorization === 'Bearer ' + key);
     if (!authorized) return reply(401, { error: 'Valid API key required' });
-    if (req.method !== 'POST' || req.url !== '/registrations') return reply(404, {});
+    const url = req.url ?? '';
+    const assetId = /^\/assets\/([^/]+)\/tasks$/.exec(url)?.[1];
+    if (req.method === 'GET' && assetId) return tasks.list(assetId, reply);
+    const taskId = /^\/tasks\/([^/]+)\/reports$/.exec(url)?.[1];
+    if (req.method !== 'POST' || (url !== '/registrations' && url !== '/tasks' && !taskId)) return reply(404, {});
     try {
       const chunks: Buffer[] = [];
       let length = 0;
@@ -37,14 +46,18 @@ export async function startCore(config: Config) {
       } catch {
         return reply(400, { reasons: ['Invalid JSON'] });
       }
+      if (url === '/tasks') return tasks.create(registration, reply);
+      if (taskId) return tasks.report(taskId, authorized, registration, reply);
       const reasons = validate('registration', registration);
       if (reasons.length || typeof registration !== 'object' || registration === null) return reply(400, { reasons });
       const assetId = randomUUID();
       const event = { type: 'registration', assetId, ...registration };
-      appendFileSync(join(config.dataDir, 'events.jsonl'), JSON.stringify(event) + '\n', { flush: true });
+      append(event);
+      const { description } = registration as { description: { commands: string[] } };
+      tasks.assets.set(assetId, { commands: description.commands, gateway: authorized });
       reply(201, { assetId });
     } catch {
-      reply(500, { error: 'Could not record registration' });
+      reply(500, { error: 'Could not record event' });
     }
   });
   server.listen(config.port, config.host);

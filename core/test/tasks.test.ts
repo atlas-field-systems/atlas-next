@@ -1,0 +1,29 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { startTestCore } from './harness.ts';
+
+test('Operator sends a supported Task and the gateway reports its progress', async t => {
+  const core = await startTestCore(t);
+  const gateway = core.gateway();
+  const operator = core.gateway('command-key');
+  const registered = await gateway.register({ description: { commands: ['land'], reports: [], settings: [] } });
+  const registration = registered.body;
+  assert.ok(registration && typeof registration === 'object' && 'assetId' in registration);
+  const assetId = registration.assetId;
+  assert.equal((await operator.send('/tasks', { assetId, command: { name: 'takeoff' } })).status, 400);
+  const command = { name: 'land' };
+  const created = await operator.send('/tasks', { assetId, command });
+  assert.equal(created.status, 201);
+  const task = created.body;
+  assert.ok(task && typeof task === 'object' && 'taskId' in task);
+  const route = '/tasks/' + task.taskId + '/reports';
+  assert.deepEqual((await gateway.send('/assets/' + assetId + '/tasks')).body,
+    [{ taskId: task.taskId, assetId, command, state: 'pending' }]);
+  assert.equal((await operator.send(route, { state: 'queued' })).status, 403);
+  for (const state of ['queued', 'running', 'done']) {
+    assert.equal((await gateway.send(route, { state })).status, 200);
+  }
+  const events = (await readFile(core.eventLog, 'utf8')).trim().split('\n').map(line => JSON.parse(line));
+  assert.deepEqual(events.slice(1).map(event => event.state), ['pending', 'queued', 'running', 'done']);
+});

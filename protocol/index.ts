@@ -1,9 +1,11 @@
 import { Ajv } from 'ajv';
+import command from './command.json' with { type: 'json' };
 import assetDescription from './asset-description.json' with { type: 'json' };
 import registration from './registration.json' with { type: 'json' };
 
 const ajv = new Ajv({ allErrors: true });
 const validators = {
+  command: ajv.compile(command),
   assetDescription: ajv.compile(assetDescription),
   registration: ajv.compile(registration),
 };
