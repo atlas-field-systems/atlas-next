@@ -4,7 +4,7 @@ import { startTestCore } from './harness.ts';
 
 test('gateway receives the ID of its durably registered Asset', async t => {
   const core = await startTestCore(t);
-  const description = { reports: ['temperature'], commands: [], settings: [] };
+  const description = { reports: ['battery'], commands: [], settings: [] };
   const response = await core.gateway().register({ description });
   assert.equal(response.status, 201);
   const event = (await core.events())[0];
@@ -28,4 +28,12 @@ test('gateway registers before its first Asset', async t => {
   assert.equal(typeof response.body.gatewayId, 'string');
   assert.deepEqual((await core.commandInterface.send('/picture')).body,
     { gateways: [{ ...response.body, inContact: true }], assets: [] });
+});
+
+test('registration refuses undefined Commands, settings and report kinds', async t => {
+  const core = await startTestCore(t);
+  for (const field of ['commands', 'settings', 'reports']) {
+    const description = { commands: [], settings: [], reports: [], [field]: ['unknown'] };
+    assert.equal((await core.gateway().register({ description })).status, 400);
+  }
 });

@@ -20,7 +20,9 @@ test('Operator sends a supported Task and the gateway reports its progress', asy
   assert.deepEqual((await gateway.send('/assets/' + assetId + '/tasks')).body,
     [{ taskId: task.taskId, assetId, command, state: 'pending' }]);
   assert.equal((await operator.send(route, { state: 'queued' })).status, 403);
-  for (const state of ['queued', 'running', 'done']) {
+  assert.equal((await gateway.send(route, { state: 'queued', queue: [task.taskId], extra: true })).status, 400);
+  assert.equal((await gateway.send(route, { state: 'queued', queue: [task.taskId] })).status, 200);
+  for (const state of ['running', 'done']) {
     assert.equal((await gateway.send(route, { state })).status, 200);
   }
   const events = await core.events();
