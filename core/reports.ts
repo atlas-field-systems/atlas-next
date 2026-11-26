@@ -23,13 +23,15 @@ export class AssetPicture {
     if (!entry) return { status: 404, body: { error: 'Unknown Asset' } };
     if (entry.gateway !== gateway) return { status: 403, body: { error: 'Asset belongs to another gateway' } };
     const { asset } = entry;
-    if (!asset.description.reports.includes(kind) || (kind !== 'setting' && kind !== 'position' && kind !== 'battery')) {
+    if (!asset.description.reports.includes(kind) || (kind !== 'setting' && kind !== 'position' && kind !== 'battery' && kind !== 'observation')) {
       return { status: 400, body: { error: 'Unsupported report kind' } };
     }
     const reasons = validate(kind, payload);
     if (reasons.length) return { status: 400, body: { reasons } };
     const event = { type: 'report', assetId, kind, payload };
-    if (kind === 'setting') {
+    if (kind === 'observation') {
+      append(event);
+    } else if (kind === 'setting') {
       if (!payload || typeof payload !== 'object' || !('name' in payload) || typeof payload.name !== 'string' ||
           !asset.description.settings.includes(payload.name) || !('value' in payload)) {
         return { status: 400, body: { error: 'Undeclared Asset setting' } };
