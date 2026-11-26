@@ -2,6 +2,8 @@ import type { Route } from './routing.ts';
 import { randomUUID } from 'node:crypto';
 import { validate } from '@atlas/protocol';
 
+import { placed, readPlacement, type Placement } from './task-queue.ts';
+
 type State = 'pending' | 'queued' | 'running' | 'done' | 'failed';
 interface Task {
   taskId: string;
@@ -9,11 +11,14 @@ interface Task {
   command: object;
   state: State;
   reason?: string;
+  pendingPlacement?: Placement;
+  requestId?: string;
 }
 type Reply = (status: number, body: unknown) => void;
 
 export class Tasks {
   readonly assets = new Map<string, { commands: readonly string[]; gateway: string }>();
+  private queues = new Map<string, string[]>();
   private tasks = new Map<string, Task>();
   private append: (event: object) => void;
 
@@ -21,8 +26,9 @@ export class Tasks {
     this.append = append;
   }
 
-  private record(task: Task) {
-    this.append({ type: 'task', ...task });
+  private record(task: Task, queue?: string[]) {
+    this.append({ type: 'task', ...task, ...(queue && { queue }) });
+    if (queue) this.queues.set(task.assetId, queue);
     this.tasks.set(task.taskId, task);
     return task;
   }
@@ -30,6 +36,33 @@ export class Tasks {
   list(assetId: string, reply: Reply) {
     if (!this.assets.has(assetId)) return reply(404, {});
     reply(200, [...this.tasks.values()].filter(task => task.assetId === assetId));
+  }
+
+  queue(assetId: string, reply: Reply) {
+    if (!this.assets.has(assetId)) return reply(404, {});
+    reply(200, this.queues.get(assetId) ?? []);
+  }
+
+  move(id: string, body: unknown, reply: Reply) {
+    const task = this.tasks.get(id);
+    if (!task) return reply(404, {});
+    const placement = readPlacement(body);
+    if (!placement) return reply(400, {});
+    if (task.state !== 'queued' ||
+        !placed(this.queues.get(task.assetId) ?? [], id, placement)) return reply(409, {});
+    reply(202, this.record({ ...task, pendingPlacement: placement, requestId: randomUUID() }));
+  }
+
+  confirmMove(id: string, gateway: string, body: unknown, reply: Reply) {
+    const task = this.tasks.get(id);
+    if (!task) return reply(404, {});
+    if (this.assets.get(task.assetId)?.gateway !== gateway) return reply(403, {});
+    if (!body || typeof body !== 'object' || !('requestId' in body)) return reply(400, {});
+    if (!task.requestId || task.requestId !== body.requestId) return reply(409, {});
+    const order = placed(this.queues.get(task.assetId) ?? [], id, task.pendingPlacement);
+    if (!order) return reply(409, {});
+    const { requestId, pendingPlacement, ...confirmed } = task;
+    reply(200, this.record(confirmed, order));
   }
 
   create(body: unknown, reply: Reply) {
@@ -42,7 +75,10 @@ export class Tasks {
     const asset = this.assets.get(body.assetId);
     if (!asset) return reply(404, {});
     if (!asset.commands.includes(command.name)) return reply(400, { error: 'Asset does not support this Command' });
-    reply(201, this.record({ taskId: randomUUID(), assetId: body.assetId, command, state: 'pending' }));
+    const placement = 'placement' in body ? readPlacement(body.placement) : undefined;
+    if ('placement' in body && !placement) return reply(400, {});
+    if (placement && !placed(this.queues.get(body.assetId) ?? [], '', placement)) return reply(409, {});
+    reply(201, this.record({ taskId: randomUUID(), assetId: body.assetId, command, state: 'pending', ...(placement && { pendingPlacement: placement }) }));
   }
 
   report(id: string, gateway: string, body: unknown, reply: Reply) {
@@ -59,12 +95,22 @@ export class Tasks {
         (state === 'queued' && task.state !== 'pending') ||
         (state === 'running' && task.state !== 'queued') ||
         (state === 'done' && task.state !== 'running')) return reply(409, { error: 'Invalid Task transition' });
-    reply(200, this.record({ ...task, state, ...(state === 'failed' && typeof reason === 'string' ? { reason } : {}) }));
+    const previous = this.queues.get(task.assetId) ?? [];
+    const order = state === 'queued' ? placed(previous, id, task.pendingPlacement) : previous.filter(item => item !== id);
+    if (!order) return reply(409, { error: 'Placement target has left the queue' });
+    const { pendingPlacement, requestId, ...confirmed } = task;
+    reply(200, this.record({ ...confirmed, state, ...(state === 'failed' && typeof reason === 'string' ? { reason } : {}) }, order));
   }
 }
 
 export function taskRoutes(tasks: Tasks): Route[] {
   return [
+    { method: 'GET', path: /^\/assets\/([^/]+)\/queue$/,
+      handle: ({ reply }, [, asset]) => tasks.queue(asset, reply) },
+    { method: 'POST', path: /^\/tasks\/([^/]+)\/placement$/,
+      handle: ({ withJson, reply }, [, id]) => withJson(body => tasks.move(id, body, reply)) },
+    { method: 'POST', path: /^\/tasks\/([^/]+)\/placement\/confirm$/,
+      handle: ({ withJson, reply, apiKey }, [, id]) => withJson(body => tasks.confirmMove(id, apiKey, body, reply)) },
     { method: 'GET', path: /^\/assets\/([^/]+)\/tasks$/,
       handle: ({ reply }, [, asset]) => tasks.list(asset, reply) },
     { method: 'POST', path: /^\/tasks$/,
