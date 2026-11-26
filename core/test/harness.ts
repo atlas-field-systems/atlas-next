@@ -1,9 +1,9 @@
+import { protocolVersion } from '@atlas/protocol';
 import { execFileSync } from 'node:child_process';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { request } from 'node:https';
-import { protocolVersion } from '@atlas/protocol';
 import type { TestContext } from 'node:test';
 import { startCore } from '../index.ts';
 
@@ -17,7 +17,7 @@ export async function startTestCore(t: TestContext, existingDir?: string) {
     '-keyout', keyFile, '-out', certFile], { stdio: 'ignore' });
   const cert = await readFile(certFile);
   const apiKey = 'test-key';
-  const server = await startCore({ dataDir, apiKeys: [apiKey], tls: { cert, key: await readFile(keyFile) },
+  const server = await startCore({ dataDir, apiKeys: [apiKey, 'command-key'], tls: { cert, key: await readFile(keyFile) },
     host: '127.0.0.1', port: 0 });
   const close = () => !server.listening ? Promise.resolve() : new Promise<void>((resolve, reject) =>
     server.close(error => error ? reject(error) : resolve()));
@@ -41,8 +41,10 @@ export async function startTestCore(t: TestContext, existingDir?: string) {
         req.on('error', reject).end(JSON.stringify(record));
       });
     }
-    return { call, register: (record: unknown, assetVersion = protocolVersion) =>
+    const send = (path: string, record?: unknown, assetVersion = protocolVersion) =>
+      call(path, record === undefined ? 'GET' : 'POST', record, assetVersion);
+    return { call, send, register: (record: unknown, assetVersion = protocolVersion) =>
       call('/registrations', 'POST', record, assetVersion) };
   }
-  return { close, url, cert, dataDir, apiKey, gateway, eventLog: join(dataDir, 'events.jsonl') };
+  return { close, url, cert, dataDir, apiKey, gateway, commandInterface: gateway('command-key'), eventLog: join(dataDir, 'events.jsonl') };
 }
