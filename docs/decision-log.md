@@ -43,10 +43,13 @@ hold the durable results; this log points to them.
 | D33 | 2026-11-26 | (Owner) What account roles exist? | Two for now: Admin (creates, views, revokes API keys) and Spectator (cannot touch API keys). Otherwise identical | `GLOSSARY.md` |
 | D34 | 2026-11-26 | Rename Spectator to Operator, since it can still request work? | Yes. "Spectator" stays free for a future watch-only role | `GLOSSARY.md` |
 | D35 | 2026-11-26 | Does only an Admin manage accounts (create, remove, set role), with Operators changing only their own password? | Yes | `GLOSSARY.md` |
+| D36 | 2026-11-26 | Is the first Admin created with a one-time setup command on Core's machine? | Yes | this log |
+| D37 | 2026-11-26 | (Owner) How does Core run? | In Docker, and every Plugin in Docker. Layout delegated: one Compose project, one container for Core and one per Plugin (working choice) | ADR-0012 |
+| D38 | 2026-11-26 | (Owner) How is Core managed? | A TUI: install it with one command, then use it to install, start, update Core and pick which Plugins are installed and running | ADR-0012 |
 
 ## Open questions
 
 | # | Question | Blocks |
 | --- | --- | --- |
-| Q29 | On a fresh install, does the user create the first Admin with a one-time setup command on Core's machine? | Core setup |
+| Q30 | Does the TUI manage only Core's machine (install, start, stop, update, Plugins, first Admin), with accounts and API keys managed by Admins through the Core API? | TUI scope, Core API |
 | Q26 | How are Plugins distributed and installed? (Deferred by owner) | Plugin spec |
