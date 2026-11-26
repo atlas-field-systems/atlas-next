@@ -1,3 +1,4 @@
+import type { AssetPicture } from './reports.ts';
 import type { Route } from './routing.ts';
 import { randomUUID } from 'node:crypto';
 import { validate } from '@atlas/protocol';
@@ -21,19 +22,14 @@ interface Task {
 type Reply = (status: number, body: unknown) => void;
 
 export class Tasks {
-  readonly assets = new Map<string, { commands: readonly string[]; gateway: string }>();
   private queues = new Map<string, string[]>();
   private tasks = new Map<string, Task>();
   private append: (event: object) => void;
 
-  private readonly isPaused: (assetId: string) => boolean;
+  private readonly picture: AssetPicture;
 
-  private readonly isOutOfContact: (assetId: string) => boolean;
-
-  constructor(append: (event: object) => void, isPaused: (assetId: string) => boolean,
-    isOutOfContact: (assetId: string) => boolean) {
-    this.isOutOfContact = isOutOfContact;
-    this.isPaused = isPaused;
+  constructor(append: (event: object) => void, picture: AssetPicture) {
+    this.picture = picture;
     this.append = append;
   }
 
@@ -45,13 +41,13 @@ export class Tasks {
   }
 
   list(assetId: string, reply: Reply) {
-    if (!this.assets.has(assetId)) return reply(404, {});
+    if (!this.picture.get(assetId)) return reply(404, {});
     const tasks = [...this.tasks.values()].filter(task => task.assetId === assetId);
-    reply(200, this.isOutOfContact(assetId) ? tasks.map(task => ({ ...task, stale: true })) : tasks);
+    reply(200, this.picture.inContact(assetId) === false ? tasks.map(task => ({ ...task, stale: true })) : tasks);
   }
 
   queue(assetId: string, reply: Reply) {
-    if (!this.assets.has(assetId)) return reply(404, {});
+    if (!this.picture.get(assetId)) return reply(404, {});
     reply(200, this.queues.get(assetId) ?? []);
   }
 
@@ -68,13 +64,15 @@ export class Tasks {
   confirmMove(id: string, gateway: string, body: unknown, reply: Reply) {
     const task = this.tasks.get(id);
     if (!task) return reply(404, {});
-    if (this.assets.get(task.assetId)?.gateway !== gateway) return reply(403, {});
+    if (this.picture.gatewayFor(task.assetId) !== gateway) return reply(403, {});
     if (!body || typeof body !== 'object' || !('requestId' in body)) return reply(400, {});
     if (!task.requestId || task.requestId !== body.requestId) return reply(409, {});
     const order = placed(this.queues.get(task.assetId) ?? [], id, task.pendingPlacement);
     if (!order) return reply(409, {});
     const { requestId, pendingPlacement, ...confirmed } = task;
-    reply(200, this.record(confirmed, order));
+    const result = this.record(confirmed, order);
+    this.picture.heardFromAsset(task.assetId);
+    reply(200, result);
   }
 
   create(body: unknown, reply: Reply) {
@@ -84,9 +82,9 @@ export class Tasks {
     const reasons = validate('command', command);
     if (reasons.length || !command || typeof command !== 'object' || !('name' in command) ||
         typeof command.name !== 'string') return reply(400, { reasons });
-    const asset = this.assets.get(body.assetId);
+    const asset = this.picture.get(body.assetId);
     if (!asset) return reply(404, {});
-    if (!asset.commands.includes(command.name)) return reply(400, { error: 'Asset does not support this Command' });
+    if (!asset.description.commands.includes(command.name)) return reply(400, { error: 'Asset does not support this Command' });
     const placement = 'placement' in body ? readPlacement(body.placement) : undefined;
     if ('placement' in body && !placement) return reply(400, {});
     if (placement && !placed(this.queues.get(body.assetId) ?? [], '', placement)) return reply(409, {});
@@ -104,14 +102,19 @@ export class Tasks {
   report(id: string, gateway: string, body: unknown, reply: Reply) {
     const task = this.tasks.get(id);
     if (!task) return reply(404, {});
-    if (this.assets.get(task.assetId)?.gateway !== gateway) return reply(403, {});
+    if (this.picture.gatewayFor(task.assetId) !== gateway) return reply(403, {});
     if (!body || typeof body !== 'object' || !('state' in body)) return reply(400, {});
     const { state } = body;
     if (state !== 'queued' && state !== 'running' && state !== 'done' && state !== 'failed' && state !== 'cancelled') return reply(400, {});
     const reason = 'reason' in body ? body.reason : undefined;
     if (state === 'failed' && (typeof reason !== 'string' || !reason.trim())) return reply(400, { error: 'Failure reason required' });
-    if (state === task.state && reason === task.reason) return reply(200, task);
-    if (state === 'running' && this.isPaused(task.assetId)) return reply(409, { error: 'Asset is paused' });
+    if (state === task.state && reason === task.reason) {
+      if (this.picture.inContact(task.assetId) === false) {
+        this.picture.report(task.assetId, gateway, 'contact', { inContact: true }, this.append);
+      }
+      return reply(200, task);
+    }
+    if (state === 'running' && this.picture.get(task.assetId)?.reports.settings?.pause === true) return reply(409, { error: 'Asset is paused' });
     if (finished(task.state) ||
         (state === 'queued' && task.state !== 'pending') ||
         (state === 'running' && task.state !== 'queued') ||
@@ -120,7 +123,9 @@ export class Tasks {
     const order = state === 'queued' ? placed(previous, id, task.pendingPlacement) : previous.filter(item => item !== id);
     if (!order) return reply(409, { error: 'Placement target has left the queue' });
     const { pendingPlacement, requestId, ...confirmed } = task;
-    reply(200, this.record({ ...confirmed, state, ...(state === 'failed' && typeof reason === 'string' ? { reason } : {}) }, order));
+    const result = this.record({ ...confirmed, state, ...(state === 'failed' && typeof reason === 'string' ? { reason } : {}) }, order);
+    this.picture.heardFromAsset(task.assetId);
+    reply(200, result);
   }
 }
 

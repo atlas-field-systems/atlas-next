@@ -24,6 +24,7 @@ const actions = {
     atlas.setupAdmin(username, password);
   },
   'Install Plugin': async () => atlas.installPlugin(await plugin(), await ask('Docker image')),
+  'Remove Plugin': async () => atlas.removePlugin(await plugin()),
   'Start Plugin': async () => atlas.startPlugin(await plugin()),
   'Stop Plugin': async () => atlas.stopPlugin(await plugin()),
   'Set Plugin settings': async () => atlas.setPluginSettings(await plugin(), JSON.parse(await ask('Settings JSON')))
