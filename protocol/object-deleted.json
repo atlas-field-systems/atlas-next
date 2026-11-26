@@ -1,0 +1,22 @@
+{
+  "type": "object",
+  "required": [
+    "type",
+    "objectId",
+    "timestamp"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "type": {
+      "const": "objectDeleted"
+    },
+    "objectId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "timestamp": {
+      "type": "string",
+      "minLength": 1
+    }
+  }
+}

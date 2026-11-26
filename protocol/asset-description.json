@@ -1,0 +1,11 @@
+{
+  "$id": "urn:atlas:asset-description",
+  "type": "object",
+  "required": ["reports", "commands", "settings"],
+  "additionalProperties": false,
+  "properties": {
+    "reports": {"type": "array", "items": {"enum": ["position", "battery", "setting", "observation"]}},
+    "commands": {"type": "array", "items": {"$ref": "urn:atlas:command#/definitions/name"}},
+    "settings": {"type": "array", "items": {"$ref": "urn:atlas:setting#/properties/name"}}
+  }
+}

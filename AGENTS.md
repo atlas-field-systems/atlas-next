@@ -15,6 +15,7 @@ owner confirms it here.
   - Everything else, plus open questions: `docs/decision-log.md`.
 - An agent may propose. Only the owner decides. Mark agent proposals as proposed.
 - Prefer a small Protocol, easy to read and check, but not at any cost. Every Protocol change goes to the owner first.
+- Build for low bandwidth only in the tactical layer. The strategic layer is IP (ADR-0018).
 
 ## Working rules
 

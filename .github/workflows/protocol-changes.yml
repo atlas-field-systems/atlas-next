@@ -1,0 +1,47 @@
+name: Report Protocol changes
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: protocol-changes-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  comment:
+    runs-on: ubuntu-latest
+    steps:
+      # This job can write comments. Only load code from the trusted base.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const { changedDefinitions } = await import(process.env.GITHUB_WORKSPACE + '/scripts/protocol-changes.mjs');
+            const { owner, repo } = context.repo;
+            const number = context.payload.pull_request.number;
+            const files = await github.paginate(github.rest.pulls.listFiles, {
+              owner, repo, pull_number: number, per_page: 100
+            });
+            const pr = await github.rest.pulls.get({ owner, repo, pull_number: number });
+            if (files.length !== pr.data.changed_files) throw new Error('Incomplete PR file list');
+            const names = changedDefinitions(files);
+            const marker = '<!-- atlas-protocol-changes -->';
+            const issue = { owner, repo, issue_number: number };
+            const comments = await github.paginate(github.rest.issues.listComments, { ...issue, per_page: 100 });
+            const existing = comments.find(c => c.user?.login === 'github-actions[bot]' && c.body?.startsWith(marker));
+            if (!names.length) {
+              if (existing) await github.rest.issues.deleteComment({ owner, repo, comment_id: existing.id });
+              return;
+            }
+            const body = [marker, '**Changed Protocol files**', '', ...names.map(name =>
+              '- <code>' + name.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;') + '</code>'
+            )].join('\n');
+            if (!existing) await github.rest.issues.createComment({ ...issue, body });
+            else if (existing.body !== body) await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body });
