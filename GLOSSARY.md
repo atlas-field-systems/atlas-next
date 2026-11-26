@@ -59,7 +59,7 @@ An Asset's ordered list of Tasks. The Asset runs them one at a time, in order, a
 _Avoid_: schedule, plan
 
 **Out of contact**:
-Core has not heard from an Asset recently. Its Tasks show their last reported state, marked stale, as unknown.
+An Asset its Fieldlink reports as not heard within that link's tolerance, or any Asset whose gateway is out of contact with Core. Its Tasks show their last reported state, marked stale, as unknown.
 _Avoid_: offline, disconnected, lost
 
 **Gateway**:
@@ -82,7 +82,7 @@ _Avoid_: extension, add-on, integration
 The Command Interface, Core, gateways and Plugins, and the IP links between them.
 
 **Tactical layer**:
-A gateway, its Fieldlinks and the Assets they reach, over field links that are not IP (for example LoRa).
+A gateway, its Fieldlinks and the Assets they reach. Usually over non-IP field links (for example LoRa), but an IP Fieldlink is part of it too.
 
 **Administrative data**:
 What carries over between runs: accounts and API keys.
