@@ -19,9 +19,10 @@ test('Operator sends a supported Task and the gateway reports its progress', asy
   const route = '/tasks/' + task.taskId + '/reports';
   assert.deepEqual((await gateway.send('/assets/' + assetId + '/tasks')).body,
     [{ task: { taskId: task.taskId, assetId, command, state: 'pending' }, requests: {} }]);
-  assert.equal((await operator.send(route, { state: 'queued' })).status, 403);
-  assert.equal((await gateway.send(route, { state: 'queued', queue: [task.taskId], extra: true })).status, 400);
-  assert.equal((await gateway.send(route, { state: 'queued', queue: [task.taskId] })).status, 200);
+  assert.equal((await operator.send(route, { state: 'running' })).status, 403);
+  assert.equal((await gateway.send(route, { state: 'running', extra: true })).status, 400);
+  assert.equal((await gateway.send(route, { state: 'queued' })).status, 400);
+  assert.equal((await gateway.send('/assets/' + assetId + '/queue/reports', { queue: [task.taskId] })).status, 200);
   for (const state of ['running', 'done']) {
     assert.equal((await gateway.send(route, { state })).status, 200);
   }
@@ -39,8 +40,8 @@ test('Asset refusal ends a pending Task and logs the reason', async t => {
   const route = '/tasks/' + task.taskId + '/reports';
   assert.equal((await gateway.send(route, { state: 'failed' })).status, 400);
   assert.equal((await gateway.send(route, { state: 'failed', reason: 'Landing area obstructed' })).status, 200);
-  assert.equal((await gateway.send(route, { state: 'queued' })).status, 409);
-  const last = (await core.events()).at(-1);
+  assert.equal((await gateway.send(route, { state: 'running' })).status, 409);
+  const last = (await core.events()).findLast(event => event.type === 'task');
   assert.ok(last);
   assert.equal(last.state, 'failed');
   assert.equal(last.reason, 'Landing area obstructed');
@@ -55,9 +56,13 @@ test('Asset progress may skip states and cannot go backward', async t => {
     const { body: task } = await core.commandInterface.send('/tasks', { assetId: asset.assetId, command: { name: 'land' } });
     assert.ok(task && typeof task === 'object' && 'taskId' in task);
     const route = '/tasks/' + task.taskId + '/reports';
-    const queued = { state: 'queued', queue: [task.taskId] };
-    assert.equal((await gateway.send(route, first === 'queued' ? queued : { state: first })).status, 200);
+    const queuePath: string = '/assets/' + asset.assetId + '/queue/reports';
+    assert.equal((first === 'queued' ? await gateway.send(queuePath, { queue: [task.taskId] }) : await gateway.send(route, { state: first })).status, 200);
     assert.equal((await gateway.send(route, { state: 'done' })).status, 200);
-    assert.equal((await gateway.send(route, queued)).status, 409);
+    assert.equal((await gateway.send(queuePath, { queue: [task.taskId] })).status, 200);
+    assert.equal((await gateway.send(route, { state: 'running' })).status, 409);
+    const { body: tasks } = await gateway.send('/assets/' + asset.assetId + '/tasks');
+    assert.ok(Array.isArray(tasks));
+    assert.equal(tasks.find(entry => entry.task.taskId === task.taskId)?.task.state, 'done');
   }
 });

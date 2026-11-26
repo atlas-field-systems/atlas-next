@@ -13,7 +13,6 @@
     },
     "state": {
       "enum": [
-        "queued",
         "running",
         "done",
         "failed",

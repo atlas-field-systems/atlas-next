@@ -82,6 +82,7 @@ hold the durable results; this log points to them.
 | D72 | 2026-11-26 | Approve the Protocol draft (Protocol-only Commands and pause setting, Task, Task state report, cancel, queue change request, queue confirmation with the applied order)? | Yes. Also give move-to an optional altitude, and restrict declared report names to Protocol's report kinds | this log |
 | D73 | 2026-11-26 | (Owner) Should every part be designed for low bandwidth? | No. Check whether a link really is low bandwidth first. Operator to Core and Core to gateway are IP and are not; only the field leg is | ADR-0018 |
 | D74 | 2026-11-26 | (Owner) How does a Task queue reach the Asset? | Core sends the gateway the whole order it wants; the gateway's Fieldlink owns getting it to the Asset; the gateway reports the order the Asset holds. The picture shows the Asset's order with a pending marker while they differ | ADR-0019 |
+| D75 | 2026-11-26 | Approve the queue Protocol change: replace queue change request and queue confirmation with one Task queue record (the whole order, both ways), and drop queued from the Task state report? | Yes | ADR-0019 |
 
 ## Open questions
 

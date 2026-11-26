@@ -16,7 +16,7 @@ test('the Asset confirms pause and resume independently of requests', async t =>
     assert.ok(task && typeof task === 'object' && 'taskId' in task && typeof task.taskId === 'string');
     queue.push(task.taskId);
     const path = '/tasks/' + task.taskId + '/reports';
-    assert.equal((await gateway.send(path, { state: 'queued', queue })).status, 200);
+    assert.equal((await gateway.send(asset + '/queue/reports', { queue })).status, 200);
     return path;
   }
   const first = await queuedTask();

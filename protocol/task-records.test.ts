@@ -11,23 +11,25 @@ test('registration accepts only Protocol Command and Asset setting names', () =>
   assert.ok(validate('setting', { name: 'speed', value: 1 }).length);
 });
 
-test('Asset confirms its entire ordered queue, including an empty queue', () => {
-  assert.deepEqual(validate('queueConfirmation', {"assetId": "a", "queue": ["second", "first"]}), []);
-  assert.deepEqual(validate('queueConfirmation', {"assetId": "a", "queue": []}), []);
-  assert.ok(validate('queueConfirmation', {"assetId": "a"}).length);
-  assert.ok(validate('queueConfirmation', {"assetId": "a", "queue": ["one", "one"]}).length);
+test('A Task queue is a whole order, including an empty one', () => {
+  assert.deepEqual(validate('taskQueue', {"assetId": "a", "queue": ["second", "first"]}), []);
+  assert.deepEqual(validate('taskQueue', {"assetId": "a", "queue": []}), []);
+  assert.ok(validate('taskQueue', {"assetId": "a"}).length);
+  assert.ok(validate('taskQueue', {"assetId": "a", "queue": ["one", "one"]}).length);
 });
 
 test('Asset reports its Task state and explains failure', () => {
   assert.deepEqual(validate('taskStateReport', {"taskId": "t", "state": "failed", "reason": "unavailable"}), []);
-  assert.deepEqual(validate('taskStateReport', {"taskId": "t", "state": "queued"}), []);
+  assert.deepEqual(validate('taskStateReport', {"taskId": "t", "state": "running"}), []);
   assert.ok(validate('taskStateReport', {"taskId": "t", "state": "failed"}).length);
   assert.ok(validate('taskStateReport', {"taskId": "t", "state": "failed", "reason": " "}).length);
   assert.ok(validate('taskStateReport', {"taskId": "t", "state": "pending"}).length);
+  assert.ok(validate('taskStateReport', {"taskId": "t", "state": "queued"}).length);
 });
 
 test('Task identifies its Asset, Command and current state', () => {
   assert.deepEqual(validate('task', {"taskId": "t", "assetId": "a", "command": {"name": "land"}, "state": "pending"}), []);
+  assert.deepEqual(validate('task', {"taskId": "t", "assetId": "a", "command": {"name": "land"}, "state": "queued"}), []);
   assert.ok(validate('task', {"taskId": "t", "assetId": "a", "command": {"name": "move-to"}, "state": "pending"}).length);
   assert.ok(validate('task', {"taskId": "t", "assetId": "a", "command": {"name": "land"}, "state": "failed"}).length);
 });
@@ -38,13 +40,6 @@ test('Cancel identifies the Task to stop', () => {
   assert.ok(validate('cancel', {"taskId": ""}).length);
 });
 
-test('Queue change requests append or placement beside one other Task', () => {
-  assert.deepEqual(validate('queueChangeRequest', {"taskId": "t"}), []);
-  assert.deepEqual(validate('queueChangeRequest', {"taskId": "t", "before": "u"}), []);
-  assert.deepEqual(validate('queueChangeRequest', {"taskId": "t", "after": "u"}), []);
-  assert.ok(validate('queueChangeRequest', {"before": "t"}).length);
-  assert.ok(validate('queueChangeRequest', {"taskId": "t", "before": "u", "after": "v"}).length);
-});
 
 test('move-to accepts an optional altitude in meters', () => {
   const move = { name: 'move-to', latitude: 1, longitude: 2 };

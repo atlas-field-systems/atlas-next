@@ -3,78 +3,63 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { startTestCore } from './harness.ts';
 
-test('the Asset confirms default, relative and moved Task positions', async t => {
+test('Core sends the whole order it wants and shows the order the Asset reports', async t => {
   const core = await startTestCore(t);
   const gateway = core.gateway();
   const operator = core.commandInterface;
   const { body } = await gateway.register({ description: { commands: ['land'], reports: [], settings: [] } });
   assert.ok(body && typeof body === 'object' && 'assetId' in body);
   const assetId = body.assetId;
-  const queue = async () => {
-    const { body } = await operator.send('/assets/' + assetId + '/queue');
-    assert.ok(body && typeof body === 'object' && 'queue' in body);
-    return body.queue;
-  };
-  const create = async (placement?: object) => {
-    const { body: task } = await operator.send('/tasks', { assetId, command: { name: 'land' }, placement });
+  const path = '/assets/' + assetId + '/queue';
+  const view = async () => (await operator.send(path)).body;
+  const create = async () => {
+    const { body: task } = await operator.send('/tasks', { assetId, command: { name: 'land' } });
     assert.ok(task && typeof task === 'object' && 'taskId' in task && typeof task.taskId === 'string');
     return task.taskId;
   };
-  const confirm = async (id: string, queue: string[]) =>
-    assert.equal((await gateway.send('/tasks/' + id + '/reports', { state: 'queued', queue })).status, 200);
+  const report = (queue: string[]) => gateway.send(path + '/reports', { queue });
+  const state = async (id: string) => {
+    const { body } = await operator.send('/assets/' + assetId + '/tasks');
+    assert.ok(Array.isArray(body));
+    return body.find(entry => entry.task.taskId === id)?.task.state;
+  };
+
   const a = await create();
-  assert.deepEqual(await queue(), []);
   const b = await create();
-  await confirm(a, [a, b]);
-  await confirm(b, [a, b]);
-  await confirm(b, [b, a]);
-  assert.deepEqual(await queue(), [b, a]);
-  assert.equal((await gateway.send('/tasks/' + b + '/reports', { state: 'queued', queue: [a] })).status, 400);
-  await confirm(b, [a, b]);
-  const c = await create({ before: b });
-  assert.deepEqual(await queue(), [a, b]);
-  await confirm(c, [a, c, b]);
-  assert.deepEqual(await queue(), [a, c, b]);
-  const route = '/tasks/' + a + '/placement';
-  assert.equal((await operator.send(route, { before: '' })).status, 400);
-  const move = await operator.send(route, { after: b });
-  assert.equal(move.status, 202);
-  assert.ok(move.body && typeof move.body === 'object' && 'requestId' in move.body);
-  assert.deepEqual(await queue(), [a, c, b]);
-  const concurrent = await operator.send('/tasks/' + b + '/placement', { before: c });
-  assert.ok(concurrent.body && typeof concurrent.body === 'object' && 'requestId' in concurrent.body);
-  const unrelated = await create();
-  for (const state of ['running', 'done']) {
-    assert.equal((await gateway.send('/tasks/' + unrelated + '/reports', { state })).status, 200);
-    await confirm(a, [a, c, b, unrelated]);
-    assert.deepEqual(await queue(), [a, c, b]);
-  }
-  const ack = { requestId: move.body.requestId, queue: [b, c, a] };
-  for (const malformed of [{ requestId: ack.requestId }, { ...ack, queue: [a, a] }, { ...ack, queue: [a] }]) {
-    assert.equal((await gateway.send(route + '/confirm', malformed)).status, 400);
-  }
-  assert.deepEqual(await queue(), [a, c, b]);
-  assert.equal((await operator.send(route + '/confirm', ack)).status, 403);
-  assert.equal((await gateway.send(route + '/confirm', ack)).status, 200);
-  assert.deepEqual(await queue(), [b, c, a]);
-  assert.equal((await gateway.send('/tasks/' + b + '/placement/confirm', {
-    requestId: concurrent.body.requestId, queue: [b, c, a]
-  })).status, 200);
-  const pendingMove = await operator.send(route, { after: c });
-  assert.ok(pendingMove.body && typeof pendingMove.body === 'object' && 'requestId' in pendingMove.body);
-  const next = await create({ before: c });
-  assert.equal((await gateway.send('/tasks/' + c + '/reports', { state: 'cancelled' })).status, 200);
-  await confirm(next, [next, b, a, c]);
-  assert.equal((await gateway.send(route + '/confirm', { requestId: pendingMove.body.requestId, queue: [b, a] })).status, 409);
-  await confirm(next, [next, b, a]);
-  assert.deepEqual(await queue(), [next, b, a]);
-  const last = await operator.send(route, { before: next });
-  assert.ok(last.body && typeof last.body === 'object' && 'requestId' in last.body);
-  await confirm(a, [a, b]);
-  assert.equal((await gateway.send(route + '/confirm', { requestId: last.body.requestId, queue: [a, b] })).status, 409);
+  assert.deepEqual(await view(), { queue: [], wanted: [a, b], pending: true, stale: false });
+  assert.equal(await state(a), 'pending');
+
+  assert.equal((await operator.send(path + '/reports', { queue: [a, b] })).status, 403);
+  assert.equal((await report([a, a])).status, 400);
+  assert.equal((await report(['unknown'])).status, 400);
+  assert.equal((await report([a, b])).status, 200);
+  assert.deepEqual(await view(), { queue: [a, b], wanted: [a, b], pending: false, stale: false });
+  assert.equal(await state(b), 'queued');
+
+  assert.equal((await operator.call(path, 'PUT', { queue: [b] })).status, 409);
+  assert.equal((await operator.call(path, 'PUT', { queue: [b, b] })).status, 400);
+  assert.equal((await operator.call(path, 'PUT', { order: [b, a] })).status, 400);
+  assert.equal((await operator.call(path, 'PUT', { queue: [b, a] })).status, 200);
+  assert.deepEqual(await view(), { queue: [a, b], wanted: [b, a], pending: true, stale: false });
+  assert.equal((await report([b, a])).status, 200);
+  assert.deepEqual(await view(), { queue: [b, a], wanted: [b, a], pending: false, stale: false });
+
+  // A Task the Asset leaves out shows as a difference, not a vanished Task.
+  assert.equal((await report([b])).status, 200);
+  assert.deepEqual(await view(), { queue: [b], wanted: [b, a], pending: true, stale: false });
+  assert.equal(await state(a), 'pending');
+
+  assert.equal((await gateway.send('/tasks/' + b + '/reports', { state: 'running' })).status, 200);
+  assert.deepEqual(await view(), { queue: [], wanted: [a], pending: true, stale: false });
+  assert.equal((await report([b, a])).status, 200);
+  assert.deepEqual(await view(), { queue: [a], wanted: [a], pending: false, stale: false });
+  assert.equal(await state(b), 'running');
+
   const events = await core.events();
+  const wanted = events.filter(event => event.type === 'wantedTaskQueue').map(event => event.queue);
+  assert.deepEqual(wanted, [[a], [a, b], [b, a], [a]]);
   for (const { type, cursor, ...record } of events) {
     if (type === 'task') assert.deepEqual(validate('task', record), []);
+    if (type === 'taskQueue' || type === 'wantedTaskQueue') assert.deepEqual(validate('taskQueue', record), []);
   }
-  assert.deepEqual(events.filter(event => event.type === 'taskRequests' && event.taskId === a).at(-1)?.requests, {});
 });

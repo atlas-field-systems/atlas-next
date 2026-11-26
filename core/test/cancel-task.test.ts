@@ -19,7 +19,7 @@ for (const state of ['pending', 'queued', 'running']) {
     const { taskId } = task;
     const reports = '/tasks/' + taskId + '/reports';
     const cancel = '/tasks/' + taskId + '/cancel';
-    if (state !== 'pending') assert.equal((await gateway.send(reports, { state: 'queued', queue: [taskId] })).status, 200);
+    if (state !== 'pending') assert.equal((await gateway.send('/assets/' + assetId + '/queue/reports', { queue: [taskId] })).status, 200);
     if (state === 'running') assert.equal((await gateway.send(reports, { state })).status, 200);
 
     assert.equal((await operator.send(cancel, { extra: true })).status, 400);

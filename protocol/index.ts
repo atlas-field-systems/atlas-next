@@ -12,11 +12,10 @@ import { Ajv } from 'ajv';
 import command from './command.json' with { type: 'json' };
 import assetDescription from './asset-description.json' with { type: 'json' };
 import registration from './registration.json' with { type: 'json' };
-import queueConfirmation from './queue-confirmation.json' with { type: 'json' };
+import taskQueue from './task-queue.json' with { type: 'json' };
 import taskStateReport from './task-state-report.json' with { type: 'json' };
 import task from './task.json' with { type: 'json' };
 import cancel from './cancel.json' with { type: 'json' };
-import queueChangeRequest from './queue-change-request.json' with { type: 'json' };
 
 const ajv = new Ajv({ allErrors: true });
 const validators = {
@@ -30,11 +29,10 @@ const validators = {
   position: ajv.compile(position),
   command: ajv.compile(command),
   assetDescription: ajv.compile(assetDescription),
-  queueConfirmation: ajv.compile(queueConfirmation),
+  taskQueue: ajv.compile(taskQueue),
   taskStateReport: ajv.compile(taskStateReport),
   task: ajv.compile(task),
   cancel: ajv.compile(cancel),
-  queueChangeRequest: ajv.compile(queueChangeRequest),
   registration: ajv.compile(registration),
 };
 

@@ -22,7 +22,10 @@
     "state": {
       "oneOf": [
         {
-          "const": "pending"
+          "enum": [
+            "pending",
+            "queued"
+          ]
         },
         {
           "$ref": "urn:atlas:task-state-report#/properties/state"
