@@ -7,6 +7,8 @@ import { once } from 'node:events';
 import { join } from 'node:path';
 import { validate } from '@atlas/protocol';
 
+import { AssetPicture } from './reports.ts';
+
 interface Config {
   dataDir: string;
   apiKeys: readonly string[];
@@ -16,6 +18,9 @@ interface Config {
 }
 
 export async function startCore(config: Config) {
+  const picture = new AssetPicture();
+  const append = (event: unknown) =>
+    appendFileSync(join(config.dataDir, 'events.jsonl'), JSON.stringify(event) + '\n', { flush: true });
   const server = createServer(config.tls, async (req, res) => {
     const reply = (status: number, body: unknown) => {
       res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
@@ -30,9 +35,13 @@ export async function startCore(config: Config) {
       catch { if (!res.headersSent) reply(500, { error: 'Object storage failed' }); }
       return;
     }
-    if (req.method !== 'POST' || req.url !== '/registrations') return reply(404, {});
-    const assetMismatch = versionMismatch('Asset', req.headers['atlas-asset-protocol-version']);
-    if (assetMismatch) return reply(409, assetMismatch);
+    if (req.method === 'GET' && req.url === '/picture') return reply(200, picture.snapshot());
+    const report = /^\/assets\/([^/]+)\/reports\/([^/]+)$/.exec(req.url ?? '');
+    if (req.method !== 'POST' || (!report && req.url !== '/registrations')) return reply(404, {});
+    if (!report) {
+      const assetMismatch = versionMismatch('Asset', req.headers['atlas-asset-protocol-version']);
+      if (assetMismatch) return reply(409, assetMismatch);
+    }
     try {
       const chunks: Buffer[] = [];
       let length = 0;
@@ -48,14 +57,20 @@ export async function startCore(config: Config) {
       } catch {
         return reply(400, { reasons: ['Invalid JSON'] });
       }
+      if (report) {
+        const result = picture.report(report[1], authorized, report[2], registration, append);
+        return reply(result.status, result.body);
+      }
       const reasons = validate('registration', registration);
       if (reasons.length || typeof registration !== 'object' || registration === null) return reply(400, { reasons });
       const assetId = randomUUID();
       const event = { type: 'registration', assetId, ...registration };
-      appendFileSync(join(config.dataDir, 'events.jsonl'), JSON.stringify(event) + '\n', { flush: true });
+      append(event);
+      // The Protocol validator checked the full description before the event was accepted.
+      picture.register(assetId, (registration as { description: Parameters<AssetPicture['register']>[1] }).description, authorized);
       reply(201, { assetId });
     } catch {
-      reply(500, { error: 'Could not record registration' });
+      reply(500, { error: 'Could not record event' });
     }
   });
   server.listen(config.port, config.host);
