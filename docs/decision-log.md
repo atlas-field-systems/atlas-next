@@ -12,9 +12,11 @@ hold the durable results; this log points to them.
 | D2 | 2026-11-26 | Where do issues live? | GitHub Issues on this repo, default triage labels | `docs/agents/` |
 | D3 | 2026-11-26 | Is atlas-next the same product as atlas, rebuilt from scratch? | Yes. atlas is reference only | ADR-0001 |
 | D4 | 2026-11-26 | Does Protocol own only shared record shapes, and Core own the server and Core API? | Yes | `GLOSSARY.md` |
+| D5 | 2026-11-26 | Does every program talk only to Core, never directly to each other? | Yes | ADR-0002 |
 
 ## Open questions
 
 | # | Question | Blocks |
 | --- | --- | --- |
-| Q3 | Does every program talk only to Core, never directly to each other? | Core API scope |
+| Q4 | Does Core keep every shared record in one append-only event log, and build the shared picture from it? | Core storage, Reset |
+| Q5 | Are gateways and Plugins in scope for this spec, and what exactly is each? | Glossary, Core API callers |
