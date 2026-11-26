@@ -1,15 +1,26 @@
 {
+  "$id": "urn:atlas:command",
+  "definitions": {
+    "withoutDestination": { "enum": ["return-home", "takeoff", "land"] },
+    "withDestination": { "const": "move-to" },
+    "name": {
+      "oneOf": [
+        { "$ref": "#/definitions/withoutDestination" },
+        { "$ref": "#/definitions/withDestination" }
+      ]
+    }
+  },
   "type": "object",
   "oneOf": [
     {
       "required": ["name"],
-      "properties": { "name": { "enum": ["return-home", "takeoff", "land"] } },
+      "properties": { "name": { "$ref": "#/definitions/withoutDestination" } },
       "additionalProperties": false
     },
     {
       "required": ["name", "latitude", "longitude"],
       "properties": {
-        "name": { "const": "move-to" },
+        "name": { "$ref": "#/definitions/withDestination" },
         "latitude": { "type": "number", "minimum": -90, "maximum": 90 },
         "longitude": { "type": "number", "minimum": -180, "maximum": 180 }
       },

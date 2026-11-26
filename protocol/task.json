@@ -1,0 +1,49 @@
+{
+  "type": "object",
+  "required": [
+    "taskId",
+    "assetId",
+    "command",
+    "state"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "taskId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "assetId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "command": {
+      "$ref": "urn:atlas:command"
+    },
+    "state": {
+      "oneOf": [
+        {
+          "const": "pending"
+        },
+        {
+          "$ref": "urn:atlas:task-state-report#/properties/state"
+        }
+      ]
+    },
+    "reason": {
+      "type": "string",
+      "pattern": "\\S"
+    }
+  },
+  "if": {
+    "properties": {
+      "state": {
+        "const": "failed"
+      }
+    }
+  },
+  "then": {
+    "required": [
+      "reason"
+    ]
+  }
+}

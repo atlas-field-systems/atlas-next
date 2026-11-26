@@ -5,7 +5,7 @@
   "additionalProperties": false,
   "properties": {
     "reports": {"type": "array", "items": {"type": "string", "minLength": 1}},
-    "commands": {"type": "array", "items": {"type": "string", "minLength": 1}},
-    "settings": {"type": "array", "items": {"type": "string", "minLength": 1}}
+    "commands": {"type": "array", "items": {"$ref": "urn:atlas:command#/definitions/name"}},
+    "settings": {"type": "array", "items": {"$ref": "urn:atlas:setting#/properties/name"}}
   }
 }

@@ -1,0 +1,22 @@
+{
+  "type": "object",
+  "required": [
+    "assetId",
+    "queue"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "assetId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "queue": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "uniqueItems": true
+    }
+  }
+}
