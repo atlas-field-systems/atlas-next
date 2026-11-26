@@ -21,7 +21,7 @@ test('clean stop keeps the logs and the next run starts fresh', async t => {
   const fresh = await second.gateway().register(registration);
   assert.equal(fresh.status, 201);
   assert.notDeepEqual(previous.body, fresh.body);
-  assert.deepEqual(previous.body, { assetId: JSON.parse(await readFile(first.eventLog, 'utf8')).assetId });
+  assert.deepEqual(previous.body, { assetId: (await readFile(first.eventLog, 'utf8')).split('\n').filter(Boolean).map(line => JSON.parse(line)).find(event => event.type === 'registration')?.assetId });
   assert.match(await readFile(join(dirname(first.eventLog), 'diagnostic.log'), 'utf8'), /stopped/);
 });
 
