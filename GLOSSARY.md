@@ -118,3 +118,7 @@ _Avoid_: place, location, shape, zone
 **Object**:
 A file Core stores, such as a photo or imagery. Never edited, only added or deleted.
 _Avoid_: file, attachment, blob
+
+**Pause**:
+An Asset setting the operator turns on and off. While paused, the Asset holds where it is and starts or continues no Task.
+_Avoid_: hold, stop, freeze
