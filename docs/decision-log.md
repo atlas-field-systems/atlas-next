@@ -25,10 +25,12 @@ hold the durable results; this log points to them.
 | D15 | 2026-11-26 | Is the Asset's copy of its Task queue the truth, with reorders pending until the Asset confirms? | Yes | ADR-0006 |
 | D16 | 2026-11-26 | Can the operator cancel any unfinished Task, with the Asset deciding how to stop safely and confirming? | Yes | this log |
 | D17 | 2026-11-26 | When an Asset is out of contact, are its Tasks shown as unknown (last state, marked stale) rather than failed or done? | Yes | `GLOSSARY.md` |
+| D18 | 2026-11-26 | Is an Asset out of contact after a timeout the Asset declares? | No. The gateway or its Fieldlink judges contact, since each field link has its own check-in tolerance. Which one is open (Q18) | `GLOSSARY.md` |
+| D19 | 2026-11-26 | Are gateways and Fieldlinks part of the design? | Yes. Assets and gateways run on the edge. A gateway runs several Fieldlinks (Meshtastic, maybe custom). Same shape as atlas | `GLOSSARY.md` |
 
 ## Open questions
 
 | # | Question | Blocks |
 | --- | --- | --- |
-| Q17 | Is an Asset out of contact when Core hasn't heard from it within a timeout the Asset declares in its description? | Asset description, Core |
-| Q5 | Are gateways and Plugins in scope for this spec, and what exactly is each? | Glossary, Core API callers |
+| Q18 | Does the Fieldlink judge each Asset's contact, the gateway report it to Core, and Core judge only the gateway's own contact (gateway down means all its Assets out of contact)? | Core API, Fieldlink contract |
+| Q5 | Are Plugins in scope for this spec, and what exactly are they? (Gateways settled in D19) | Glossary, Core API callers |

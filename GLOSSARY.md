@@ -57,3 +57,11 @@ _Avoid_: schedule, plan
 **Out of contact**:
 Core has not heard from an Asset recently. Its Tasks show their last reported state, marked stale, as unknown.
 _Avoid_: offline, disconnected, lost
+
+**Gateway**:
+The program on an edge machine that connects Core to Assets over field links, by running Fieldlinks.
+_Avoid_: bridge, relay, base station
+
+**Fieldlink**:
+The part a gateway runs to manage one kind of radio link (for example Meshtastic): the radios and the communication over them.
+_Avoid_: driver, transport, adapter
