@@ -108,7 +108,7 @@ The terminal app on Core's machine that installs, starts, stops and updates Core
 _Avoid_: CLI, installer, launcher
 
 **Observation**:
-Something an Asset sees, or a Plugin works out, and where. Records who made it and may link to an Object.
+Something an Asset sees, or a Plugin works out, and where. Records who made it and may link to an Object. Never edited or deleted.
 _Avoid_: detection, sighting, track
 
 **Geo feature**:

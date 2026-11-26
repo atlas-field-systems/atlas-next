@@ -58,11 +58,12 @@ hold the durable results; this log points to them.
 | D48 | 2026-11-26 | Can any connected program create, edit and delete geo features during a run, each change a new event? | Yes | this log |
 | D49 | 2026-11-26 | Are Objects never edited, only added or deleted, with the log keeping that a deleted Object existed? | Yes | `GLOSSARY.md` |
 | D50 | 2026-11-26 | Can Plugins also create Observations, linked to Objects, with the maker recorded? | Yes | `GLOSSARY.md` |
+| D51 | 2026-11-26 | Are Observations never edited or deleted, with corrections made as new Observations? | Yes | `GLOSSARY.md` |
 
 ## Open questions
 
 | # | Question | Blocks |
 | --- | --- | --- |
-| Q42 | Are Observations never edited or deleted once made, since each is a fact about one moment? | Protocol Observation record |
+| Q43 | Must every connected program use exactly the same Protocol version as Core, and be refused if not? | Protocol versioning, Core API |
 | Q35 | Which Fieldlinks carry Objects? (Unknown, per Fieldlink) | Fieldlink contract |
 | Q26 | How are Plugins distributed and installed? (Deferred by owner) | Plugin spec |
