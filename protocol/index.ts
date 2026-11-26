@@ -1,3 +1,4 @@
+import geoFeature from './geo-feature.json' with { type: 'json' };
 import objectDeletedSchema from './object-deleted.json' with { type: 'json' };
 import objectSchema from './object.json' with { type: 'json' };
 import manifest from "./package.json" with { type: "json" };
@@ -12,6 +13,7 @@ import registration from './registration.json' with { type: 'json' };
 
 const ajv = new Ajv({ allErrors: true });
 const validators = {
+  geoFeature: ajv.compile(geoFeature),
   objectDeleted: ajv.compile(objectDeletedSchema),
   object: ajv.compile(objectSchema),
   setting: ajv.compile(setting),

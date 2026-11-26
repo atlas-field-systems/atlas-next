@@ -7,7 +7,7 @@ import { request } from 'node:https';
 import type { TestContext } from 'node:test';
 import { startCore } from '../index.ts';
 
-export async function startTestCore(t: TestContext, existingDir?: string) {
+export async function startTestCore(t: TestContext, existingDir?: string, additionalKeys: readonly string[] = []) {
   const dataDir = existingDir ?? await mkdtemp(join(tmpdir(), 'atlas-'));
   if (!existingDir) t.after(() => rm(dataDir, { recursive: true, force: true }));
   const keyFile = join(dataDir, 'key.pem');
@@ -17,7 +17,7 @@ export async function startTestCore(t: TestContext, existingDir?: string) {
     '-keyout', keyFile, '-out', certFile], { stdio: 'ignore' });
   const cert = await readFile(certFile);
   const apiKey = 'test-key';
-  const server = await startCore({ dataDir, apiKeys: [apiKey, 'command-key'], tls: { cert, key: await readFile(keyFile) },
+  const server = await startCore({ dataDir, apiKeys: [apiKey, 'command-key', ...additionalKeys], tls: { cert, key: await readFile(keyFile) },
     host: '127.0.0.1', port: 0 });
   const close = () => !server.listening ? Promise.resolve() : new Promise<void>((resolve, reject) =>
     server.close(error => error ? reject(error) : resolve()));

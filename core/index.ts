@@ -1,3 +1,4 @@
+import { geoFeatures } from './geo-features.ts';
 import { handleObject } from './objects.ts';
 import { versionMismatch } from './version.ts';
 import { randomUUID } from 'node:crypto';
@@ -25,6 +26,7 @@ export async function startCore(config: Config) {
   const log = createEventLog(join(config.dataDir, 'events.jsonl'));
   const append = (event: object) => log.append(event);
   const tasks = new Tasks(append);
+  const handleGeoFeature = geoFeatures(append);
   const isAuthorized = (header?: string) => config.apiKeys.some(key =>
     key.length > 0 && header === 'Bearer ' + key);
   const server = createServer(config.tls, async (req, res) => {
@@ -36,6 +38,11 @@ export async function startCore(config: Config) {
     if (!authorized) return reply(401, { error: 'Valid API key required' });
     const programMismatch = versionMismatch('Program', req.headers['atlas-protocol-version']);
     if (programMismatch) return reply(409, programMismatch);
+    if (/^\/geo-features(?:[/?]|$)/.test(req.url ?? "")) {
+      try { await handleGeoFeature(req, reply); }
+      catch { reply(500, { error: "Could not record geo feature" }); }
+      return;
+    }
     if (/^\/objects(?:[/?]|$)/.test(req.url ?? '')) {
       try { await handleObject(req, res, config.dataDir, authorized, append); }
       catch { if (!res.headersSent) reply(500, { error: 'Object storage failed' }); }
