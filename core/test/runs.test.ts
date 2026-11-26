@@ -11,11 +11,13 @@ import { startTestCore } from './harness.ts';
 
 test('clean stop keeps the logs and the next run starts fresh', async t => {
   const first = await startTestCore(t);
+  // Writes follow the open descriptor even when the log moves.
   await rename(first.eventLog, first.eventLog + '.open');
   const registration = { description: { reports: [], commands: [], settings: [] } };
   const previous = await first.gateway().register(registration);
   assert.equal(previous.status, 201);
   await first.close();
+  assert.match(await readFile(first.eventLog + '.open', 'utf8'), /"type":"registration"/);
   await rename(first.eventLog + '.open', first.eventLog);
   const second = await startTestCore(t, first.dataDir);
   assert.deepEqual(await second.events(), []);
@@ -96,4 +98,24 @@ test('Core stops the run when rolling back an append fails', async t => {
     truncate.mock.restore();
     syncBuiltinESMExports();
   }
+});
+
+test('Core starts when the API key watcher is unavailable', async t => {
+  const fault = t.mock.method(fs, 'watch', () => { throw new Error('watch limit reached'); });
+  syncBuiltinESMExports();
+  try {
+    const core = await startTestCore(t);
+    assert.equal((await core.gateway().send('/picture')).status, 200);
+  } finally {
+    fault.mock.restore();
+    syncBuiltinESMExports();
+  }
+});
+
+test('a late append reports a closed log before attempting I/O', async t => {
+  const core = await startTestCore(t);
+  const { createEventLog } = await import('../live-events.ts');
+  const log = createEventLog(join(dirname(core.eventLog), 'late-append.log'), () => true, assert.fail);
+  log.close();
+  assert.throws(() => log.append({}), /Event log is closed/);
 });

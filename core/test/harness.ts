@@ -9,8 +9,8 @@ import { request } from 'node:https';
 import { after, type TestContext } from 'node:test';
 import { startCore } from '../index.ts';
 
-export async function eventLogEntries(url: URL, cert: Buffer, key: string) {
-  const socket = new WebSocket(new URL('/events?after=0', url), { ca: cert, headers: {
+export async function eventLogEntries(url: URL, cert: Buffer, key: string, after = '0') {
+  const socket = new WebSocket(new URL('/events?after=' + encodeURIComponent(after), url), { ca: cert, headers: {
     authorization: 'Bearer ' + key, 'atlas-protocol-version': protocolVersion
   } });
   const entries: Record<string, unknown>[] = [];

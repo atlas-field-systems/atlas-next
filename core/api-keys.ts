@@ -26,9 +26,11 @@ export class ApiKeys {
   }
 
   watch(recheck: () => void) {
-    return watch(this.dataDir, (_event, name) => {
-      if (!name || name === 'api-keys.sqlite' || name.startsWith('api-keys.sqlite-')) recheck();
-    }).on('error', () => { /* The heartbeat continues to check active keys. */ });
+    try {
+      return watch(this.dataDir, (_event, name) => {
+        if (!name || name === 'api-keys.sqlite' || name.startsWith('api-keys.sqlite-')) recheck();
+      }).on('error', () => { /* The heartbeat continues to check active keys. */ });
+    } catch { /* Startup can also rely on the heartbeat. */ }
   }
 
   authenticate(header?: string) {

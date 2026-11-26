@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import test from 'node:test';
 import { WebSocket } from 'ws';
 import { protocolVersion } from '@atlas/protocol';
-import { startTestCore } from './harness.ts';
+import { eventLogEntries, startTestCore } from './harness.ts';
 
 test('Admin manages program access across runs and disconnects a revoked key', async t => {
   let core = await startTestCore(t);
@@ -138,5 +138,30 @@ test('a subscriber survives an exclusive key-store lock across a heartbeat', asy
     await new Promise(resolve => setTimeout(resolve, 250));
     db.exec('ROLLBACK');
     await once(socket, 'ping', { signal: AbortSignal.timeout(2000) });
+  } finally { db.close(); socket.terminate(); }
+});
+
+test('a contact timeout during key-store contention can be replayed without a gap', async t => {
+  const core = await startTestCore(t, undefined, [], 800);
+  const socket = new WebSocket(new URL('/events', core.url), { ca: core.cert, headers: {
+    authorization: 'Bearer ' + core.apiKey, 'atlas-protocol-version': protocolVersion
+  } });
+  const received: { cursor: string }[] = [];
+  socket.on('message', data => received.push(JSON.parse(data.toString())));
+  const db = new DatabaseSync(core.dataDir + '/api-keys.sqlite');
+  try {
+    await once(socket, 'open');
+    assert.equal((await core.commandInterface.register({ description: { reports: [], commands: [], settings: [] } })).status, 201);
+    const caughtUp = once(socket, 'pong');
+    socket.ping();
+    await caughtUp;
+    const last = received.at(-1);
+    assert.ok(last);
+    db.exec('BEGIN EXCLUSIVE');
+    await once(socket, 'close', { signal: AbortSignal.timeout(10000) });
+    db.exec('ROLLBACK');
+    const replay = await eventLogEntries(core.url, core.cert, core.apiKey, last.cursor);
+    assert.deepEqual(replay.map(event => [event.type, event.inContact]), [['gatewayContact', false]]);
+    assert.deepEqual([...received, ...replay], await core.events());
   } finally { db.close(); socket.terminate(); }
 });

@@ -61,7 +61,7 @@ export async function startCore(config: Config) {
   const server = createServer(config.tls, dispatch(routes, authenticate, append, key => contact.heard(key)));
   const watcher = keys.watch(() => { log.recheck(); objects.recheck(active); });
   server.once('close', () => {
-    watcher.close();
+    watcher?.close();
     accounts.close();
     keys.close();
     contact.close();

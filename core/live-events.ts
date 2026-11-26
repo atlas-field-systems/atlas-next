@@ -14,10 +14,10 @@ export function createEventLog(path: string, active: (id: string) => boolean | u
   const eventLogEntries: string[] = [];
   const sockets = new WebSocketServer({ noServer: true });
   const identities = new WeakMap<WebSocket, string>();
-  function authorized(client: WebSocket) {
+  function authorized(client: WebSocket, delivery = false) {
     const id = identities.get(client);
     const status = id && active(id);
-    if (status === false) client.terminate();
+    if (status === false || (delivery && status !== true)) client.terminate();
     return status === true;
   }
   function message(line: string, cursor: number) {
@@ -46,11 +46,11 @@ export function createEventLog(path: string, active: (id: string) => boolean | u
         const cursor = eventLogEntries.push(line);
         const frame = message(line, cursor);
         for (const client of sockets.clients) {
-          if (client.readyState === WebSocket.OPEN && authorized(client)) client.send(frame);
+          if (client.readyState === WebSocket.OPEN && authorized(client, true)) client.send(frame);
         }
       }
     },
-    close() { closeSync(file); },
+    close() { failed = true; closeSync(file); },
     recheck() { for (const client of sockets.clients) authorized(client); },
     disconnect(id: string) {
       for (const client of sockets.clients) {
@@ -96,7 +96,7 @@ export function createEventLog(path: string, active: (id: string) => boolean | u
           client.on('ping', heartbeat).on('pong', heartbeat);
           // Queue replay synchronously so subsequent appends follow it on this socket.
           for (let index = cursor; index < eventLogEntries.length; index++) {
-            if (!authorized(client)) return;
+            if (!authorized(client, true)) return;
             client.send(message(eventLogEntries[index], index + 1));
           }
         });
