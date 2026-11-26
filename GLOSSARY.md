@@ -5,7 +5,7 @@ One person in a field watches Assets and sends them work.
 ## Language
 
 **Asset**:
-A drone, sensor, or other equipment that Atlas watches and sends work to.
+A drone, sensor, or other equipment that Atlas watches and sends work to. An Asset holds its own state, such as its position.
 _Avoid_: device, vehicle, node
 
 **Protocol**:
@@ -51,7 +51,7 @@ A defined kind of work, such as move to. An Asset declares which Commands it sup
 _Avoid_: action, capability, verb
 
 **Task**:
-One use of a Command, sent to one Asset. Sending a Command makes a Task. The only unit of work.
+One use of a Command, sent to one Asset. Sending a Command makes a Task. The only unit of work. A Task holds its own state, such as in progress.
 _Avoid_: plan, mission, job
 
 **Task queue**:
