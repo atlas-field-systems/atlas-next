@@ -28,7 +28,7 @@ The current state of every Asset, Task, Observation, geo feature and Object, bui
 _Avoid_: state, world model
 
 **Run**:
-One session of Core, from start to stop. Each run starts with an empty picture; only administrative data carries over.
+One session of Core, from start to stop. Each run starts with an empty picture and event log; administrative data and settings carry over.
 _Avoid_: session, mission
 
 **Diagnostic log**:
@@ -67,7 +67,7 @@ The program on an edge machine that connects Core to Assets over field links, by
 _Avoid_: bridge, relay, base station
 
 **Fieldlink**:
-The part a gateway runs to manage one kind of radio link (for example Meshtastic): the radios and the communication over them. Each Fieldlink defines whether it carries Objects.
+The part a gateway runs to manage one kind of link to Assets (for example a Meshtastic radio, or IP): the hardware and the communication over it. Each Fieldlink defines whether it carries Objects.
 _Avoid_: driver, transport, adapter
 
 **Command Interface**:

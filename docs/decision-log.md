@@ -27,7 +27,7 @@ hold the durable results; this log points to them.
 | D17 | 2026-11-26 | When an Asset is out of contact, are its Tasks shown as unknown (last state, marked stale) rather than failed or done? | Yes | `GLOSSARY.md` |
 | D18 | 2026-11-26 | Is an Asset out of contact after a timeout the Asset declares? | No. The gateway or its Fieldlink judges contact, since each field link has its own check-in tolerance. Which one is open (Q18) | `GLOSSARY.md` |
 | D19 | 2026-11-26 | Are gateways and Fieldlinks part of the design? | Yes. Assets and gateways run on the edge. A gateway runs several Fieldlinks (Meshtastic, maybe custom). Same shape as atlas | `GLOSSARY.md` |
-| D20 | 2026-11-26 | Does the Fieldlink judge each Asset's contact, the gateway report it, and Core judge only the gateway's own contact? | Yes | this log |
+| D20 | 2026-11-26 | Does the Fieldlink judge each Asset's contact, the gateway report it, and Core judge only the gateway's own contact, with a lost gateway making all its Assets out of contact? | Yes | this log |
 | D21 | 2026-11-26 | (Owner's framing) How are the layers split? | Strategic layer: Command Interface, Core, gateways. Tactical layer: gateway to Asset through a Fieldlink, over non-IP links | `GLOSSARY.md` |
 | D22 | 2026-11-26 | Does every Asset reach Core through a gateway, even one on IP? | Yes. Worth the inefficiency so the Core API and Core-to-gateway contract are set in stone. Variation goes in Fieldlinks, such as an IP Fieldlink | ADR-0007 |
 | D23 | 2026-11-26 | Reword ADR-0002: gateways relay and report contact, never direct Assets; drop Plugins until Q5 settles? | Yes | ADR-0002 |
@@ -43,10 +43,10 @@ hold the durable results; this log points to them.
 | D33 | 2026-11-26 | (Owner) What account roles exist? | Two for now: Admin (creates, views, revokes API keys) and Spectator (cannot touch API keys). Otherwise identical | `GLOSSARY.md` |
 | D34 | 2026-11-26 | Rename Spectator to Operator, since it can still request work? | Yes. "Spectator" stays free for a future watch-only role | `GLOSSARY.md` |
 | D35 | 2026-11-26 | Does only an Admin manage accounts (create, remove, set role), with Operators changing only their own password? | Yes | `GLOSSARY.md` |
-| D36 | 2026-11-26 | Is the first Admin created with a one-time setup command on Core's machine? | Yes | this log |
+| D36 | 2026-11-26 | Is the first Admin created with a one-time setup command on Core's machine? | Yes. The TUI owns this command (D39) | this log |
 | D37 | 2026-11-26 | (Owner) How does Core run? | In Docker, and every Plugin in Docker. Layout delegated: one Compose project, one container for Core and one per Plugin (working choice) | ADR-0012 |
 | D38 | 2026-11-26 | (Owner) How is Core managed? | A TUI: install it with one command, then use it to install, start, update Core and pick which Plugins are installed and running | ADR-0012 |
-| D39 | 2026-11-26 | Does the TUI manage only Core's machine, with accounts and API keys managed by Admins through the Core API? | Yes, and the TUI also sets Core's and each Plugin's settings | `GLOSSARY.md` |
+| D39 | 2026-11-26 | Does the TUI manage only Core's machine (install, start, stop, update, Plugins, first Admin), with accounts and API keys managed by Admins through the Core API? | Yes, and the TUI also sets Core's and each Plugin's settings | `GLOSSARY.md` |
 | D40 | 2026-11-26 | Do Core settings apply only on Core restart (new run), and a Plugin's settings on that Plugin's restart, mid-run? | Yes | this log |
 | D41 | 2026-11-26 | What does the first shared picture hold? | Assets (position, status, contact), Tasks, Observations, geo features (not "places"), and Objects (files) from the start. Objects stay simple. Over IP they are supported; whether each Fieldlink carries them is unknown | `GLOSSARY.md` |
 | D42 | 2026-11-26 | (Owner) Command vs Task? | A Command is a defined kind of work (move to). An Asset declares the Commands it supports. Sending a Command makes a Task: one use of that Command | `GLOSSARY.md` |
@@ -55,11 +55,11 @@ hold the durable results; this log points to them.
 | D45 | 2026-11-26 | Are a Task's states queued, running, done, failed, cancelled, with unknown only a display for out-of-contact? | Yes | this log |
 | D46 | 2026-11-26 | Add pending (sent, not yet confirmed by the Asset) before queued? | Yes. States: pending, queued, running, done, failed, cancelled | this log |
 | D47 | 2026-11-26 | Is an Asset refusing a Task recorded as failed with a reason, not a separate state? | Yes | this log |
-| D48 | 2026-11-26 | Can any connected program create, edit and delete geo features during a run, each change a new event? | Yes | this log |
+| D48 | 2026-11-26 | Can any connected program (Command Interface, Plugin, or an Asset through its gateway) create, edit and delete geo features during a run, each change a new event? | Yes | this log |
 | D49 | 2026-11-26 | Are Objects never edited, only added or deleted, with the log keeping that a deleted Object existed? | Yes | `GLOSSARY.md` |
 | D50 | 2026-11-26 | Can Plugins also create Observations, linked to Objects, with the maker recorded? | Yes | `GLOSSARY.md` |
 | D51 | 2026-11-26 | Are Observations never edited or deleted, with corrections made as new Observations? | Yes | `GLOSSARY.md` |
-| D52 | 2026-11-26 | Must every connected program use exactly Core's Protocol version, refused otherwise? | Yes | ADR-0014 |
+| D52 | 2026-11-26 | Must every connected program, and every Asset registering through a gateway, use exactly Core's Protocol version, refused otherwise? | Yes | ADR-0014 |
 | D53 | 2026-11-26 | Same stack as atlas: TypeScript on Node, Protocol definitions as plain JSON? | Yes | ADR-0015 |
 | D54 | 2026-11-26 | Is the Core API HTTPS for requests plus one WebSocket per program for live events? | Yes | ADR-0016 |
 | D55 | 2026-11-26 | Are the first Commands move to, hold, return home, capture photo? | Move to, return home, takeoff, land. Not hold: a Command must be completable, and hold never completes | `GLOSSARY.md` |
