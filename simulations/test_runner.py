@@ -90,3 +90,28 @@ def test_expect_propagates_permanent_read_and_predicate_errors(tmp_path):
             assert len(calls) == 1
 
     asyncio.run(run())
+
+
+def test_expect_retries_truncated_picture():
+    import ssl
+
+    from operator_client import Operator
+
+    async def run():
+        bodies = iter([b"{", b"{}"])
+
+        async def reply(reader, writer):
+            await reader.readuntil(b"\r\n\r\n")
+            writer.write(b"HTTP/1.0 200 OK\r\nContent-Length: 2\r\n\r\n" + next(bodies))
+            await writer.drain()
+            writer.close()
+            await writer.wait_closed()
+
+        async with await asyncio.start_server(reply, "127.0.0.1", 0) as server:
+            port = server.sockets[0].getsockname()[1]
+            operator = Operator(
+                f"http://127.0.0.1:{port}", ssl.create_default_context()
+            )
+            await operator.expect("complete picture", lambda p: p == {}, timeout=2)
+
+    asyncio.run(run())

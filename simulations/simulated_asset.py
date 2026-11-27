@@ -51,7 +51,6 @@ class SimulatedAsset:
         self.position = (0.0, 0.0, 0.0)
         self.heading = 0.0
         self.paused = False
-        self.confirmed_pause: bool | None = None
         self.queue: list[str] = []
         self.commands: dict[str, dict] = {}
         self.finished: set[str] = set()
@@ -217,22 +216,15 @@ class SimulatedAsset:
 
     async def apply(self, state):
         pause = next((s for s in state["settings"] if s["name"] == "pause"), None)
-        if pause is None:
-            # A fresh Core has no request. Publish the Asset's actual state.
-            self.confirmed_pause = None
-            if "pause" in self.greeting["description"]["settings"]:
-                await self.send(
-                    "report",
-                    {
-                        "kind": "setting",
-                        "payload": {"name": "pause", "value": self.paused},
-                    },
-                )
-        elif pause["value"] != self.confirmed_pause:
-            self.paused = self.confirmed_pause = pause["value"]
-            if self.paused:
-                await self.report_position()
-            await self.send("report", {"kind": "setting", "payload": pause})
+        if "pause" in self.greeting["description"]["settings"]:
+            if pause is not None and pause["value"] != self.paused:
+                self.paused = pause["value"]
+                if self.paused:
+                    await self.report_position()
+            await self.send(
+                "report",
+                {"kind": "setting", "payload": {"name": "pause", "value": self.paused}},
+            )
         self.commands = {}
         for item in state["tasks"]:
             task = item["task"]
