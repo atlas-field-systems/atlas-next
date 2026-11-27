@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 
 from websockets.asyncio.client import ClientConnection, connect
+from websockets.exceptions import ConnectionClosed
 
 from asset_types import TYPES, AssetType
 from scenario import VERSION
@@ -27,7 +28,8 @@ type CommandOverride = Callable[
 class SimulatedAsset:
     def __init__(
         self,
-        socket: ClientConnection,
+        link: str,
+        greeting: dict,
         refuse: dict[str, str],
         kind: AssetType,
         overrides: dict[str, CommandOverride],
@@ -36,7 +38,10 @@ class SimulatedAsset:
         self.orbit_origin: tuple[float, float, float] | None = None
         self.orbit_elapsed = 0.0
         self.kind = kind
-        self.socket = socket
+        self.link = link
+        self.greeting = greeting
+        self.socket: ClientConnection | None = None
+        self.offline_states: dict[str, dict] = {}
         self.refuse = refuse
         self.position = (0.0, 0.0, 0.0)
         self.heading = 0.0
@@ -49,7 +54,35 @@ class SimulatedAsset:
         self.movement: Movement | None = None
 
     async def send(self, kind, record):
-        await self.socket.send(json.dumps({"kind": kind, "record": record}))
+        if self.socket is not None:
+            await self.socket.send(json.dumps({"kind": kind, "record": record}))
+        elif kind == "taskState":
+            self.offline_states[record["taskId"]] = record
+
+    async def disconnect(self):
+        socket, self.socket = self.socket, None
+        if socket is not None:
+            await socket.close()
+
+    async def reconnect(self):
+        if self.socket is not None:
+            return
+        socket = await connect(self.link)
+        try:
+            await socket.send(json.dumps({"kind": "hello", "record": self.greeting}))
+            welcome = json.loads(await socket.recv())
+            if welcome["kind"] != "welcome":
+                raise ValueError(f"Gateway refused simulated Asset: {welcome!r}")
+            self.socket = socket
+            await self.report_position()
+            for record in list(self.offline_states.values()):
+                await self.send("taskState", record)
+            self.offline_states.clear()
+            await self.send("queue", {"queue": self.queue})
+        except BaseException:
+            self.socket = None
+            await socket.close()
+            raise
 
     async def finish(self, task_id, state, **details):
         self.finished.add(task_id)
@@ -139,7 +172,6 @@ class SimulatedAsset:
 
     async def run(self):
         loop = asyncio.get_running_loop()
-        await self.report_position()
         last = loop.time()
         started = last
         last_battery = last - 1
@@ -178,11 +210,20 @@ class SimulatedAsset:
                 movement.start = self.position
                 movement.duration = max(0.05, movement.duration - movement.elapsed)
                 movement.elapsed = 0
-            try:
-                async with asyncio.timeout(0.05 if moving or circling else 0.25):
-                    frame = json.loads(await self.socket.recv())
-            except TimeoutError:
-                frame = None
+            frame = None
+            interval = 0.05 if moving or circling else 0.25
+            socket = self.socket
+            if socket is None:
+                await asyncio.sleep(interval)
+            else:
+                try:
+                    async with asyncio.timeout(interval):
+                        frame = json.loads(await socket.recv())
+                except TimeoutError:
+                    pass
+                except ConnectionClosed:
+                    if self.socket is socket:
+                        raise
             now = loop.time()
             if circling:
                 self.circle(now - last)
@@ -236,23 +277,21 @@ async def simulated_asset(
     secret: str = "",
     link_identity: str = "quad-1",
 ):
-    async with connect(link) as socket:
-        asset = SimulatedAsset(socket, refuse or {}, TYPES[asset_type], overrides or {})
-        await asset.send(
-            "hello",
-            {
-                "linkIdentity": link_identity,
-                "protocolVersion": VERSION,
-                "secret": secret,
-                "description": asset.kind.description(),
-            },
-        )
-        welcome = json.loads(await socket.recv())
-        if welcome["kind"] != "welcome":
-            raise ValueError(f"Gateway refused simulated Asset: {welcome!r}")
+    kind = TYPES[asset_type]
+    greeting = {
+        "linkIdentity": link_identity,
+        "protocolVersion": VERSION,
+        "secret": secret,
+        "description": kind.description(),
+    }
+    asset = SimulatedAsset(link, greeting, refuse or {}, kind, overrides or {})
+    try:
+        await asset.reconnect()
         async with asyncio.TaskGroup() as group:
             worker = group.create_task(asset.run())
             try:
                 yield asset
             finally:
                 worker.cancel()
+    finally:
+        await asset.disconnect()
