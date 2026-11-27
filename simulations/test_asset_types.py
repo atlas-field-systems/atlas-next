@@ -43,23 +43,31 @@ def test_concurrent_registrations_identify_each_socket():
 
 
 def test_matching_pause_in_first_state_of_fresh_run():
-    from unittest.mock import AsyncMock
+    from websockets.asyncio.server import serve
 
-    from asset_types import TYPES
-    from simulated_asset import SimulatedAsset
+    from simulated_asset import simulated_asset
 
     async def run():
-        rover = TYPES["rover"]
-        asset = SimulatedAsset("", {"description": rover.description()}, {}, rover, {})
-        asset.send = AsyncMock()
+        connection = asyncio.get_running_loop().create_future()
         pause = {"name": "pause", "value": True}
         state = {"settings": [pause], "tasks": [], "wantedOrder": []}
-        await asset.apply(state)
-        assert asset.paused
-        asset.send.reset_mock()
-        await asset.apply(state)
-        asset.send.assert_awaited_once_with(
-            "report", {"kind": "setting", "payload": pause}
-        )
 
-    asyncio.run(run())
+        async def peer(socket):
+            await socket.recv()  # hello
+            await socket.send(json.dumps({"kind": "welcome"}))
+            connection.set_result(socket)
+            await socket.wait_closed()
+
+        async with serve(peer, "127.0.0.1", 0) as server:
+            port = server.sockets[0].getsockname()[1]
+            async with simulated_asset(f"ws://127.0.0.1:{port}", asset_type="rover"):
+                socket = await connection
+                for _ in range(2):
+                    await socket.send(json.dumps({"kind": "state", "record": state}))
+                    while True:
+                        frame = json.loads(await socket.recv())
+                        if frame["record"].get("kind") == "setting":
+                            assert frame["record"]["payload"] == pause
+                            break
+
+    asyncio.run(asyncio.wait_for(run(), 5))
