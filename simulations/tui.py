@@ -30,6 +30,7 @@ ASSETS = {
     "flight": "quadcopter",
     "movement": "quadcopter",
     "pause_cancel": "quadcopter",
+    "reconnect": "rover",
     "refusal": "quadcopter",
     "registration": "quadcopter",
     "reorder": "quadcopter",
