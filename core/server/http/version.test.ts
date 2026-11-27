@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { startTestCore } from '../testing/harness.ts';
 
-const registration = { description: { reports: [], commands: [], settings: [] } };
+const registration = { description: { type: 'quadcopter', reports: [], commands: [], settings: [] } };
 
 test('Core refuses a gateway using a different Protocol version', async t => {
   const core = await startTestCore(t);

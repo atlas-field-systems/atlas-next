@@ -3,8 +3,8 @@ import test from 'node:test';
 import { validate } from './index.ts';
 
 test('validates an Asset description and explains missing fields', () => {
-  assert.deepEqual(validate('assetDescription', { reports: [], commands: [], settings: [] }), []);
-  assert.match(validate('assetDescription', { reports: [], commands: [] }).join(' '), /settings/);
+  assert.deepEqual(validate('assetDescription', { type: 'quadcopter', reports: [], commands: [], settings: [] }), []);
+  assert.match(validate('assetDescription', { type: 'quadcopter', reports: [], commands: [] }).join(' '), /settings/);
 });
 
 test('Object records require attribution and a nonnegative byte count', () => {

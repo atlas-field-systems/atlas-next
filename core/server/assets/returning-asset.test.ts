@@ -5,7 +5,8 @@ import { isRecord, startTestCore } from '../testing/harness.ts';
 test('a restarted gateway re-presents its Asset and keeps the queued Task', async t => {
   const core = await startTestCore(t, undefined, ['replacement-key']);
   const gateway = await core.registerGateway();
-  const { body } = await gateway.register({ description: { commands: ['land'], settings: [], reports: [] } });
+  const description = { type: 'quadcopter', commands: ['land'], settings: [], reports: [] };
+  const { body } = await gateway.register({ description });
   assert.ok(body && typeof body === 'object' && 'assetId' in body && typeof body.assetId === 'string');
   const { assetId } = body;
   const radioId = 'radio-local-71';
@@ -25,11 +26,12 @@ test('a restarted gateway re-presents its Asset and keeps the queued Task', asyn
   assert.equal((await core.commandInterface.register(known)).status, 403);
   assert.equal((await restarted.register({ assetId: 'unknown' })).status, 404);
   assert.equal((await restarted.register({ ...known, radioId })).status, 400);
+  assert.equal((await restarted.register({ ...known, description: { ...description, type: 'fixed-wing' } })).status, 400);
   assert.deepEqual(await restarted.register(known), { status: 200, body: { assetId } });
   assert.deepEqual(await restarted.send(queuePath), queue);
   const picture = (await restarted.send('/picture')).body;
   // Re-presenting is not contact: the Asset stays as its Fieldlink last reported it (D20).
-  assert.partialDeepStrictEqual(picture, { assets: [{ assetId, inContact: false }] });
+  assert.partialDeepStrictEqual(picture, { assets: [{ assetId, description, inContact: false }] });
   assert.ok(isRecord(picture) && Array.isArray(picture.assets) && picture.assets.length === 1);
   assert.equal((await restarted.send('/assets/' + assetId + '/reports/contact', { inContact: true })).status, 201);
   assert.partialDeepStrictEqual((await restarted.send('/picture')).body, { assets: [{ assetId, inContact: true }] });

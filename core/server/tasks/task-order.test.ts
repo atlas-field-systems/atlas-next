@@ -7,7 +7,7 @@ test('Core sends the whole order it wants and shows the order the Asset reports'
   const core = await startTestCore(t);
   const gateway = await core.registerGateway();
   const operator = core.commandInterface;
-  const { body } = await gateway.register({ description: { commands: ['land'], reports: [], settings: [] } });
+  const { body } = await gateway.register({ description: { type: 'quadcopter', commands: ['land'], reports: [], settings: [] } });
   assert.ok(body && typeof body === 'object' && 'assetId' in body && typeof body.assetId === 'string');
   const assetId = body.assetId;
   const path = '/assets/' + assetId + '/queue';
@@ -74,7 +74,7 @@ test('Core sends the whole order it wants and shows the order the Asset reports'
 test('a connected gateway receives the wanted order live', { timeout: 5000 }, async t => {
   const core = await startTestCore(t);
   const gateway = await core.registerGateway();
-  const { body } = await gateway.register({ description: { commands: ['land'], reports: [], settings: [] } });
+  const { body } = await gateway.register({ description: { type: 'quadcopter', commands: ['land'], reports: [], settings: [] } });
   assert.ok(body && typeof body === 'object' && 'assetId' in body);
   const live = await core.liveEvents(t, undefined, gateway);
   const { body: task } = await core.commandInterface.send('/tasks', { assetId: body.assetId, command: { name: 'land' } });

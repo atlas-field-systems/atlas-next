@@ -11,7 +11,7 @@ test('gateway silence overrides Fieldlink contact until the gateway returns', as
   const core = await startTestCore(t, undefined, [], 150);
   const gateway = await core.registerGateway();
   for (const inContact of [true, false]) {
-    const { body } = await gateway.register({ description: { reports: [], commands: [], settings: [] } });
+    const { body } = await gateway.register({ description: { type: 'quadcopter', reports: [], commands: [], settings: [] } });
     assert.ok(body && typeof body === 'object' && 'assetId' in body);
     assert.equal((await gateway.send('/assets/' + body.assetId + '/reports/contact', { inContact })).status, 201);
   }
