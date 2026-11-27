@@ -137,6 +137,12 @@ hold the durable results; this log points to them.
 | D127 | 2026-11-27 | Can an IP Asset leave a run? | No. Assets never leave a run, so there is no deregister message. A closed socket, even closed on purpose, only means out of contact | this log |
 | D128 | 2026-11-27 | What if an IP Asset sends a frame before `welcome`? | The IP Fieldlink replies with an `error` and closes the socket. `hello` always comes first | this log |
 | D129 | 2026-11-27 | Shared understanding reached on the IP Fieldlink wire (issue #38)? | Yes | Issue #38 |
+| D130 | 2026-11-27 | Adopt the Python stack from the issue #40 research: uv with a committed lockfile, Textual for the Simulator TUI, `jsonschema` with an explicit `Draft7Validator` read from `protocol/definitions/`, and ruff, pyright and pytest for checks? | Yes | `docs/research/python-in-the-repo.md` |
+| D131 | 2026-11-27 | Python 3.14 or 3.15? | 3.14. Move to 3.15 once Textual supports it | `docs/research/python-in-the-repo.md` |
+| D132 | 2026-11-27 | Do Python checks run inside `npm run check` or as a separate CI job? | Inside `npm run check`, through one script | `docs/research/python-in-the-repo.md` |
+| D133 | 2026-11-27 | Does a missing uv skip or fail `npm run check`? | Skips locally, like the Compose test without Docker. CI verifies uv and never skips | `docs/research/python-in-the-repo.md` |
+| D134 | 2026-11-27 | Is the Python formatter check (`ruff format --check`) on? | Yes | `docs/research/python-in-the-repo.md` |
+| D135 | 2026-11-27 | Snapshot tests for the Simulator TUI now? | No. Pilot tests only for now | `docs/research/python-in-the-repo.md` |
 
 ## Open questions
 
