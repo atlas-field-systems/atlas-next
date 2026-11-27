@@ -1,3 +1,4 @@
+import type { AddressInfo } from 'node:net';
 import { receiveAssetFrames, type AssetFrameSink } from './asset-frames.ts';
 import type { AssetState } from './task-sync.ts';
 import { WebSocket, WebSocketServer } from 'ws';
@@ -8,9 +9,12 @@ export function startIp(host: string, port: number, secret: string, toleranceMs:
   registerAsset: (identity: string, description: unknown) => Promise<void>,
   reportContact: (identity: string, inContact: boolean) => Promise<void>,
   subscribe: (identity: string, deliver: (state: AssetState) => void, signal: AbortSignal) => void,
-  sink: (identity: string) => AssetFrameSink) {
+  sink: (identity: string) => AssetFrameSink, listening: (address: AddressInfo) => void) {
   const server = new WebSocketServer({ host, port, maxPayload: 0 });
-  server.on('listening', () => console.log(JSON.stringify(server.address())));
+  server.on('listening', () => {
+    const address = server.address();
+    if (address && typeof address !== 'string') listening(address);
+  });
   const active = new Map<string, WebSocket>();
   const reports = new Map<string, Promise<void>>();
   function contact(identity: string, inContact: boolean) {

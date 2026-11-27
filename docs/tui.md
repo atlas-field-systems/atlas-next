@@ -19,3 +19,11 @@ For a throwaway run, select **Set Core mode for next start**, enter `open`,
 then stop and start Core. The menu shows **OPEN** while every caller has
 Admin access without credentials. Select `closed` and restart to restore
 authentication. Accounts and API keys saved during either mode persist.
+
+## Gateway TUI
+
+Run `npm start --workspace @atlas/gateway -- /absolute/path/to/settings.json`.
+Enter a tab number to open Overview, Assets, Settings or Log. Enter `q` to stop
+the gateway. In Settings, enter `e` to edit a copy of the settings file in
+`$VISUAL`, `$EDITOR` or `vi`. Valid changes take effect the next time the
+gateway starts. Add `--headless` after the settings path for unattended runs.

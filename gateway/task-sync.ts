@@ -10,16 +10,16 @@ export interface AssetState {
 
 // Subscribe before reading the initial snapshot. A change during a read schedules another
 // read, so a reconnect or registration racing a Core update always converges.
-export function taskSync(coreUrl: string, headers: Record<string, string>) {
+export function taskSync(coreUrl: string, headers: Record<string, string>, contact: (online: boolean) => void) {
   const listeners = new Map<string, Set<() => void>>();
   function listen() {
     const events = new WebSocket(new URL('/events', coreUrl), { headers });
     const refreshAll = () => {
       for (const group of listeners.values()) for (const refresh of group) refresh();
     };
-    events.on('open', refreshAll);
+    events.on('open', () => { contact(true); refreshAll(); });
     events.on('error', () => events.terminate());
-    events.on('close', () => setTimeout(listen, 500).unref());
+    events.on('close', () => { contact(false); setTimeout(listen, 500).unref(); });
     events.on('message', data => {
       const event: unknown = JSON.parse(data.toString());
       if (!isObject(event)) return;
