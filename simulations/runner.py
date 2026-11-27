@@ -36,7 +36,9 @@ def load(name: str):
     return fn
 
 
-async def execute(fn, settings, core_url=None, gateway_url=None, ca=None, secret=""):
+async def execute(
+    fn, settings, core_url=None, gateway_url=None, ca=None, secret="", *, observe=None
+):
     if bool(core_url) != bool(gateway_url):
         raise ValueError("--core and --gateway must be supplied together")
     async with AsyncExitStack() as stack:
@@ -56,6 +58,8 @@ async def execute(fn, settings, core_url=None, gateway_url=None, ca=None, secret
             operator = Operator(
                 core_url, ssl.create_default_context(cafile=directory / "cert.pem")
             )
+        if observe:
+            await stack.enter_async_context(observe(operator, gateway_url))
         await fn(Run(operator, gateway_url, secret), **settings)
 
 

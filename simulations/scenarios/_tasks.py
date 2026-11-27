@@ -33,9 +33,15 @@ async def expect_value(operator, path, select, expected, timeout=8):
             while True:
                 actual = select(await operator.request(path))
                 if actual == expected:
+                    if operator.on_expect:
+                        operator.on_expect(f"{path}: expected {expected!r}", True)
                     return
                 await asyncio.sleep(0.03)
     except TimeoutError as error:
+        if operator.on_expect:
+            operator.on_expect(
+                f"{path}: expected {expected!r}, received {actual!r}", False
+            )
         raise FailedExpectation(
             f"{path}: expected {expected!r}, received {actual!r}"
         ) from error
