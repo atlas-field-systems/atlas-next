@@ -41,7 +41,7 @@ test('clients and gateways share geo features and preserve each change in order'
     expected.push(...[point, line, null].map(geometry => ({ type: 'geoFeature', featureId, geometry })));
   }
   // A later registration marks the end of the changes, including any stray event from the rejected PUT.
-  assert.equal((await core.gateway().register({ description: { commands: [], reports: [], settings: [] } })).status, 201);
-  const events = await core.events(event => event.type === 'registration');
+  await core.registerGateway();
+  const events = await core.events(event => event.type === 'gatewayRegistration');
   assert.deepEqual(events.slice(0, -1).map(({ cursor, ...event }) => event), expected);
 });

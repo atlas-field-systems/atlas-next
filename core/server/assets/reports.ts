@@ -1,4 +1,4 @@
-import type { GatewayContact } from './contact.ts';
+import type { GatewayContact, GatewayId } from './contact.ts';
 import type { Route } from '../http/routing.ts';
 import { randomUUID } from 'node:crypto';
 import { validate } from '@atlas/protocol';
@@ -22,12 +22,11 @@ export class AssetPicture {
 
   constructor(contact: GatewayContact) { this.contact = contact; }
 
-  private readonly assets = new Map<string, { asset: Asset; gateway: string; link: ReturnType<GatewayContact['register']>; reportedContact: boolean | null }>();
+  private readonly assets = new Map<string, { asset: Asset; gatewayId: GatewayId; reportedContact: boolean | null }>();
 
-  register(assetId: string, description: Asset['description'], gateway: string) {
-    const gatewayId = this.contact.idForRegistration(gateway);
-    const link = this.contact.register(gateway, gatewayId, [{ type: 'registration', assetId, description, gatewayId }]);
-    this.assets.set(assetId, { gateway, link, reportedContact: null, asset: { assetId, description, reports: {} } });
+  register(assetId: string, description: Asset['description'], gatewayId: GatewayId, append: (event: object) => void) {
+    append({ type: 'registration', assetId, description, gatewayId });
+    this.assets.set(assetId, { gatewayId, reportedContact: null, asset: { assetId, description, reports: {} } });
   }
 
   get(assetId: string) {
@@ -35,13 +34,13 @@ export class AssetPicture {
   }
 
   gatewayFor(assetId: string) {
-    return this.assets.get(assetId)?.gateway;
+    return this.assets.get(assetId)?.gatewayId;
   }
 
   inContact(assetId: string) {
     const entry = this.assets.get(assetId);
     if (!entry) return null;
-    return entry.link.inContact ? entry.reportedContact : false;
+    return this.contact.get(entry.gatewayId)?.inContact ? entry.reportedContact : false;
   }
 
   assetIds() {
@@ -57,14 +56,14 @@ export class AssetPicture {
     return Array.from(this.assets.values(), entry => this.view(entry));
   }
 
-  private view(entry: { asset: Asset; link: { gatewayId: string } }) {
-    return { ...entry.asset, gatewayId: entry.link.gatewayId, inContact: this.inContact(entry.asset.assetId) };
+  private view({ asset, gatewayId }: { asset: Asset; gatewayId: GatewayId }) {
+    return { ...asset, gatewayId, inContact: this.inContact(asset.assetId) };
   }
 
-  report(assetId: string, gateway: string, kind: string, payload: unknown, append: (event: object) => void) {
+  report(assetId: string, gatewayId: GatewayId, kind: string, payload: unknown, append: (event: object) => void) {
     const entry = this.assets.get(assetId);
     if (!entry) return { status: 404, body: { error: 'Unknown Asset' } };
-    if (entry.gateway !== gateway) return { status: 403, body: { error: 'Asset belongs to another gateway' } };
+    if (entry.gatewayId !== gatewayId) return { status: 403, body: { error: 'Asset belongs to another gateway' } };
     const { asset } = entry;
     // Every Asset's gateway reports its contact, so contact needs no declaration (D20).
     if (kind === 'contact') {
@@ -105,9 +104,12 @@ export class AssetPicture {
 export function reportRoutes(picture: AssetPicture): Route[] {
   return [
     { method: 'POST', path: /^\/assets\/([^/]+)\/reports\/([^/]+)$/,
-      handle: ({ apiKey, append, reply, withJson }, [, asset, kind]) => withJson(body => {
-        const result = picture.report(asset, apiKey, kind, body, append);
-        reply(result.status, result.body);
-      }) }
+      handle: ({ requireGateway, append, reply, withJson }, [, asset, kind]) => {
+        const gatewayId = requireGateway();
+        return withJson(body => {
+          const result = picture.report(asset, gatewayId, kind, body, append);
+          reply(result.status, result.body);
+        });
+      } }
   ];
 }

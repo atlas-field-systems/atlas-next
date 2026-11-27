@@ -1,15 +1,19 @@
 import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http';
+import type { GatewayContact, GatewayId } from '../assets/contact.ts';
 import { versionMismatch } from './version.ts';
 
 type Reply = (status: number, body: unknown) => void;
 
 class RevokedKey extends Error {}
+class MissingGatewayId extends Error {}
 
 export interface Context {
   requireKey: () => void;
+  requireGateway: () => GatewayId;
   req: IncomingMessage;
   res: ServerResponse;
   apiKey: string;
+  gatewayId: GatewayId | undefined;
   append: (event: object) => void;
   reply: Reply;
   versionMismatch: typeof versionMismatch;
@@ -53,7 +57,7 @@ async function readJson(req: IncomingMessage, reply: Reply, handle: (body: unkno
 }
 
 export function dispatch(routes: Route[], authenticate: (header?: string) => string | undefined,
-  append: Context['append'], heard: (key: string) => void, diagnostic: (message: string) => void): RequestListener {
+  append: Context['append'], contact: GatewayContact, diagnostic: (message: string) => void): RequestListener {
   return async (req, res) => {
     const reply: Reply = (status, body) => {
       if (status === 204) { res.writeHead(204).end(); return; }
@@ -67,15 +71,23 @@ export function dispatch(routes: Route[], authenticate: (header?: string) => str
       const requireKey = () => {
         if (!authenticate(req.headers.authorization)) throw new RevokedKey();
       };
-      heard(apiKey);
+      const header = req.headers['atlas-gateway-id'];
+      const gatewayId = contact.identify(header);
+      if (header !== undefined && !gatewayId) return reply(404, { error: 'Unknown gateway' });
+      if (gatewayId) contact.heard(gatewayId);
+      const requireGateway = () => {
+        if (!gatewayId) throw new MissingGatewayId();
+        return gatewayId;
+      };
       for (const route of routes) {
         if (route.method && route.method !== req.method) continue;
         const match = route.path.exec(req.url ?? '');
-        if (match) return await route.handle({ req, res, apiKey, requireKey, append, reply, versionMismatch,
+        if (match) return await route.handle({ req, res, apiKey, gatewayId, requireGateway, requireKey, append, reply, versionMismatch,
           withJson: handle => readJson(req, reply, body => { requireKey(); return handle(body); }) }, match);
       }
       reply(404, {});
     } catch (error) {
+      if (error instanceof MissingGatewayId) return reply(403, { error: 'Atlas-Gateway-Id required' });
       if (error instanceof RevokedKey) {
         if (res.headersSent) { res.destroy(); return; }
         return reply(401, { error: 'API key revoked' });

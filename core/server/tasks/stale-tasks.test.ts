@@ -4,7 +4,7 @@ import { isRecord, startTestCore } from '../testing/harness.ts';
 
 test('an out-of-contact Asset keeps its queued Task until contact returns', async t => {
   const core = await startTestCore(t);
-  const gateway = core.gateway();
+  const gateway = await core.registerGateway();
   const operator = core.commandInterface;
   const { body: asset } = await gateway.register({ description: { commands: ['land'], reports: ['battery'], settings: [] } });
   assert.ok(asset && typeof asset === 'object' && 'assetId' in asset);

@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
 
+export type GatewayId = ReturnType<typeof randomUUID>;
+
 interface Gateway {
-  gatewayId: string;
+  gatewayId: GatewayId;
   inContact: boolean;
   timer?: NodeJS.Timeout;
 }
@@ -23,22 +25,20 @@ export class GatewayContact {
     this.append = append;
   }
 
-  idForRegistration(key: string) {
-    return this.gateways.get(key)?.gatewayId ?? randomUUID();
+  identify(header: string | string[] | undefined) {
+    if (typeof header === 'string') return this.gateways.get(header)?.gatewayId;
   }
 
-  // Logs `events` together with the gateway's first contact, so a failed write records neither.
-  register(key: string, gatewayId: string, events: object[]) {
-    const gateway = this.gateways.get(key) ?? { gatewayId, inContact: false };
-    this.append(...events, ...gateway.inContact ? [] : [{ type: 'gatewayContact', gatewayId: gateway.gatewayId, inContact: true }]);
-    gateway.inContact = true;
-    this.gateways.set(key, gateway);
-    this.heard(key);
-    return gateway;
+  register() {
+    const gatewayId = randomUUID();
+    this.append({ type: 'gatewayRegistration', gatewayId }, { type: 'gatewayContact', gatewayId, inContact: true });
+    this.gateways.set(gatewayId, { gatewayId, inContact: true });
+    this.heard(gatewayId);
+    return gatewayId;
   }
 
-  heard(key: string) {
-    const gateway = this.gateways.get(key);
+  heard(gatewayId: GatewayId) {
+    const gateway = this.gateways.get(gatewayId);
     if (!gateway) return;
     if (!gateway.inContact) this.change(gateway, true);
     if (gateway.timer) gateway.timer.refresh();
@@ -56,14 +56,13 @@ export class GatewayContact {
     gateway.inContact = inContact;
   }
 
-  *ids() {
-    for (const gateway of this.gateways.values()) yield gateway.gatewayId;
+  ids() {
+    return this.gateways.keys();
   }
 
   get(gatewayId: string) {
-    for (const gateway of this.gateways.values()) {
-      if (gateway.gatewayId === gatewayId) return publicGateway(gateway);
-    }
+    const gateway = this.gateways.get(gatewayId);
+    if (gateway) return publicGateway(gateway);
   }
 
   snapshot() {
