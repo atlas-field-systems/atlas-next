@@ -4,7 +4,7 @@ import { createServer, type ServerOptions } from 'node:https';
 import { once } from 'node:events';
 import { createRun } from './run.ts';
 import { gatewayContactTimeout } from './settings.ts';
-import { dispatch } from './routing.ts';
+import { dispatch, readRoutes, type Route } from './routing.ts';
 import { registrationRoutes } from './registration.ts';
 import { objectRoutes } from './objects.ts';
 import { geoFeatureRoutes } from './geo-features.ts';
@@ -47,14 +47,31 @@ export async function startCore(config: Config) {
   const tasks = new Tasks(append, picture);
   const authenticate = (header?: string) => keys.authenticate(header);
   const objects = objectRoutes(run.directory);
-  const routes = [
+  const features = geoFeatureRoutes(append);
+  const routes: Route[] = [
+    { method: 'GET', path: /^\/picture$/, handle: ({ reply }) => reply(200, {
+      gateways: contact.snapshot(),
+      assets: picture.assetViews(),
+      tasks: tasks.list(),
+      taskQueues: tasks.listQueues(),
+      observations: Array.from(picture.observations.values()),
+      geoFeatures: Array.from(features.geoFeatures.values()),
+      objects: Array.from(objects.objects.values())
+    }) },
+    ...readRoutes('/assets', () => picture.assetIds(), id => picture.assetView(id)),
+    ...readRoutes('/gateways', () => contact.ids(), id => contact.get(id)),
+    ...readRoutes('/observations', () => picture.observations.keys(), id => picture.observations.get(id)),
+    ...readRoutes('/geo-features', () => features.geoFeatures.keys(), id => features.geoFeatures.get(id)),
+    ...readRoutes('/objects', () => objects.objects.keys(), id => objects.objects.get(id)),
+    ...readRoutes('/task-queues', () => picture.assetIds(), id => tasks.getQueue(id)),
+    ...readRoutes('/tasks', () => tasks.ids(), id => tasks.get(id)),
     ...pluginRoutes(),
     ...registrationRoutes(picture, contact),
     ...pauseRoutes(picture),
     ...reportRoutes(picture),
     ...taskRoutes(tasks),
     ...objects.routes,
-    ...geoFeatureRoutes(append),
+    ...features.routes,
     ...apiKeyRoutes(keys, accounts, id => { log.disconnect(id); objects.disconnect(id); }),
     ...accountRoutes(accounts)
   ];

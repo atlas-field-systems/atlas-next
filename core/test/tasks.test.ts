@@ -26,6 +26,15 @@ test('Operator sends a supported Task and the gateway reports its progress', asy
   for (const state of ['running', 'done']) {
     assert.equal((await gateway.send(route, { state })).status, 200);
   }
+  const row = { task: { taskId: task.taskId, assetId, command, state: 'done' }, requests: {} };
+  const queue = { assetId, queue: [], wanted: [], awaitingAsset: false, stale: false };
+  assert.deepEqual((await operator.send('/tasks')).body, [task.taskId]);
+  assert.deepEqual((await operator.send('/tasks/' + task.taskId)).body, row);
+  assert.deepEqual((await operator.send('/task-queues')).body, [assetId]);
+  assert.deepEqual((await operator.send('/task-queues/' + assetId)).body, queue);
+  assert.partialDeepStrictEqual((await operator.send('/picture')).body, { tasks: [row], taskQueues: [queue] });
+  assert.equal((await operator.send('/tasks/unknown')).status, 404);
+  assert.equal((await operator.send('/task-queues/unknown')).status, 404);
   const events = await core.events(event => event.type === 'task' && event.state === 'done');
   assert.deepEqual(events.filter(event => event.type === 'task').map(event => event.state), ['pending', 'queued', 'running', 'done']);
 });

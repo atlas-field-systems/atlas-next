@@ -30,8 +30,14 @@ test('clients and gateways share geo features and preserve each change in order'
     const path = '/geo-features/' + featureId;
     assert.equal((await call(editor, 'PUT', path, null)).status, 400);
     assert.deepEqual(await call(editor, 'PUT', path, line), { status: 204, body: '' });
+    const current = { type: 'geoFeature', featureId, geometry: line };
+    assert.deepEqual((await core.commandInterface.send(path)).body, current);
+    assert.deepEqual((await core.commandInterface.send('/geo-features')).body, [featureId]);
+    assert.partialDeepStrictEqual((await core.commandInterface.send('/picture')).body, { geoFeatures: [current] });
     assert.deepEqual(await call(creator, 'DELETE', path), { status: 204, body: '' });
     assert.equal((await call(editor, 'PUT', path, point)).status, 404);
+    assert.deepEqual((await core.commandInterface.send('/geo-features')).body, []);
+    assert.equal((await core.commandInterface.send(path)).status, 404);
     expected.push(...[point, line, null].map(geometry => ({ type: 'geoFeature', featureId, geometry })));
   }
   // A later registration marks the end of the changes, including any stray event from the rejected PUT.
