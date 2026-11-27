@@ -4,7 +4,6 @@ import random
 from contextlib import asynccontextmanager
 from uuid import uuid4
 
-from operator_client import FailedExpectation
 from simulated_asset import simulated_asset
 
 
@@ -34,7 +33,7 @@ async def new_id(operator, before, send_report):
     except TimeoutError:
         if not deadline.expired():
             raise
-    raise FailedExpectation("Core did not identify the newly registered Asset")
+    operator.check("Core did not identify the newly registered Asset", False)
 
 
 async def socket_asset_id(operator, before, socket):
