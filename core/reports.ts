@@ -1,5 +1,6 @@
 import type { GatewayContact } from './contact.ts';
 import type { Route } from './routing.ts';
+import { randomUUID } from 'node:crypto';
 import { validate } from '@atlas/protocol';
 
 interface Asset {
@@ -8,7 +9,15 @@ interface Asset {
   reports: { position?: unknown; battery?: unknown; settings?: Record<string, unknown> };
 }
 
+interface Observation {
+  observationId: string;
+  assetId: string;
+  payload: unknown;
+}
+
 export class AssetPicture {
+  private readonly observationRecords = new Map<string, Observation>();
+  readonly observations: ReadonlyMap<string, Observation> = this.observationRecords;
   private readonly contact: GatewayContact;
 
   constructor(contact: GatewayContact) { this.contact = contact; }
@@ -35,10 +44,21 @@ export class AssetPicture {
     return entry.link.inContact ? entry.reportedContact : false;
   }
 
-  snapshot() {
-    return { gateways: this.contact.snapshot(), assets: Array.from(this.assets.values(), entry => ({
-      ...entry.asset, gatewayId: entry.link.gatewayId, inContact: this.inContact(entry.asset.assetId)
-    })) };
+  assetIds() {
+    return this.assets.keys();
+  }
+
+  assetView(assetId: string) {
+    const entry = this.assets.get(assetId);
+    if (entry) return this.view(entry);
+  }
+
+  assetViews() {
+    return Array.from(this.assets.values(), entry => this.view(entry));
+  }
+
+  private view(entry: { asset: Asset; link: { gatewayId: string } }) {
+    return { ...entry.asset, gatewayId: entry.link.gatewayId, inContact: this.inContact(entry.asset.assetId) };
   }
 
   report(assetId: string, gateway: string, kind: string, payload: unknown, append: (event: object) => void) {
@@ -62,7 +82,11 @@ export class AssetPicture {
     if (reasons.length) return { status: 400, body: { reasons } };
     const event = { type: 'report', assetId, kind, payload };
     if (kind === 'observation') {
-      append(event);
+      const observationEvent = { ...event, observationId: randomUUID() };
+      append(observationEvent);
+      const { type: _type, kind: _kind, ...observation } = observationEvent;
+      this.observationRecords.set(observation.observationId, observation);
+      return { status: 201, body: { observationId: observation.observationId } };
     } else if (kind === 'setting') {
       if (!payload || typeof payload !== 'object' || !('name' in payload) || typeof payload.name !== 'string' ||
           !asset.description.settings.includes(payload.name) || !('value' in payload)) {
@@ -80,7 +104,6 @@ export class AssetPicture {
 
 export function reportRoutes(picture: AssetPicture): Route[] {
   return [
-    { method: 'GET', path: /^\/picture$/, handle: ({ reply }) => reply(200, picture.snapshot()) },
     { method: 'POST', path: /^\/assets\/([^/]+)\/reports\/([^/]+)$/,
       handle: ({ apiKey, append, reply, withJson }, [, asset, kind]) => withJson(body => {
         const result = picture.report(asset, apiKey, kind, body, append);

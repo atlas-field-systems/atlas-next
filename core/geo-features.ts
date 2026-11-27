@@ -2,21 +2,27 @@ import type { Route } from './routing.ts';
 import { randomUUID } from 'node:crypto';
 import { validate } from '@atlas/protocol';
 
-export function geoFeatureRoutes(append: (event: object) => void): Route[] {
-  const active = new Set<string>();
-  return [{
+interface GeoFeature {
+  type: 'geoFeature';
+  featureId: string;
+  geometry: unknown;
+}
+
+export function geoFeatureRoutes(append: (event: object) => void): { routes: Route[]; geoFeatures: ReadonlyMap<string, GeoFeature> } {
+  const geoFeatures = new Map<string, GeoFeature>();
+  const routes: Route[] = [{
     path: /^\/geo-features(?:\/([^/?]+))?$/,
     handle({ req, reply, withJson }, [, id]) {
       if (id ? req.method !== 'PUT' && req.method !== 'DELETE' : req.method !== 'POST') return reply(405, {});
       function record(geometry: unknown) {
-        if (id && !active.has(id)) return reply(404, {});
+        if (id && !geoFeatures.has(id)) return reply(404, {});
         const featureId = id ?? randomUUID();
-        const event = { type: 'geoFeature', featureId, geometry };
+        const event: GeoFeature = { type: 'geoFeature', featureId, geometry };
         const reasons = validate('geoFeature', event);
         if (reasons.length) return reply(400, { reasons });
         append(event);
-        if (geometry === null) active.delete(featureId);
-        else active.add(featureId);
+        if (geometry === null) geoFeatures.delete(featureId);
+        else geoFeatures.set(featureId, event);
         if (id) return reply(204, undefined);
         reply(201, { featureId });
       }
@@ -27,4 +33,5 @@ export function geoFeatureRoutes(append: (event: object) => void): Route[] {
       });
     }
   }];
+  return { routes, geoFeatures };
 }

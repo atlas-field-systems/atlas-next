@@ -27,7 +27,7 @@ test('gateway registers before its first Asset', async t => {
   assert.ok(response.body && typeof response.body === 'object' && 'gatewayId' in response.body);
   assert.equal(typeof response.body.gatewayId, 'string');
   assert.deepEqual((await core.commandInterface.send('/picture')).body,
-    { gateways: [{ ...response.body, inContact: true }], assets: [] });
+    { gateways: [{ ...response.body, inContact: true }], assets: [], tasks: [], taskQueues: [], observations: [], geoFeatures: [], objects: [] });
 });
 
 test('registration refuses undefined Commands, settings and report kinds', async t => {

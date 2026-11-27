@@ -99,18 +99,53 @@ export class Tasks {
     return record.queue;
   }
 
-  list(assetId: string, reply: Reply) {
+  private taskView(task: Task) {
+    const row = listing(task);
+    return this.picture.inContact(task.assetId) === false ? { ...row, stale: true } : row;
+  }
+
+  ids() {
+    return this.tasks.keys();
+  }
+
+  list(assetId?: string) {
+    const tasks = [...this.tasks.values()];
+    return (assetId === undefined ? tasks : tasks.filter(task => task.assetId === assetId))
+      .map(task => this.taskView(task));
+  }
+
+  get(id: string) {
+    const task = this.tasks.get(id);
+    return task && this.taskView(task);
+  }
+
+  listForAsset(assetId: string, reply: Reply) {
     if (!this.picture.get(assetId)) return reply(404, {});
-    const tasks = [...this.tasks.values()].filter(task => task.assetId === assetId);
-    reply(200, this.picture.inContact(assetId) === false ? tasks.map(task => ({ ...listing(task), stale: true })) : tasks.map(listing));
+    reply(200, this.list(assetId));
   }
 
   // The view leaves out Tasks that started or finished since the Asset's last report.
-  queue(assetId: string, reply: Reply) {
-    if (!this.picture.get(assetId)) return reply(404, {});
+  private queueView(assetId: string) {
     const { wanted, reported } = this.queueOf(assetId);
     const queue = reported.filter(id => this.isWaiting(id));
-    reply(200, { queue, wanted, awaitingAsset: !same(wanted, queue), stale: this.picture.inContact(assetId) === false });
+    return { queue, wanted, awaitingAsset: !same(wanted, queue), stale: this.picture.inContact(assetId) === false };
+  }
+
+  queue(assetId: string, reply: Reply) {
+    if (!this.picture.get(assetId)) return reply(404, {});
+    reply(200, this.queueView(assetId));
+  }
+
+  private queueRecord(assetId: string) {
+    return { assetId, ...this.queueView(assetId) };
+  }
+
+  getQueue(assetId: string) {
+    if (this.picture.get(assetId)) return this.queueRecord(assetId);
+  }
+
+  listQueues() {
+    return Array.from(this.picture.assetIds(), assetId => this.queueRecord(assetId));
   }
 
   // Last write wins: Tasks that started or finished meanwhile drop out, and Tasks the Operator
@@ -192,7 +227,7 @@ export function taskRoutes(tasks: Tasks): Route[] {
     { method: 'POST', path: /^\/assets\/([^/]+)\/queue\/reports$/,
       handle: ({ withJson, reply, apiKey }, [, asset]) => withJson(body => tasks.reportQueue(asset, apiKey, body, reply)) },
     { method: 'GET', path: /^\/assets\/([^/]+)\/tasks$/,
-      handle: ({ reply }, [, asset]) => tasks.list(asset, reply) },
+      handle: ({ reply }, [, asset]) => tasks.listForAsset(asset, reply) },
     { method: 'POST', path: /^\/tasks$/,
       handle: ({ reply, withJson }) => withJson(body => tasks.create(body, reply)) },
     { method: 'POST', path: /^\/tasks\/([^/]+)\/cancel$/,
