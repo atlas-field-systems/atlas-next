@@ -173,6 +173,10 @@ hold the durable results; this log points to them.
 | D163 | 2026-11-27 | (Owner, Protocol change) Does Core know an Asset's type? | Yes. Core stores it, and Command Interfaces treat and display Assets by type | this log |
 | D164 | 2026-11-27 | (Owner) Is the list of Asset types open? | No. One fixed list that Core uses, and the Simulator uses exactly the same list. A Scenario cannot add a type | this log |
 | D165 | 2026-11-27 | (Owner) Which Asset types come first? | Quadcopter, fixed wing, rover and sensor | this log |
+| D166 | 2026-11-27 | (Protocol change) Where does an Asset's type go? | A required `type` in the Asset description, one of `quadcopter`, `fixed-wing`, `rover` or `sensor`, fixed for the run (D11). More types come later, each a Protocol change | this log |
+| D167 | 2026-11-27 | Does an Asset's type limit its Asset description? | No. The type is a label; the description still says which Commands and reports the Asset has | this log |
+| D168 | 2026-11-27 | How do the simulated fixed wing and sensor behave? | A fixed wing flies faster, cannot hover, and circles at its destination and while paused. A sensor never moves, takes no Commands, and reports position, battery and Observations | this log |
+| D169 | 2026-11-27 | Is Asset type its own issue, outside #35? | Yes. It changes Protocol and existing Core; the Simulator uses it | this log |
 
 ## Open questions
 
