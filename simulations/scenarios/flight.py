@@ -1,10 +1,11 @@
 import asyncio
 import json
-from pathlib import Path
+from uuid import uuid4
 
 from websockets.asyncio.client import ClientConnection, connect
 
-from scenario import hello, picture, run
+from runner import Run
+from scenario import hello
 
 
 async def report(socket: ClientConnection, kind: str, payload: dict):
@@ -33,16 +34,25 @@ async def fly(socket: ClientConnection):
         await asyncio.sleep(0.1)
 
 
-async def flight(url: str, link: str, directory: Path):
-    async with connect(link) as socket:
-        await socket.send(hello())
+async def flight(run: Run):
+    before = {asset["assetId"] for asset in (await run.operator.picture())["assets"]}
+    frame = json.loads(hello())
+    frame["record"].update(linkIdentity=str(uuid4()), secret=run.secret)
+    async with connect(run.gateway) as socket:
+        await socket.send(json.dumps(frame))
         assert json.loads(await socket.recv())["kind"] == "welcome"
         assert json.loads(await socket.recv())["kind"] == "state"
-        async with asyncio.TaskGroup() as group:
+        (asset_id,) = {
+            asset["assetId"] for asset in (await run.operator.picture())["assets"]
+        } - before
+        async with asyncio.timeout(10), asyncio.TaskGroup() as group:
             flying = group.create_task(fly(socket))
             initial = None
             while True:
-                reports = picture(url, directory)["assets"][0]["reports"]
+                assets = (await run.operator.picture())["assets"]
+                reports = next(
+                    asset["reports"] for asset in assets if asset["assetId"] == asset_id
+                )
                 if "battery" in reports and reports.get("settings") == {"pause": False}:
                     if initial is None:
                         initial = reports
@@ -55,7 +65,3 @@ async def flight(url: str, link: str, directory: Path):
                         break
                 await asyncio.sleep(0.05)
             flying.cancel()
-
-
-if __name__ == "__main__":
-    asyncio.run(run(flight))
