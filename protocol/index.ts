@@ -1,21 +1,21 @@
-import observation from './observation.json' with { type: 'json' };
-import geoFeature from './geo-feature.json' with { type: 'json' };
-import objectDeletedSchema from './object-deleted.json' with { type: 'json' };
-import objectSchema from './object.json' with { type: 'json' };
+import observation from './definitions/reports/observation.json' with { type: 'json' };
+import geoFeature from './definitions/map/geo-feature.json' with { type: 'json' };
+import objectDeletedSchema from './definitions/map/object-deleted.json' with { type: 'json' };
+import objectSchema from './definitions/map/object.json' with { type: 'json' };
 import manifest from "./package.json" with { type: "json" };
 export const protocolVersion = manifest.version;
-import setting from './setting.json' with { type: 'json' };
-import contact from './contact.json' with { type: 'json' };
-import battery from './battery.json' with { type: 'json' };
-import position from './position.json' with { type: 'json' };
+import setting from './definitions/asset/setting.json' with { type: 'json' };
+import contact from './definitions/reports/contact.json' with { type: 'json' };
+import battery from './definitions/reports/battery.json' with { type: 'json' };
+import position from './definitions/reports/position.json' with { type: 'json' };
 import { Ajv } from 'ajv';
-import command from './command.json' with { type: 'json' };
-import assetDescription from './asset-description.json' with { type: 'json' };
-import registration from './registration.json' with { type: 'json' };
-import taskQueue from './task-queue.json' with { type: 'json' };
-import taskStateReport from './task-state-report.json' with { type: 'json' };
-import task from './task.json' with { type: 'json' };
-import cancel from './cancel.json' with { type: 'json' };
+import command from './definitions/tasks/command.json' with { type: 'json' };
+import assetDescription from './definitions/asset/asset-description.json' with { type: 'json' };
+import registration from './definitions/asset/registration.json' with { type: 'json' };
+import taskQueue from './definitions/tasks/task-queue.json' with { type: 'json' };
+import taskStateReport from './definitions/tasks/task-state-report.json' with { type: 'json' };
+import task from './definitions/tasks/task.json' with { type: 'json' };
+import cancel from './definitions/tasks/cancel.json' with { type: 'json' };
 
 const ajv = new Ajv({ allErrors: true });
 const validators = {
