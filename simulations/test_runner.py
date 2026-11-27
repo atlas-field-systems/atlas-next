@@ -37,7 +37,7 @@ def test_named_failure_on_live_endpoints(tmp_path):
     asyncio.run(run())
 
 
-def test_bounded_expectation_reports_name_on_timeout():
+def test_bounded_expectation_reports_name_on_timeout(tmp_path):
     import ssl
 
     import pytest
@@ -45,17 +45,20 @@ def test_bounded_expectation_reports_name_on_timeout():
     from operator_client import FailedExpectation, Operator
 
     async def run():
-        results = []
-        operator = Operator("unused", ssl.create_default_context())
-        operator.on_expect = lambda name, passed: results.append((name, passed))
-
-        async def waiting(path, body=None, method=None):
-            await asyncio.Event().wait()
-
-        operator.request = waiting
-        with pytest.raises(FailedExpectation, match="flight reaches destination"):
-            await operator.expect("flight reaches destination", bool, timeout=0.01)
-        assert results == [("flight reaches destination", False)]
+        async with core(tmp_path) as url:
+            operator = Operator(
+                url, ssl.create_default_context(cafile=tmp_path / "cert.pem")
+            )
+            results = []
+            pictures = []
+            operator.on_expect = lambda name, passed: results.append((name, passed))
+            operator.on_picture = pictures.append
+            with pytest.raises(FailedExpectation, match="asset appears"):
+                await operator.expect(
+                    "asset appears", lambda picture: bool(picture["assets"]), timeout=1
+                )
+            assert pictures and all(not picture["assets"] for picture in pictures)
+            assert results == [("asset appears", False)]
 
     asyncio.run(run())
 
