@@ -31,9 +31,13 @@ test('Core serves authenticated HTTPS from Compose and stops on request', async 
   atlas.start();
   const url = atlas.url();
   const key = readFileSync(join(dir, 'bootstrap.key'), 'utf8');
-  const result = execFileSync('curl', ['--silent', '--show-error', '--fail', '--retry', '10',
+  const curl = ['--silent', '--show-error', '--fail', '--retry', '10',
     '--retry-connrefused', '--cacert', join(dir, 'cert.pem'), '-H', 'Authorization: Bearer ' + key,
-    '-H', 'atlas-protocol-version: ' + protocolVersion, '-H', 'atlas-asset-protocol-version: ' + protocolVersion,
+    '-H', 'atlas-protocol-version: ' + protocolVersion];
+  const gateway: unknown = JSON.parse(execFileSync('curl', [...curl, '-X', 'POST', url + '/gateways/registrations'], { encoding: 'utf8' }));
+  assert.ok(gateway && typeof gateway === 'object' && 'gatewayId' in gateway && typeof gateway.gatewayId === 'string');
+  const result = execFileSync('curl', [...curl, '-H', 'Atlas-Gateway-Id: ' + gateway.gatewayId,
+    '-H', 'atlas-asset-protocol-version: ' + protocolVersion,
     '-d', JSON.stringify({ description: { reports: [], commands: [], settings: [] } }), url + '/registrations']);
   const registered: unknown = JSON.parse(result.toString());
   assert.ok(registered && typeof registered === 'object' && 'assetId' in registered && typeof registered.assetId === 'string');
@@ -109,7 +113,8 @@ test('Core applies the saved gateway timeout on its next Run', async t => {
   assert.throws(() => atlas.setCoreTimeout(-1));
   for (const expected of [true, false]) {
     const core = expected ? first : await startTestCore(t, data);
-    const result = await core.gateway().register({ description: { reports: [], commands: [], settings: [] } });
+    const gateway = await core.registerGateway();
+    const result = await gateway.register({ description: { reports: [], commands: [], settings: [] } });
     assert.equal(result.status, 201);
     await setTimeout(100);
     const picture = await core.commandInterface.send('/picture');

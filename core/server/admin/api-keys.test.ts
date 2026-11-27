@@ -17,14 +17,14 @@ test('Admin manages program access across runs and disconnects a revoked key', a
   async function login(username: string) {
     const { body } = await core.commandInterface.send('/login', { username, password: 'password' });
     assert.ok(body && typeof body === 'object' && 'session' in body && typeof body.session === 'string');
-    return core.gateway('command-key', protocolVersion, body.session);
+    return core.client('command-key', { session: body.session });
   }
   let admin = await login('root');
   const created = await admin.send('/api-keys', { name: 'field gateway' });
   assert.equal(created.status, 201);
   const key = created.body;
   assert.ok(key && typeof key === 'object' && 'key' in key && typeof key.key === 'string' && 'id' in key);
-  assert.equal((await core.gateway(key.key).send('/picture')).status, 200);
+  assert.equal((await core.client(key.key).send('/picture')).status, 200);
   await core.close();
   core = await startTestCore(t, core.dataDir);
   admin = await login('root');
@@ -38,24 +38,24 @@ test('Admin manages program access across runs and disconnects a revoked key', a
   assert.equal((await crew.send('/api-keys')).status, 403);
   assert.equal((await crew.send('/api-keys', { name: 'extra' })).status, 403);
   assert.equal((await crew.call(path, 'DELETE')).status, 403);
-  const socket = new WebSocket(new URL('/events', core.url), { ca: core.cert, headers: {
-    authorization: 'Bearer ' + key.key, 'atlas-protocol-version': protocolVersion
-  } });
+  const first = await core.registerGateway(key.key);
+  const second = await core.registerGateway(key.key);
+  const streams = await Promise.all([first, second].map(gateway => core.liveEvents(t, undefined, gateway)));
   try {
-    await once(socket, 'open');
     const uploaded = await admin.send('/objects?name=large', 'x'.repeat(12 * 1024 * 1024));
     assert.ok(uploaded.body && typeof uploaded.body === 'object' && 'objectId' in uploaded.body);
     const download = get(new URL('/objects/' + uploaded.body.objectId + '/file', core.url), { ca: core.cert,
       headers: { authorization: 'Bearer ' + key.key, 'atlas-protocol-version': protocolVersion } });
     const response = await new Promise<IncomingMessage>(resolve => download.once('response', resolve));
-    const closed = once(socket, 'close', { signal: AbortSignal.timeout(2000) });
+    const closed = Promise.all(streams.map(({ socket }) => once(socket, 'close', { signal: AbortSignal.timeout(2000) })));
     assert.equal((await admin.call(path, 'DELETE')).status, 200);
     await closed;
     response.resume();
     await new Promise<void>(resolve => response.once('close', resolve));
     assert.equal(response.complete, false);
-    assert.equal((await core.gateway(key.key).send('/picture')).status, 401);
-  } finally { socket.terminate(); }
+    assert.equal((await core.client(key.key).send('/picture')).status, 401);
+    for (const gateway of [first, second]) assert.equal((await gateway.send('/picture')).status, 401);
+  } finally { for (const { socket } of streams) socket.terminate(); }
 });
 
 test('revoking a key that is both issued and configured stops it everywhere', async t => {
@@ -64,18 +64,19 @@ test('revoking a key that is both issued and configured stops it everywhere', as
   const login = async () => {
     const { body } = await core.commandInterface.send('/login', { username: 'root', password: 'password' });
     assert.ok(body && typeof body === 'object' && 'session' in body && typeof body.session === 'string');
-    return core.gateway('command-key', protocolVersion, body.session);
+    return core.client('command-key', { session: body.session });
   };
   const created = (await (await login()).send('/api-keys', { name: 'gateway' })).body;
   assert.ok(created && typeof created === 'object' && 'key' in created && typeof created.key === 'string' && 'id' in created);
   await core.close();
   core = await startTestCore(t, core.dataDir, [created.key]);
   assert.equal((await (await login()).call('/api-keys/' + created.id, 'DELETE')).status, 200);
-  assert.equal((await core.gateway(created.key).send('/picture')).status, 401);
+  assert.equal((await core.client(created.key).send('/picture')).status, 401);
 });
 
 test('a key revoked in SQLite stops receiving live events', { timeout: 5000 }, async t => {
   const core = await startTestCore(t);
+  const gateway = await core.registerGateway('command-key');
   const socket = new WebSocket(new URL('/events', core.url), { ca: core.cert, headers: {
     authorization: 'Bearer ' + core.apiKey, 'atlas-protocol-version': protocolVersion
   } });
@@ -86,7 +87,7 @@ test('a key revoked in SQLite stops receiving live events', { timeout: 5000 }, a
       db.prepare('INSERT INTO revoked_config VALUES (?)').run(createHash('sha256').update(core.apiKey).digest('hex'));
     } finally { db.close(); }
     const received = Promise.race([once(socket, 'message').then(() => 'message'), once(socket, 'close').then(() => 'close')]);
-    await core.commandInterface.register({ description: { commands: [], settings: [], reports: [] } });
+    assert.equal((await gateway.register({ description: { commands: [], settings: [], reports: [] } })).status, 201);
     assert.equal(await received, 'close');
   } finally { socket.terminate(); }
 });
@@ -171,7 +172,8 @@ test('a contact timeout during key-store contention can be replayed without a ga
   const db = new DatabaseSync(core.dataDir + '/api-keys.sqlite');
   try {
     await once(socket, 'open');
-    assert.equal((await core.commandInterface.register({ description: { reports: [], commands: [], settings: [] } })).status, 201);
+    const gateway = await core.registerGateway('command-key');
+    assert.equal((await gateway.register({ description: { reports: [], commands: [], settings: [] } })).status, 201);
     const caughtUp = once(socket, 'pong');
     socket.ping();
     await caughtUp;

@@ -14,20 +14,24 @@ test('clean stop keeps the logs and the next run starts fresh', async t => {
   // Writes follow the open descriptor even when the log moves.
   await rename(first.eventLog, first.eventLog + '.open');
   const registration = { description: { reports: [], commands: [], settings: [] } };
-  const previous = await first.gateway().register(registration);
+  const firstGateway = await first.registerGateway();
+  const previous = await firstGateway.register(registration);
   assert.equal(previous.status, 201);
   await first.close();
   assert.match(await readFile(first.eventLog + '.open', 'utf8'), /"type":"registration"/);
   await rename(first.eventLog + '.open', first.eventLog);
   const second = await startTestCore(t, first.dataDir);
-  const picture = (await second.gateway().send('/picture')).body;
+  const picture = (await second.client().send('/picture')).body;
   assert.ok(picture && typeof picture === 'object' && 'assets' in picture);
   assert.deepEqual(picture.assets, []);
-  const fresh = await second.gateway().register(registration);
+  assert.deepEqual(await second.client(second.apiKey, firstGateway).call('/gateways/registrations', 'POST'),
+    { status: 404, body: { error: 'Unknown gateway' } });
+  const secondGateway = await second.registerGateway();
+  const fresh = await secondGateway.register(registration);
   assert.equal(fresh.status, 201);
   assert.notDeepEqual(previous.body, fresh.body);
-  const [firstEvent] = await second.events(() => true);
-  assert.deepEqual({ assetId: firstEvent.assetId }, fresh.body);
+  const event = (await second.events(event => event.type === 'registration')).at(-1);
+  assert.deepEqual({ assetId: event?.assetId }, fresh.body);
   const logged = (await readFile(first.eventLog, 'utf8')).split('\n').filter(Boolean).map(parseJson);
   const logEntry = logged.find(entry => isRecord(entry) && entry.type === 'registration');
   assert.deepEqual(previous.body, { assetId: isRecord(logEntry) ? logEntry.assetId : undefined });
@@ -38,7 +42,7 @@ test('the configured gateway contact timeout applies after restart', async t => 
   const first = await startTestCore(t, undefined, [], 50);
   await first.close();
   const second = await startTestCore(t, first.dataDir);
-  await second.gateway().register({ description: { reports: [], commands: [], settings: [] } });
+  await second.registerGateway();
   await new Promise(resolve => setTimeout(resolve, 150));
   const picture = (await second.commandInterface.send('/picture')).body;
   assert.partialDeepStrictEqual(picture, { gateways: [{ inContact: false }] });
@@ -59,7 +63,8 @@ test('clean stop disconnects live event subscribers', async t => {
 test('a partial append preserves committed lines and the next registration succeeds', async t => {
   const core = await startTestCore(t);
   const registration = { description: { reports: [], commands: [], settings: [] } };
-  assert.equal((await core.gateway().register(registration)).status, 201);
+  const gateway = await core.registerGateway();
+  assert.equal((await gateway.register(registration)).status, 201);
   const committed = await readFile(core.eventLog);
   const append = fs.appendFileSync;
   const fault = t.mock.method(fs, 'appendFileSync', (file: fs.PathOrFileDescriptor) => {
@@ -68,13 +73,13 @@ test('a partial append preserves committed lines and the next registration succe
   });
   syncBuiltinESMExports();
   try {
-    assert.equal((await core.gateway().register(registration)).status, 500);
+    assert.equal((await gateway.register(registration)).status, 500);
   } finally {
     fault.mock.restore();
     syncBuiltinESMExports();
   }
   assert.deepEqual(await readFile(core.eventLog), committed);
-  const next = await core.gateway().register(registration);
+  const next = await gateway.register(registration);
   assert.equal(next.status, 201);
   const asset = next.body;
   assert.ok(isRecord(asset));
@@ -83,7 +88,6 @@ test('a partial append preserves committed lines and the next registration succe
 
 test('Core stops the run when rolling back an append fails', async t => {
   const core = await startTestCore(t);
-  const registration = { description: { reports: [], commands: [], settings: [] } };
   const append = fs.appendFileSync;
   const write = t.mock.method(fs, 'appendFileSync', (file: fs.PathOrFileDescriptor) => {
     if (typeof file !== 'number') throw new Error('diagnostic log unavailable');
@@ -94,8 +98,8 @@ test('Core stops the run when rolling back an append fails', async t => {
   syncBuiltinESMExports();
   const previousExitCode = process.exitCode;
   try {
-    await assert.rejects(core.gateway().register(registration), { code: 'ECONNRESET' });
-    await assert.rejects(core.gateway().send('/picture'), { code: 'ECONNREFUSED' });
+    await assert.rejects(core.client().call('/gateways/registrations', 'POST'), { code: 'ECONNRESET' });
+    await assert.rejects(core.client().send('/picture'), { code: 'ECONNREFUSED' });
     assert.equal(process.exitCode, 1);
   } finally {
     process.exitCode = previousExitCode;
@@ -110,7 +114,7 @@ test('Core starts when the API key watcher is unavailable', async t => {
   syncBuiltinESMExports();
   try {
     const core = await startTestCore(t);
-    assert.equal((await core.gateway().send('/picture')).status, 200);
+    assert.equal((await core.client().send('/picture')).status, 200);
   } finally {
     fault.mock.restore();
     syncBuiltinESMExports();

@@ -7,7 +7,7 @@ import { isRecord, parseJson, startTestCore } from '../testing/harness.ts';
 
 test('a gateway appends independent Observations with and without an Object', { timeout: 10000 }, async t => {
   const core = await startTestCore(t);
-  const gateway = core.gateway();
+  const gateway = await core.registerGateway();
   const registration = await gateway.register({ description: { reports: ['observation'], commands: [], settings: [] } });
   const asset = registration.body;
   assert.ok(isRecord(asset) && typeof asset.assetId === 'string');
