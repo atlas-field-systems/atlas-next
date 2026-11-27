@@ -23,7 +23,7 @@ Judgement calls a reviewer applies to a diff. Mechanical rules live in `npm run 
 - Test behavior through the Core API seam: start a real Core with `core/server/testing/harness.ts` and talk to it as fake gateways, Command Interfaces and Plugins over HTTPS and WebSocket.
 - Test Protocol only through its validator.
 - A test asserts what a client can observe. Tests that read source text, mock away Core, or repeat the implementation are a finding.
-- For asynchronous assertions, identify the observable event that proves the claim and capture the state at that event. To check that a write never appeared in an ordered stream, read through a known later event.
+- For asynchronous assertions, identify the observable event that proves the claim and capture the state at that event. Ask “Could this test pass if the claimed event happened later?” The [simulator shutdown test](simulations/test_unexpected_disconnect.py) checks for completion while the gateway is still down, before reconnection can make a late completion look correct. To check that a write never appeared in an ordered stream, read through a known later event.
 
 ## Design
 
