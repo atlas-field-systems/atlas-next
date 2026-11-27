@@ -10,24 +10,40 @@ import { request } from 'node:https';
 import { after, type TestContext } from 'node:test';
 import { startCore } from '../index.ts';
 
-export async function eventLogEntries(url: URL, cert: Buffer, key: string, after = '0') {
-  const socket = new WebSocket(new URL('/events?after=' + encodeURIComponent(after), url), { ca: cert, headers: {
+type ReplayEnd = (event: Record<string, unknown>) => boolean;
+
+async function openEventStream(url: URL, cert: Buffer, key: string, after?: string, signal?: AbortSignal) {
+  const endpoint = new URL('/events', url);
+  if (after !== undefined) endpoint.searchParams.set('after', after);
+  const socket = new WebSocket(endpoint, { ca: cert, headers: {
     authorization: 'Bearer ' + key, 'atlas-protocol-version': protocolVersion
   } });
-  const entries: Record<string, unknown>[] = [];
-  socket.on('message', data => {
-    const entry = parseJson(String(data));
-    if (isRecord(entry)) entries.push(entry);
-  });
-  const signal = AbortSignal.timeout(5000);
+  const messages = on(socket, 'message', { signal, close: ['close'] });
   try {
     await once(socket, 'open', { signal });
-    // Core queues the catch-up frames before it can answer this ping.
-    const caughtUp = once(socket, 'pong', { signal });
-    socket.ping();
-    await caughtUp;
-    return entries;
-  } finally { socket.terminate(); }
+  } catch (error) {
+    socket.terminate();
+    throw error;
+  }
+  return { socket, async next() {
+    const { value } = await messages.next();
+    if (!value) throw new Error('Event stream closed');
+    const event = parseJson(String(value[0]));
+    if (!isRecord(event)) throw new Error('Invalid event');
+    return event;
+  } };
+}
+
+export async function eventLogEntries(url: URL, cert: Buffer, key: string, until: ReplayEnd, after = '0') {
+  const stream = await openEventStream(url, cert, key, after, AbortSignal.timeout(5000));
+  const entries: Record<string, unknown>[] = [];
+  try {
+    for (;;) {
+      const event = await stream.next();
+      entries.push(event);
+      if (until(event)) return entries;
+    }
+  } finally { stream.socket.terminate(); }
 }
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
@@ -99,19 +115,10 @@ export async function startTestCore(t: TestContext, existingDir?: string, additi
     return { call, send, register: (record: unknown, assetVersion = protocolVersion) =>
       call('/registrations', 'POST', record, assetVersion) };
   }
-  // Opens a WebSocket that receives live events only, from now on.
-  async function liveEvents(t: TestContext) {
-    const socket = new WebSocket(new URL('/events', url), { ca: cert, headers: {
-      authorization: 'Bearer ' + apiKey, 'atlas-protocol-version': protocolVersion
-    } });
-    t.after(() => socket.terminate());
-    const messages = on(socket, 'message');
-    await once(socket, 'open');
-    return { socket, async next(): Promise<unknown> {
-      const { value, done } = await messages.next();
-      if (done || !value) throw new Error('Event stream closed');
-      return JSON.parse(String(value[0]));
-    } };
+  async function liveEvents(t: TestContext, after?: string) {
+    const stream = await openEventStream(url, cert, apiKey, after);
+    t.after(() => stream.socket.terminate());
+    return stream;
   }
-  return { liveEvents, events: () => eventLogEntries(url, cert, apiKey), close, url, cert, dataDir, apiKey, gateway, commandInterface: gateway('command-key'), eventLog: server.eventLog };
+  return { liveEvents, events: (until: ReplayEnd) => eventLogEntries(url, cert, apiKey, until), close, url, cert, dataDir, apiKey, gateway, commandInterface: gateway('command-key'), eventLog: server.eventLog };
 }

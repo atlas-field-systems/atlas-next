@@ -20,13 +20,14 @@ test('clean stop keeps the logs and the next run starts fresh', async t => {
   assert.match(await readFile(first.eventLog + '.open', 'utf8'), /"type":"registration"/);
   await rename(first.eventLog + '.open', first.eventLog);
   const second = await startTestCore(t, first.dataDir);
-  assert.deepEqual(await second.events(), []);
   const picture = (await second.gateway().send('/picture')).body;
   assert.ok(picture && typeof picture === 'object' && 'assets' in picture);
   assert.deepEqual(picture.assets, []);
   const fresh = await second.gateway().register(registration);
   assert.equal(fresh.status, 201);
   assert.notDeepEqual(previous.body, fresh.body);
+  const [firstEvent] = await second.events(() => true);
+  assert.deepEqual({ assetId: firstEvent.assetId }, fresh.body);
   const logged = (await readFile(first.eventLog, 'utf8')).split('\n').filter(Boolean).map(parseJson);
   const logEntry = logged.find(entry => isRecord(entry) && entry.type === 'registration');
   assert.deepEqual(previous.body, { assetId: isRecord(logEntry) ? logEntry.assetId : undefined });
@@ -73,8 +74,11 @@ test('a partial append preserves committed lines and the next registration succe
     syncBuiltinESMExports();
   }
   assert.deepEqual(await readFile(core.eventLog), committed);
-  assert.equal((await core.gateway().register(registration)).status, 201);
-  assert.equal((await core.events()).filter(event => event.type === 'registration').length, 2);
+  const next = await core.gateway().register(registration);
+  assert.equal(next.status, 201);
+  const asset = next.body;
+  assert.ok(isRecord(asset));
+  assert.equal((await core.events(event => event.assetId === asset.assetId)).filter(event => event.type === 'registration').length, 2);
 });
 
 test('Core stops the run when rolling back an append fails', async t => {

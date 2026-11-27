@@ -5,6 +5,8 @@ import { STATUS_CODES } from 'node:http';
 import { WebSocket, WebSocketServer } from 'ws';
 import { versionMismatch } from './version.ts';
 
+const maxBacklogBytes = 2 * 1024 * 1024;
+
 export function createEventLog(path: string, active: (id: string) => boolean | undefined, stop: () => void) {
   const file = openSync(path, 'a');
   let committedLength = 0;
@@ -14,6 +16,11 @@ export function createEventLog(path: string, active: (id: string) => boolean | u
   const eventLogEntries: string[] = [];
   const sockets = new WebSocketServer({ noServer: true });
   const identities = new WeakMap<WebSocket, string>();
+  // During replay, new live frames wait in the shared log behind the saved cursor.
+  const replays = new WeakMap<WebSocket, { liveBytes: number }>();
+  function enforceBacklogLimit(client: WebSocket) {
+    if (client.bufferedAmount + (replays.get(client)?.liveBytes ?? 0) > maxBacklogBytes) client.terminate();
+  }
   function authorized(client: WebSocket, delivery = false) {
     const id = identities.get(client);
     const status = id && active(id);
@@ -43,10 +50,15 @@ export function createEventLog(path: string, active: (id: string) => boolean | u
         throw error;
       }
       for (const line of lines) {
-        const cursor = eventLogEntries.push(line);
-        const frame = message(line, cursor);
+        const frame = message(line, eventLogEntries.length + 1);
+        eventLogEntries.push(frame);
+        const size = Buffer.byteLength(frame);
         for (const client of sockets.clients) {
-          if (client.readyState === WebSocket.OPEN && authorized(client, true)) client.send(frame);
+          if (client.readyState !== WebSocket.OPEN || !authorized(client, true)) continue;
+          const replay = replays.get(client);
+          if (replay) replay.liveBytes += size;
+          else client.send(frame);
+          enforceBacklogLimit(client);
         }
       }
     },
@@ -60,7 +72,11 @@ export function createEventLog(path: string, active: (id: string) => boolean | u
     attach(server: Server, timeoutMs: number, authenticate: (header?: string) => string | undefined, heard: (header?: string) => void, recheckDownloads: () => void) {
       const timer = setInterval(() => {
         recheckDownloads();
-        for (const client of sockets.clients) if (client.readyState === WebSocket.OPEN && authorized(client)) client.ping();
+        for (const client of sockets.clients) {
+          if (client.readyState !== WebSocket.OPEN || !authorized(client)) continue;
+          client.ping();
+          enforceBacklogLimit(client);
+        }
       }, Math.max(1, Math.floor(timeoutMs / 2))).unref();
       const close = server.close.bind(server);
       server.close = callback => {
@@ -94,11 +110,25 @@ export function createEventLog(path: string, active: (id: string) => boolean | u
             catch { client.terminate(); }
           };
           client.on('ping', heartbeat).on('pong', heartbeat);
-          // Queue replay synchronously so subsequent appends follow it on this socket.
-          for (let index = cursor; index < eventLogEntries.length; index++) {
-            if (!authorized(client, true)) return;
-            client.send(message(eventLogEntries[index], index + 1));
+          const snapshot = eventLogEntries.length;
+          if (cursor === snapshot) return;
+          const replay = { liveBytes: 0 };
+          replays.set(client, replay);
+          let index = cursor;
+          function replayNext() {
+            if (client.readyState !== WebSocket.OPEN || !authorized(client, true)) return;
+            const frame = eventLogEntries[index];
+            if (index >= snapshot) replay.liveBytes -= Buffer.byteLength(frame);
+            index++;
+            // Wait for the write before fetching another frame from a long history.
+            client.send(frame, error => {
+              if (error) client.terminate();
+              else if (replays.has(client)) setImmediate(replayNext);
+            });
+            enforceBacklogLimit(client);
+            if (index === eventLogEntries.length) replays.delete(client);
           }
+          replayNext();
         });
       });
     }

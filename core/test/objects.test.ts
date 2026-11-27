@@ -28,7 +28,7 @@ test('a connected program stores and reads an immutable binary Object', async t 
   const path = '/objects/' + objectId;
   assert.equal((await call('PUT', path, Buffer.from('replacement'))).status, 405);
   assert.deepEqual((await call('GET', path)).body, bytes);
-  const event = (await core.events())[0];
+  const event = (await core.events(() => true))[0];
   assert.equal(event.objectId, objectId);
   assert.equal(event.name, 'photo.jpg');
   assert.equal(event.size, 3);
@@ -37,7 +37,7 @@ test('a connected program stores and reads an immutable binary Object', async t 
   assert.equal((await call("DELETE", path)).status, 204);
   assert.equal((await call("GET", path)).status, 404);
   assert.equal((await call("DELETE", path)).status, 404);
-  const events = await core.events();
+  const events = await core.events(event => event.type === 'objectDeleted');
   assert.equal(events.length, 2);
   assert.deepEqual(events[0], event);
   assert.equal(events[1].type, "objectDeleted");
