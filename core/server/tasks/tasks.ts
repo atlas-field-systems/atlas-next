@@ -120,6 +120,16 @@ export class Tasks {
     return task && this.taskView(task);
   }
 
+  gatewayState(assetId: string, gatewayId: GatewayId, reply: Reply) {
+    const owner = this.picture.gatewayFor(assetId);
+    if (!owner) return reply(404, {});
+    if (owner !== gatewayId) return reply(403, { error: 'Asset belongs to another gateway' });
+    const tasks = this.list(assetId).map(({ task: { assetId: _assetId, ...task }, requests }) => ({ task, requests }));
+    const pause = this.picture.requestedPause.get(assetId);
+    reply(200, { wantedOrder: this.queueOf(assetId).wanted, tasks,
+      settings: pause === undefined ? [] : [{ name: 'pause', value: pause }] });
+  }
+
   listForAsset(assetId: string, reply: Reply) {
     if (!this.picture.get(assetId)) return reply(404, {});
     reply(200, this.list(assetId));
@@ -230,6 +240,8 @@ export function taskRoutes(tasks: Tasks): Route[] {
         const gatewayId = requireGateway();
         return withJson(body => tasks.reportQueue(asset, gatewayId, body, reply));
       } },
+    { method: 'GET', path: /^\/assets\/([^/]+)\/state$/,
+      handle: ({ requireGateway, reply }, [, asset]) => tasks.gatewayState(asset, requireGateway(), reply) },
     { method: 'GET', path: /^\/assets\/([^/]+)\/tasks$/,
       handle: ({ reply }, [, asset]) => tasks.listForAsset(asset, reply) },
     { method: 'POST', path: /^\/tasks$/,
