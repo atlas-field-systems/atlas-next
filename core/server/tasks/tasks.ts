@@ -124,7 +124,7 @@ export class Tasks {
     const owner = this.picture.gatewayFor(assetId);
     if (!owner) return reply(404, {});
     if (owner !== gatewayId) return reply(403, { error: 'Asset belongs to another gateway' });
-    const tasks = this.list(assetId).map(({ task: { assetId: _assetId, ...task }, requests }) => ({ task, requests }));
+    const tasks = this.list(assetId).map(({ task, requests }) => ({ task, requests }));
     const pause = this.picture.requestedPause.get(assetId);
     reply(200, { wantedOrder: this.queueOf(assetId).wanted, tasks,
       settings: pause === undefined ? [] : [{ name: 'pause', value: pause }] });
