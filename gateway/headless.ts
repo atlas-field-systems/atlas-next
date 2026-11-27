@@ -38,16 +38,20 @@ function save() {
   writeFileSync(path + '.tmp', JSON.stringify({ gatewayId: state.gatewayId, assets: [...assets] }));
   renameSync(path + '.tmp', path);
 }
-async function register(route: string, body: unknown, field: 'gatewayId' | 'assetId') {
+async function post(route: string, body: BodyInit, contentType: string) {
   const response = await fetch(new URL(route, coreUrl), {
     method: 'POST', signal: AbortSignal.timeout(10000),
-    headers: { 'content-type': 'application/json', 'atlas-protocol-version': protocolVersion,
+    headers: { 'content-type': contentType, 'atlas-protocol-version': protocolVersion,
       'atlas-asset-protocol-version': protocolVersion,
       ...(apiKey && { authorization: 'Bearer ' + apiKey }),
       ...(state.gatewayId && { 'atlas-gateway-id': state.gatewayId }) },
-    body: JSON.stringify(body)
+    body
   });
-  if (!response.ok) throw new Error('Core registration failed: ' + response.status);
+  if (!response.ok) throw new Error('Core request failed: ' + response.status);
+  return response;
+}
+async function register(route: string, body: unknown, field: 'gatewayId' | 'assetId') {
+  const response = await post(route, JSON.stringify(body), 'application/json');
   const record = object(await response.json());
   const id: unknown = record[field];
   if (typeof id !== 'string') throw new Error('Invalid Core registration');
@@ -64,4 +68,16 @@ startIp(host, port, secret, async (linkIdentity, description) => {
   assets.set(linkIdentity, { assetId, description });
   save();
   return { wantedOrder: [], tasks: [], settings: [] };
-});
+}, identity => ({
+  async upload(name, bytes) {
+    const response = await post('/objects?' + new URLSearchParams({ name }), bytes, 'application/octet-stream');
+    const { objectId } = object(await response.json());
+    if (typeof objectId !== 'string') throw new Error('Invalid Core Object ID');
+    return objectId;
+  },
+  async observe(record) {
+    const asset = assets.get(identity);
+    if (!asset) throw new Error('Unknown Asset');
+    await post('/assets/' + asset.assetId + '/reports/observation', JSON.stringify(record), 'application/json');
+  }
+}));
