@@ -106,10 +106,10 @@ export function createEventLog(path: string, active: (id: string) => boolean | u
             if (path !== '/events') return reject(404);
             const ticket = consumeTicket(token);
             if (!ticket) return reject(401);
-            const status = active(ticket.id);
+            const status = active(ticket.apiKeyId);
             if (status === undefined) return reject(503);
             if (!status) return reject(401);
-            id = ticket.id;
+            id = ticket.apiKeyId;
             sessionActive = ticket.sessionActive;
             version ??= ticket.version;
           }
