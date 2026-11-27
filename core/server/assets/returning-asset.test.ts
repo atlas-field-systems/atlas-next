@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { isRecord, startTestCore } from '../testing/harness.ts';
 
 test('a restarted gateway re-presents its Asset and keeps the queued Task', async t => {
-  const core = await startTestCore(t);
-  const gateway = core.gateway();
+  const core = await startTestCore(t, undefined, ['replacement-key']);
+  const gateway = await core.registerGateway();
   const { body } = await gateway.register({ description: { commands: ['land'], settings: [], reports: [] } });
   assert.ok(body && typeof body === 'object' && 'assetId' in body && typeof body.assetId === 'string');
   const { assetId } = body;
@@ -18,7 +18,9 @@ test('a restarted gateway re-presents its Asset and keeps the queued Task', asyn
   const queue = await gateway.send(queuePath);
   assert.equal(queue.status, 200);
 
-  const restarted = core.gateway();
+  const restarted = core.client('replacement-key', { gatewayId: gateway.gatewayId });
+  assert.deepEqual(await restarted.call('/gateways/registrations', 'POST'),
+    { status: 200, body: { gatewayId: gateway.gatewayId } });
   const known = { assetId: gatewayMap.get(radioId) };
   assert.equal((await core.commandInterface.register(known)).status, 403);
   assert.equal((await restarted.register({ assetId: 'unknown' })).status, 404);
@@ -35,4 +37,5 @@ test('a restarted gateway re-presents its Asset and keeps the queued Task', asyn
   const events = await core.events(event => event.kind === 'contact' && isRecord(event.payload) && event.payload.inContact === true);
   assert.ok(!JSON.stringify(events).includes(radioId));
   assert.equal(events.filter(event => event.type === 'registration').length, 1);
+  assert.equal(events.filter(event => event.type === 'gatewayRegistration').length, 1);
 });

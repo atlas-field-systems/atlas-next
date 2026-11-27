@@ -8,16 +8,16 @@ import type { GatewayContact } from './contact.ts';
 export function registrationRoutes(picture: AssetPicture, contact: GatewayContact): Route[] {
   return [{
     method: 'POST', path: /^\/gateways\/registrations$/,
-    handle({ apiKey, reply }) {
-      const gatewayId = contact.idForRegistration(apiKey);
-      contact.register(apiKey, gatewayId, [{ type: 'gatewayRegistration', gatewayId }]);
-      reply(201, { gatewayId });
+    handle({ gatewayId, reply }) {
+      if (gatewayId) return reply(200, { gatewayId });
+      reply(201, { gatewayId: contact.register() });
     }
   }, {
     method: 'POST', path: /^\/registrations$/,
-    handle({ req, apiKey, reply, versionMismatch, withJson }) {
+    handle({ req, requireGateway, append, reply, versionMismatch, withJson }) {
       const mismatch = versionMismatch('Asset', req.headers['atlas-asset-protocol-version']);
       if (mismatch) return reply(409, mismatch);
+      const gatewayId = requireGateway();
       return withJson(registration => {
         if (registration && typeof registration === 'object' && 'assetId' in registration) {
           const { assetId } = registration;
@@ -26,7 +26,7 @@ export function registrationRoutes(picture: AssetPicture, contact: GatewayContac
           }
           // The Fieldlink judges Asset contact (D20), so re-presenting leaves it as last reported.
           if (!picture.get(assetId)) return reply(404, { error: 'Unknown Asset' });
-          if (picture.gatewayFor(assetId) !== apiKey) return reply(403, { error: 'Asset belongs to another gateway' });
+          if (picture.gatewayFor(assetId) !== gatewayId) return reply(403, { error: 'Asset belongs to another gateway' });
           return reply(200, { assetId });
         }
         const reasons = validate('registration', registration);
@@ -34,7 +34,7 @@ export function registrationRoutes(picture: AssetPicture, contact: GatewayContac
         const assetId = randomUUID();
         // The Protocol validator checked the full description before the event was accepted.
         const { description } = registration as { description: Parameters<AssetPicture['register']>[1] };
-        picture.register(assetId, description, apiKey);
+        picture.register(assetId, description, gatewayId, append);
         reply(201, { assetId });
       });
     }

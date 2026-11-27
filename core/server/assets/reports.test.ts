@@ -4,7 +4,7 @@ import { startTestCore } from '../testing/harness.ts';
 
 test('gateway reports update only the declared Asset capabilities', async t => {
   const core = await startTestCore(t);
-  const gateway = core.gateway();
+  const gateway = await core.registerGateway();
   const description = { reports: ['position', 'setting'], settings: ['pause'], commands: [] };
   const { body } = await gateway.register({ description });
   assert.ok(body && typeof body === 'object' && 'assetId' in body && typeof body.assetId === 'string');
