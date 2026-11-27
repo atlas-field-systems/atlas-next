@@ -124,10 +124,9 @@ export async function runGateway(file: string, interactive: boolean) {
     await registration;
     for (const [identity, asset] of assets) {
       watch(identity, asset.assetId);
-      if (contacts.has(identity)) {
-        void enqueue(() => reportContact(asset.assetId, true))
-          .catch(error => console.error('Could not restore Asset contact', identity, error));
-      }
+      const inContact = contacts.has(identity);
+      void enqueue(() => reportContact(asset.assetId, inContact))
+        .catch(error => console.error('Could not restore Asset contact', identity, error));
     }
   });
   function watch(identity: string, assetId: string) {

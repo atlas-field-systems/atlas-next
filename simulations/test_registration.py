@@ -77,6 +77,9 @@ def test_live_gateway_rejoins_restarted_core(tmp_path):
                 assert json.loads(await socket.recv())["kind"] == "welcome"
                 assert json.loads(await socket.recv())["kind"] == "state"
                 (original,) = picture(url, tmp_path)["assets"]
+                async with connect(link) as departing:
+                    await departing.send(hello(identity="departing"))
+                    assert json.loads(await departing.recv())["kind"] == "welcome"
             await socket.send(
                 json.dumps(
                     {
@@ -88,11 +91,12 @@ def test_live_gateway_rejoins_restarted_core(tmp_path):
             async with process("simulations/open-core.mjs", tmp_path, str(port)):
                 while True:
                     assets = picture(url, tmp_path)["assets"]
-                    if assets and assets[0]["inContact"]:
+                    if {a["inContact"] for a in assets} == {True, False}:
                         break
                     await asyncio.sleep(0.05)
-                assert assets[0]["assetId"] != original["assetId"]
-                assert assets[0]["description"] == original["description"]
+                returned = next(asset for asset in assets if asset["inContact"])
+                assert returned["assetId"] != original["assetId"]
+                assert returned["description"] == original["description"]
                 await socket.send(
                     json.dumps(
                         {
