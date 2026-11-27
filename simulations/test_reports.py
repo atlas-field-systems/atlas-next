@@ -34,6 +34,6 @@ def test_invalid_report_keeps_socket_open_and_valid_report_is_silent():
 
 
 def test_flight_changes_core_picture():
-    from flight import flight
+    from runner import execute, load
 
-    asyncio.run(run(flight))
+    asyncio.run(execute(load("flight"), {}))
