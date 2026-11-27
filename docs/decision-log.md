@@ -181,6 +181,7 @@ hold the durable results; this log points to them.
 | D171 | 2026-11-27 | What is the gateway's npm package called, and how is it published? | Not decided now. Settled when the package is built | this log |
 | D172 | 2026-11-27 | Which Simulator TUI direction (issue #42)? | C, live board: Scenarios as a table, and a running Scenario leads with an Asset table of what Core shows, then expectations and the log | this log |
 | D173 | 2026-11-27 | How is the gateway spec cut? | Thin end-to-end slices, as in issue #1: open Core setting, walking skeleton (headless gateway, IP Fieldlink, one Python quadcopter), reports, contact, Tasks, Observations and Objects, refusals, Scenario runner, Simulated Asset types, Gateway TUI, Simulator TUI. Issues #46 and #48 come before the skeleton | this log |
+| D174 | 2026-11-27 | Which Gateway TUI direction (issue #39)? | (Owner) C, tabs: Overview, Assets, Settings and Log, with tabs added or removed as needed. The Overview must show enough (Core link, Fieldlinks, recent events) that nothing important hides behind a keypress | this log |
 
 ## Open questions
 
