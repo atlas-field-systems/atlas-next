@@ -164,6 +164,11 @@ hold the durable results; this log points to them.
 | D154 | 2026-11-27 | Does the first failed expectation stop the Scenario and fail the run? | Yes | this log |
 | D155 | 2026-11-27 | Are a Scenario's settings its function parameters with defaults, shown by the Simulator TUI? | Yes | this log |
 | D156 | 2026-11-27 | Do expectations check only what Core shows, through the Core API? | Yes. They never read a Simulated Asset's own state | this log |
+| D157 | 2026-11-27 | Does a Scenario say whether it joins a live Core and gateway or starts throwaway ones (D100)? | No. Whoever runs it picks, from the Simulator TUI or a command-line option | this log |
+| D158 | 2026-11-27 | (Owner) One general Simulated Asset, or Simulated Asset types? | Types, such as a drone and a rover that move differently | this log |
+| D159 | 2026-11-27 | What does a Simulated Asset do while quiet? | Only its link is lost. It keeps running its Task, and Core sees where it got to once it is back in contact | this log |
+| D160 | 2026-11-27 | Do built-in Simulated Assets obey pause? | Yes, as Protocol defines it | this log |
+| D161 | 2026-11-27 | Several gateways in one Scenario? | One for now. The Scenario API leaves room for more | this log |
 
 ## Open questions
 
