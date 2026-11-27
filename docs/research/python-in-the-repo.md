@@ -2,7 +2,7 @@
 
 Research for issue #40. Question: how Python fits into this TypeScript-on-Node monorepo for a new root folder `simulations/` (ADR-0015, ADR-0020, D96, D101, D105).
 
-Status: research only. Every recommendation here is **proposed**. Only the owner decides.
+Status: decided. The owner adopted these recommendations and answered the open questions (D130 to D135 in `docs/decision-log.md`). "Proposed" below is kept as written at research time.
 
 Checked on 2026-11-27. Versions come from the PyPI JSON API (`https://pypi.org/pypi/<name>/json`) on that date. "Tried" means run in a throwaway project against this repo's real `protocol/definitions/`, using uv 0.13.10 on Linux.
 
@@ -152,13 +152,13 @@ uv run --project simulations --locked pytest
 - For example `pipx install ruff`, system Python, a separate `requirements-dev.txt`.
 - No lockfile for tools, versions drift between machines and CI. Not recommended.
 
-### Open questions for the owner
+### Owner's answers
 
-- Pin Python 3.14, or wait and start on 3.15?
-- Option A (one job, skip locally without uv) or Option B (separate CI job)?
-- Should a missing uv locally skip silently, as Docker does, or fail `npm run check`?
-- Formatter check (`ruff format --check`) on, given TS has no formatter check?
-- Snapshot tests for the Simulator TUI: skip for now, as proposed above?
+- Python 3.14, not 3.15 (D131).
+- Option A: one script inside `npm run check` (D132).
+- Missing uv skips locally, as Docker does. CI never skips (D133).
+- `ruff format --check` is on (D134).
+- No snapshot tests for now. Pilot tests only (D135).
 
 ## Sources
 
