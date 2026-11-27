@@ -4,11 +4,11 @@ Run these commands from `simulations/` with Node dependencies installed at the r
 uv run python tui.py
 uv run python runner.py --help
 uv run python runner.py registration
-uv run python runner.py registration --core https://localhost:8443 --gateway ws://localhost:9000 --ca cert.pem
+uv run python runner.py registration --core https://localhost:8443 --gateway ws://127.0.0.1:8765 --ca "$HOME/.atlas/cert.pem"
 ```
 
 Omitting both endpoints starts a temporary open Core and gateway. For a protected live run, supply the Operator's program key and session through `ATLAS_API_KEY` and `ATLAS_SESSION`. Set the IP Fieldlink secret through `ATLAS_GATEWAY_SECRET`.
 
-Put each Scenario in `scenarios/<name>.py` as an async function of the same name. The first parameter receives the run. Give remaining parameters defaults to expose them as command options. For example, `expected_type="quadcopter"` becomes `--expected-type quadcopter`. Strings use plain text and other settings use JSON. Use `run.operator.expect(name, predicate)` to check the current Core picture. Pass `timeout=8` to retry for up to eight seconds and `path=...` to check another Core endpoint. Use `run.operator.check(name, passed)` for values already observed through the Core API, including events. The first failed expectation ends the run and reports its name. Check gateway frames separately as protocol errors.
+Put each Scenario in `scenarios/<name>.py` as an async function of the same name. The first parameter receives the run. Give remaining parameters defaults to expose them as command options. For example, `expected_type="quadcopter"` becomes `--expected-type quadcopter`. Strings use plain text and other settings use JSON. Use `run.operator.expect(name, predicate)` to check the current Core picture. Pass `timeout=8` to poll for up to eight seconds, including while Core is restarting. The predicate may run after each successful read, so keep it free of side effects. Use `path=...` to check another Core endpoint. Use `run.operator.check(name, passed)` for values already observed through the Core API, including events. The first failed expectation ends the run and reports its name. Check gateway frames separately as protocol errors.
 
 Select CI Scenarios by adding their runner commands to `scripts/check-python.sh`.

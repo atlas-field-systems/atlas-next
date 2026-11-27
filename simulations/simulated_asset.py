@@ -216,12 +216,23 @@ class SimulatedAsset:
         )
 
     async def apply(self, state):
-        for setting in state["settings"]:
-            if setting["name"] == "pause" and setting["value"] != self.confirmed_pause:
-                self.paused = self.confirmed_pause = setting["value"]
-                if self.paused:
-                    await self.report_position()
-                await self.send("report", {"kind": "setting", "payload": setting})
+        pause = next((s for s in state["settings"] if s["name"] == "pause"), None)
+        if pause is None:
+            # A fresh Core has no request. Publish the Asset's actual state.
+            self.confirmed_pause = None
+            if "pause" in self.greeting["description"]["settings"]:
+                await self.send(
+                    "report",
+                    {
+                        "kind": "setting",
+                        "payload": {"name": "pause", "value": self.paused},
+                    },
+                )
+        elif pause["value"] != self.confirmed_pause:
+            self.paused = self.confirmed_pause = pause["value"]
+            if self.paused:
+                await self.report_position()
+            await self.send("report", {"kind": "setting", "payload": pause})
         self.commands = {}
         for item in state["tasks"]:
             task = item["task"]
@@ -352,11 +363,15 @@ class SimulatedAsset:
                     await self.apply(frame["record"])
                 elif frame["kind"] == "error" and frame["record"]["reasons"] in (
                     ["Core run changed"],
+                    ["Unknown gateway"],
                     ["Unknown Asset"],
                     ["Unknown Task for this Asset"],
                 ):
                     # A new Core run invalidates transfers already in flight.
-                    if frame["record"]["reasons"] == ["Core run changed"]:
+                    if frame["record"]["reasons"] in (
+                        ["Core run changed"],
+                        ["Unknown gateway"],
+                    ):
                         for stored in self.uploads.values():
                             if not stored.done():
                                 stored.set_exception(
