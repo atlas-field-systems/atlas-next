@@ -1,4 +1,4 @@
-import { receiveFrames, type ObservationSink } from './observations.ts';
+import { receiveAssetFrames, type AssetFrameSink } from './asset-frames.ts';
 import type { AssetState } from './task-sync.ts';
 import { WebSocket, WebSocketServer } from 'ws';
 import { versionMismatch } from '../core/server/http/version.ts';
@@ -6,9 +6,8 @@ import { isObject } from './json.ts';
 
 export function startIp(host: string, port: number, secret: string,
   registerAsset: (identity: string, description: unknown) => Promise<void>,
-  report: (identity: string, kind: unknown, record: unknown) => Promise<string[]>,
   subscribe: (identity: string, deliver: (state: AssetState) => void, signal: AbortSignal) => void,
-  observations: (identity: string) => ObservationSink) {
+  sink: (identity: string) => AssetFrameSink) {
   const server = new WebSocketServer({ host, port, maxPayload: 0 });
   server.on('listening', () => console.log(JSON.stringify(server.address())));
   let pending = Promise.resolve();
@@ -38,7 +37,7 @@ export function startIp(host: string, port: number, secret: string,
         socket.off('message', beforeWelcome);
         const session = new AbortController();
         socket.once('close', () => session.abort());
-        receiveFrames(socket, observations(linkIdentity), (kind, record) => report(linkIdentity, kind, record));
+        receiveAssetFrames(socket, sink(linkIdentity));
         socket.send(JSON.stringify({ kind: 'welcome', record: {} }));
         subscribe(linkIdentity, state => socket.send(JSON.stringify({ kind: 'state', record: state })), session.signal);
       }).catch(error => {

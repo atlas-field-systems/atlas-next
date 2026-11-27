@@ -71,40 +71,41 @@ startIp(host, port, secret, async (linkIdentity, description) => {
   const assetId = await register('/registrations', known ? { assetId: known.assetId } : { description }, 'assetId');
   assets.set(linkIdentity, { assetId, description });
   save();
-}, async (identity, frameKind, record) => {
-  if (!isObject(record) || 'assetId' in record) return ['Invalid Asset record'];
-  const asset = assets.get(identity);
-  if (!asset) return ['Unknown Asset'];
-  let response: Response;
-  if (frameKind === 'queue') {
-    const reasons = validate('taskQueue', { ...record, assetId: asset.assetId });
-    if (reasons.length) return reasons;
-    response = await post('/assets/' + asset.assetId + '/queue/reports', record);
-  } else if (frameKind === 'taskState') {
-    const reasons = validate('taskStateReport', record);
-    if (reasons.length) return reasons;
-    const { taskId, ...body } = record;
-    if (typeof taskId !== 'string') return ['Invalid Task ID'];
-    const taskPath = '/tasks/' + encodeURIComponent(taskId);
-    const lookup = await fetch(new URL(taskPath, coreUrl), { headers: headers(), signal: AbortSignal.timeout(10000) });
-    if (!lookup.ok || object(object(await lookup.json()).task).assetId !== asset.assetId) {
-      return ['Unknown Task for this Asset'];
-    }
-    response = await post(taskPath + '/reports', body);
-  } else if (frameKind === 'report') {
-    const { kind, payload } = record;
-    if (kind !== 'position' && kind !== 'battery' && kind !== 'setting') return ['Unsupported report kind'];
-    const reasons = validate(kind, payload);
-    if (reasons.length) return reasons;
-    response = await post('/assets/' + asset.assetId + '/reports/' + kind, payload);
-  } else return ['Unknown frame kind'];
-  if (response.ok) return [];
-  const result = object(await response.json());
-  return [typeof result.error === 'string' ? result.error : 'Core rejected report'];
 }, (identity, deliver, signal) => {
   const asset = assets.get(identity);
   if (asset) subscribe(asset.assetId, deliver, signal);
 }, identity => ({
+  async report(frameKind, record) {
+    if (!isObject(record) || 'assetId' in record) return ['Invalid Asset record'];
+    const asset = assets.get(identity);
+    if (!asset) return ['Unknown Asset'];
+    let response: Response;
+    if (frameKind === 'queue') {
+      const reasons = validate('taskQueue', { ...record, assetId: asset.assetId });
+      if (reasons.length) return reasons;
+      response = await post('/assets/' + asset.assetId + '/queue/reports', record);
+    } else if (frameKind === 'taskState') {
+      const reasons = validate('taskStateReport', record);
+      if (reasons.length) return reasons;
+      const { taskId, ...body } = record;
+      if (typeof taskId !== 'string') return ['Invalid Task ID'];
+      const taskPath = '/tasks/' + encodeURIComponent(taskId);
+      const lookup = await fetch(new URL(taskPath, coreUrl), { headers: headers(), signal: AbortSignal.timeout(10000) });
+      if (!lookup.ok || object(object(await lookup.json()).task).assetId !== asset.assetId) {
+        return ['Unknown Task for this Asset'];
+      }
+      response = await post(taskPath + '/reports', body);
+    } else if (frameKind === 'report') {
+      const { kind, payload } = record;
+      if (kind !== 'position' && kind !== 'battery' && kind !== 'setting') return ['Unsupported report kind'];
+      const reasons = validate(kind, payload);
+      if (reasons.length) return reasons;
+      response = await post('/assets/' + asset.assetId + '/reports/' + kind, payload);
+    } else return ['Unknown frame kind'];
+    if (response.ok) return [];
+    const result = object(await response.json());
+    return [typeof result.error === 'string' ? result.error : 'Core rejected report'];
+  },
   async upload(name, bytes) {
     const response = await fetch(new URL('/objects?' + new URLSearchParams({ name }), coreUrl), {
       method: 'POST', signal: AbortSignal.timeout(10000),
