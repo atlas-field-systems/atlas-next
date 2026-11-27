@@ -1,3 +1,5 @@
+import { json } from 'node:stream/consumers';
+import { isUnknownGateway } from './outbox.ts';
 import { WebSocket } from 'ws';
 import { isDeepStrictEqual } from 'node:util';
 import { isObject } from './json.ts';
@@ -11,24 +13,31 @@ export interface AssetState {
 // Subscribe before reading the initial snapshot. A change during a read schedules another
 // read, so a reconnect or registration racing a Core update always converges.
 export function taskSync(coreUrl: string, headers: () => Record<string, string>, contact: (online: boolean) => void,
-  unknownGateway: () => Promise<void>) {
+  unknownGateway: (run: string) => Promise<void>) {
   const listeners = new Map<string, Set<() => void>>();
   function listen() {
-    const events = new WebSocket(new URL('/events', coreUrl), { headers: headers() });
-    let recovering: Promise<void> | undefined;
-    events.on('unexpected-response', (_request, response) => {
-      if (response.statusCode === 404) recovering = unknownGateway();
-      response.destroy();
-      events.terminate();
+    const requestHeaders = headers();
+    const events = new WebSocket(new URL('/events', coreUrl), { headers: requestHeaders });
+    events.on('unexpected-response', async (_request, response) => {
+      try {
+        const run = requestHeaders['atlas-gateway-id'];
+        if (run && response.statusCode === 404 && isUnknownGateway(await json(response))) {
+          await unknownGateway(run);
+        }
+      } catch (error) {
+        console.error('Core event reconnect failed', error);
+      } finally {
+        response.destroy();
+        events.terminate();
+      }
     });
     const refreshAll = () => {
       for (const group of listeners.values()) for (const refresh of group) refresh();
     };
     events.on('open', () => { contact(true); refreshAll(); });
     events.on('error', () => events.terminate());
-    events.on('close', async () => {
+    events.on('close', () => {
       contact(false);
-      try { await recovering; } catch (error) { console.error('Core recovery failed', error); }
       setTimeout(listen, 500).unref();
     });
     events.on('message', data => {

@@ -3,10 +3,11 @@ import json
 import ssl
 from contextlib import AsyncExitStack
 
+import pytest
 from websockets.asyncio.client import connect
 
 from operator_client import Operator
-from scenario import core, gateway, hello
+from scenario import core, gateway, hello, process
 from scenarios._tasks import expect_value
 
 
@@ -78,5 +79,83 @@ globalThis.fetch = async (url, init) => {
                     assert (
                         asset["assetId"] == json.loads(accepted.read_text())["assetId"]
                     )
+
+    asyncio.run(asyncio.wait_for(scenario(), 30))
+
+
+@pytest.mark.parametrize(
+    "stale_frame",
+    [
+        {
+            "kind": "taskState",
+            "record": {
+                "taskId": "12521f57-3c8c-4c77-a53a-34ca0db6d087",
+                "state": "done",
+            },
+        },
+        {"kind": "report", "record": {"kind": "battery", "payload": {"percent": 81}}},
+    ],
+    ids=["task-lookup", "report-write"],
+)
+def test_http_detects_fresh_core_while_event_socket_is_offline(
+    tmp_path, monkeypatch, stale_frame
+):
+
+    destination = tmp_path / "http-port"
+    hook = tmp_path / "route-http.mjs"
+    hook.write_text("""
+import { existsSync, readFileSync } from 'node:fs';
+const send = globalThis.fetch;
+globalThis.fetch = (input, options) => {
+  const url = new URL(input);
+  if (existsSync(process.env.HTTP_PORT)) url.port = readFileSync(process.env.HTTP_PORT, 'utf8');
+  return send(url, options);
+};
+""")
+    monkeypatch.setenv("NODE_OPTIONS", f"--import={hook.as_uri()}")
+    monkeypatch.setenv("HTTP_PORT", str(destination))
+
+    async def scenario():
+        async with AsyncExitStack() as clients:
+            async with core(tmp_path) as url:
+                link = await clients.enter_async_context(gateway(tmp_path, url))
+                socket = await clients.enter_async_context(connect(link))
+                await socket.send(hello())
+                assert json.loads(await socket.recv())["kind"] == "welcome"
+                assert json.loads(await socket.recv())["kind"] == "state"
+            # The event socket keeps reconnecting to the closed port.
+            async with process("simulations/open-core.mjs", tmp_path) as port:
+                destination.write_text(str(port))
+                await socket.send(json.dumps(stale_frame))
+                while (frame := json.loads(await socket.recv()))["kind"] == "state":
+                    pass
+                assert frame["record"]["reasons"] == ["Core run changed"]
+                operator = Operator(
+                    f"https://127.0.0.1:{port}",
+                    ssl.create_default_context(cafile=tmp_path / "cert.pem"),
+                )
+                await expect_value(
+                    operator,
+                    "/picture",
+                    lambda picture: [a["inContact"] for a in picture["assets"]],
+                    [True],
+                )
+
+                (asset,) = (await operator.picture())["assets"]
+                assert "battery" not in asset["reports"]
+                await socket.send(
+                    json.dumps(
+                        {
+                            "kind": "report",
+                            "record": {"kind": "battery", "payload": {"percent": 65}},
+                        }
+                    )
+                )
+                await expect_value(
+                    operator,
+                    "/picture",
+                    lambda picture: picture["assets"][0]["reports"].get("battery"),
+                    {"percent": 65},
+                )
 
     asyncio.run(asyncio.wait_for(scenario(), 30))

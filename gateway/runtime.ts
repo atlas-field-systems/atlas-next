@@ -2,7 +2,7 @@ import { readSettings } from './settings.ts';
 import { terminal } from './terminal.ts';
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
-import { coreFetch, outbox, unavailable } from './outbox.ts';
+import { coreFetch, outbox, unavailable, UnknownGateway } from './outbox.ts';
 import { taskSync, type AssetState } from './task-sync.ts';
 import { startIp } from './ip.ts';
 import { protocolVersion, validate } from '@atlas/protocol';
@@ -57,9 +57,11 @@ export async function runGateway(file: string, interactive: boolean) {
     });
   }
   async function register(route: string, body: unknown, field: 'gatewayId' | 'assetId', key?: string): Promise<string> {
-    const response = await post(route, body, state.gatewayId, key);
-    if (field === 'gatewayId' && state.gatewayId && response.status === 404
-        && object(await response.json()).error === 'Unknown gateway') {
+    let response: Response;
+    try {
+      response = await post(route, body, state.gatewayId, key);
+    } catch (error) {
+      if (!(error instanceof UnknownGateway) || field !== 'gatewayId') throw error;
       delete state.gatewayId;
       return register(route, body, field);
     }
@@ -73,7 +75,7 @@ export async function runGateway(file: string, interactive: boolean) {
   const cached = new Map<string, AssetState>();
   const receivers = new Map<string, (value: AssetState) => void>();
   const watches = new Map<string, AbortController>();
-  const enqueue = outbox(() => state.gatewayId, () => registration);
+  const enqueue = outbox(() => state.gatewayId, () => registration, recoverRun);
   let connected = false;
   let ipStatus = 'waiting for Core';
   const event = interactive ? terminal(file, () => ({
@@ -142,7 +144,7 @@ export async function runGateway(file: string, interactive: boolean) {
         await identify(starting);
         return;
       } catch (error) {
-        if (!interactive && !unavailable(error)) throw error;
+        if (!interactive && !unavailable(error) && !(error instanceof UnknownGateway)) throw error;
         event('Core registration failed, retrying');
         await new Promise(resolve => setTimeout(resolve, 1000));
       }
@@ -154,16 +156,23 @@ export async function runGateway(file: string, interactive: boolean) {
     if (connected === online) return;
     connected = online;
     event(online ? 'Core connected' : 'Core disconnected');
-  }, async () => {
-    registration = recover();
-    await registration;
+  }, recoverRun);
+  let recovery: Promise<void> | undefined;
+  function recoverRun(run: string) {
+    if (recovery) return recovery;
+    if (run !== state.gatewayId) return registration;
+    registration = recovery = restore().finally(() => { recovery = undefined; });
+    return recovery;
+  }
+  async function restore() {
+    await recover();
     for (const [identity, asset] of assets) {
       watch(identity, asset.assetId);
       const inContact = contacts.has(identity);
       void enqueue((run, key) => reportContact(asset.assetId, inContact, run, key))
         .catch(error => console.error('Could not restore Asset contact', identity, error));
     }
-  });
+  }
   function watch(identity: string, assetId: string) {
     if (watches.has(identity)) return;
     const controller = new AbortController();
@@ -186,8 +195,15 @@ export async function runGateway(file: string, interactive: boolean) {
     if (known && !isDeepStrictEqual(known.description, description)) throw new Error('Asset description changed');
     if (known && cached.has(linkIdentity)) return;
     const run = state.gatewayId;
-    const assetId = known ? await register('/registrations', { assetId: known.assetId }, 'assetId')
-      : await createAsset(linkIdentity, description);
+    let assetId: string;
+    try {
+      assetId = known ? await register('/registrations', { assetId: known.assetId }, 'assetId')
+        : await createAsset(linkIdentity, description);
+    } catch (error) {
+      if (!(error instanceof UnknownGateway) || !run) throw error;
+      await recoverRun(run);
+      throw new Error('Core run changed');
+    }
     if (state.gatewayId !== run) throw new Error('Core run changed');
     watch(linkIdentity, assetId);
   }, async (identity, inContact) => {

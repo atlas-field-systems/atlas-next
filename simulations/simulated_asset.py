@@ -286,7 +286,9 @@ class SimulatedAsset:
                 if error is None:
                     await self.finish(self.active, "done")
                 else:
-                    await self.finish(self.active, "failed", reason=str(error))
+                    await self.finish(
+                        self.active, "failed", reason=str(error) or type(error).__name__
+                    )
                 continue
             moving = self.movement is not None and not self.paused
             circling = (
