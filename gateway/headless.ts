@@ -38,8 +38,8 @@ function save() {
   writeFileSync(path + '.tmp', JSON.stringify({ gatewayId: state.gatewayId, assets: [...assets] }));
   renameSync(path + '.tmp', path);
 }
-async function register(route: string, body: unknown, field: 'gatewayId' | 'assetId') {
-  const response = await fetch(new URL(route, coreUrl), {
+async function post(route: string, body: unknown) {
+  return fetch(new URL(route, coreUrl), {
     method: 'POST', signal: AbortSignal.timeout(10000),
     headers: { 'content-type': 'application/json', 'atlas-protocol-version': protocolVersion,
       'atlas-asset-protocol-version': protocolVersion,
@@ -47,6 +47,9 @@ async function register(route: string, body: unknown, field: 'gatewayId' | 'asse
       ...(state.gatewayId && { 'atlas-gateway-id': state.gatewayId }) },
     body: JSON.stringify(body)
   });
+}
+async function register(route: string, body: unknown, field: 'gatewayId' | 'assetId') {
+  const response = await post(route, body);
   if (!response.ok) throw new Error('Core registration failed: ' + response.status);
   const record = object(await response.json());
   const id: unknown = record[field];
@@ -64,4 +67,16 @@ startIp(host, port, secret, async (linkIdentity, description) => {
   assets.set(linkIdentity, { assetId, description });
   save();
   return { wantedOrder: [], tasks: [], settings: [] };
+}, async (identity, record) => {
+  if (!isObject(record) || 'assetId' in record) return ['Invalid report'];
+  const { kind, payload } = record;
+  if (kind !== 'position' && kind !== 'battery' && kind !== 'setting') return ['Unsupported report kind'];
+  const asset = assets.get(identity);
+  if (!asset) return ['Unknown Asset'];
+  const reasons = validate(kind, payload);
+  if (reasons.length) return reasons;
+  const response = await post('/assets/' + asset.assetId + '/reports/' + kind, payload);
+  if (response.ok) return [];
+  const result = object(await response.json());
+  return [typeof result.error === 'string' ? result.error : 'Core rejected report'];
 });
