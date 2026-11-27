@@ -50,7 +50,15 @@ export function taskSync(coreUrl: string, headers: Record<string, string>) {
           const record: unknown = await response.json();
           if (!isObject(record) || !Array.isArray(record.wantedOrder) || !Array.isArray(record.tasks)
               || !Array.isArray(record.settings)) throw new Error('Invalid Core Asset state');
-          const next = { wantedOrder: record.wantedOrder, tasks: record.tasks, settings: record.settings };
+          const tasks = record.tasks.map((entry: unknown) => {
+            if (!isObject(entry) || !isObject(entry.task) || entry.task.assetId !== assetId) {
+              throw new Error('Invalid Core Task');
+            }
+            // The Asset knows its link identity. The gateway owns its Core ID (D117).
+            const { assetId: _assetId, ...task } = entry.task;
+            return { task, requests: entry.requests };
+          });
+          const next = { wantedOrder: record.wantedOrder, tasks, settings: record.settings };
           if (!signal.aborted && !isDeepStrictEqual(previous, next)) deliver(next);
           previous = next;
         }
