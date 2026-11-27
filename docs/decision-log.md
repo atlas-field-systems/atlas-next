@@ -158,9 +158,15 @@ hold the durable results; this log points to them.
 | D148 | 2026-11-27 | What if a gateway presents a gateway ID Core does not know? | Core replies "unknown gateway". The gateway registers again for a new ID, then its Assets register again (D7) | ADR-0021 |
 | D149 | 2026-11-27 | What if two gateways send the same gateway ID? | Core does not check. The same ID is the same gateway; copying a gateway's saved files is a setup mistake | ADR-0021 |
 | D150 | 2026-11-27 | Does "API keys never identify callers" get its own ADR? | Yes, separate from the open-run ADR | ADR-0021 |
+| D151 | 2026-11-27 | Is a Scenario one async Python function that reads top to bottom like a timeline? | Yes | this log |
+| D152 | 2026-11-27 | Do Simulated Assets run the D99 behavior by default, with a Scenario able to replace or wrap it per Command? | Yes | this log |
+| D153 | 2026-11-27 | Do Scenarios run in real time? | Yes, for now. CI Scenarios stay short. Faster-than-real time for larger CI runs is left open | this log |
+| D154 | 2026-11-27 | Does the first failed expectation stop the Scenario and fail the run? | Yes | this log |
+| D155 | 2026-11-27 | Are a Scenario's settings its function parameters with defaults, shown by the Simulator TUI? | Yes | this log |
+| D156 | 2026-11-27 | Do expectations check only what Core shows, through the Core API? | Yes. They never read a Simulated Asset's own state | this log |
 
 ## Open questions
 
 | # | Question | Blocks |
 | --- | --- | --- |
-| (none) | | |
+| Q151 | Should larger CI runs use faster-than-real time (D153)? Needs a fake clock in Core and the gateway | Nothing yet |
