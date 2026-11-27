@@ -1,19 +1,14 @@
 import asyncio
-from uuid import uuid4
+import json
 
-from scenarios._tasks import expect_state, expect_value, ids, new_id, task
-from simulated_asset import simulated_asset
+from scenarios._tasks import expect_state, expect_value, registered_asset, task
 
 ASSETS = "rover"
 
 
 async def reconnect(run):
     operator = run.operator
-    before = await ids(operator)
-    async with simulated_asset(
-        run.gateway, asset_type="rover", secret=run.secret, link_identity=str(uuid4())
-    ) as rover:
-        asset_id = await new_id(operator, before)
+    async with registered_asset(run, "rover") as (asset_id, rover):
 
         def asset(picture):
             return next(a for a in picture["assets"] if a["assetId"] == asset_id)
@@ -29,14 +24,23 @@ async def reconnect(run):
         await expect_value(operator, "/picture", lambda p: asset(p)["inContact"], False)
         last_position = asset(await operator.picture())["reports"]["position"]
         assert last_position["latitude"] < destination
-        async with asyncio.timeout(8):
-            while rover.position[0] != destination:
-                await asyncio.sleep(0.05)
+        # Keep the link down long enough for the rover's 11 m drive at 5 m/s.
+        await asyncio.sleep(3)
         assert asset(await operator.picture())["reports"]["position"] == last_position
         row = await operator.request(path)
         assert row["stale"] and row["task"]["state"] == "running"
 
-        await rover.reconnect()
+        async with operator.events() as events:
+            await rover.reconnect()
+            async with asyncio.timeout(8):
+                while True:
+                    event = json.loads(await events.recv())
+                    if (
+                        event.get("assetId") == asset_id
+                        and event.get("kind") == "position"
+                    ):
+                        assert event["payload"]["latitude"] == destination
+                        break
         await expect_value(
             operator,
             path,

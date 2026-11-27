@@ -1,5 +1,5 @@
-from scenarios._tasks import expect_state, task
-from scenarios.asset_types import row, vehicle
+from scenarios._tasks import expect_state, registered_asset, task
+from scenarios.asset_types import row
 from simulated_asset import Movement
 
 ASSETS = "2 quadcopters"
@@ -17,8 +17,14 @@ async def command_overrides(run):
 
     operator = run.operator
     async with (
-        vehicle(run, "quadcopter", overrides={"takeoff": replacement}) as (first, _),
-        vehicle(run, "quadcopter", overrides={"takeoff": wrapper}) as (second, _),
+        registered_asset(run, "quadcopter", overrides={"takeoff": replacement}) as (
+            first,
+            _,
+        ),
+        registered_asset(run, "quadcopter", overrides={"takeoff": wrapper}) as (
+            second,
+            _,
+        ),
     ):
         for asset, altitude in [(first, 3), (second, 12)]:
             path = await task(operator, asset, {"name": "takeoff"})

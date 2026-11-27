@@ -73,7 +73,11 @@ export async function runGateway(file: string, interactive: boolean) {
     }))
   })) : () => {};
   const pendingRegistrations = new Set<string>();
-  async function identify() {
+  async function reportContact(assetId: string, inContact: boolean) {
+    const response = await post('/assets/' + assetId + '/reports/contact', { inContact });
+    if (!response.ok) throw new Error('Core contact report failed: ' + response.status);
+  }
+  async function identify(starting: boolean) {
     const previous = state.gatewayId;
     state.gatewayId = await register('/gateways/registrations', {}, 'gatewayId');
     if (previous !== state.gatewayId) {
@@ -88,11 +92,19 @@ export async function runGateway(file: string, interactive: boolean) {
       pendingRegistrations.delete(identity);
     }
     save();
+    if (starting) {
+      // The new process has no Asset sockets. Core may still have the old process's last contact report.
+      for (const { assetId } of assets.values()) {
+        const response = await coreFetch(new URL('/assets/' + assetId, coreUrl), { headers: headers() });
+        if (!response.ok) throw new Error('Core Asset read failed: ' + response.status);
+        if (object(await response.json()).inContact !== false) await reportContact(assetId, false);
+      }
+    }
   }
-  async function recover() {
+  async function recover(starting = false) {
     while (true) {
       try {
-        await identify();
+        await identify(starting);
         return;
       } catch (error) {
         if (!interactive && !unavailable(error)) throw error;
@@ -101,7 +113,7 @@ export async function runGateway(file: string, interactive: boolean) {
       }
     }
   }
-  let registration = recover();
+  let registration = recover(true);
   await registration;
   const subscribe = taskSync(coreUrl, headers, online => {
     if (connected === online) return;
@@ -113,7 +125,7 @@ export async function runGateway(file: string, interactive: boolean) {
     for (const [identity, asset] of assets) {
       watch(identity, asset.assetId);
       if (contacts.has(identity)) {
-        void enqueue(() => post('/assets/' + asset.assetId + '/reports/contact', { inContact: true }))
+        void enqueue(() => reportContact(asset.assetId, true))
           .catch(error => console.error('Could not restore Asset contact', identity, error));
       }
     }
@@ -138,6 +150,7 @@ export async function runGateway(file: string, interactive: boolean) {
     await registration;
     const known = assets.get(linkIdentity);
     if (known && !isDeepStrictEqual(known.description, description)) throw new Error('Asset description changed');
+    if (known && cached.has(linkIdentity)) return;
     const assetId = await register('/registrations', known ? { assetId: known.assetId } : { description }, 'assetId');
     assets.set(linkIdentity, { assetId, description });
     watch(linkIdentity, assetId);
@@ -148,8 +161,7 @@ export async function runGateway(file: string, interactive: boolean) {
     if (inContact) contacts.add(identity);
     else contacts.delete(identity);
     event(identity + (inContact ? ' in contact' : ' out of contact'));
-    const response = await enqueue(() => post('/assets/' + asset.assetId + '/reports/contact', { inContact }));
-    if (!response.ok) throw new Error('Core contact report failed: ' + response.status);
+    await enqueue(() => reportContact(asset.assetId, inContact));
   }, (identity, deliver, signal) => {
     receivers.set(identity, deliver);
     const current = cached.get(identity);
@@ -202,10 +214,13 @@ export async function runGateway(file: string, interactive: boolean) {
       return objectId;
     },
     async observe(record) {
+      const reasons = validate('observation', record);
+      if (reasons.length) return reasons;
       const asset = assets.get(identity);
       if (!asset) throw new Error('Unknown Asset');
       const response = await enqueue(() => post('/assets/' + asset.assetId + '/reports/observation', record));
       if (!response.ok) throw new Error('Core observation failed: ' + response.status);
+      return [];
     }
   }), address => {
     ipStatus = 'listening on ' + address.address + ':' + address.port;

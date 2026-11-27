@@ -5,7 +5,7 @@ from urllib.parse import urlsplit
 
 from websockets.asyncio.client import connect
 
-from scenario import VERSION, core, gateway, hello
+from scenario import VERSION, core, gateway, hello, picture
 
 
 def test_outage_replays_asset_frames_and_contact_in_order(tmp_path):
@@ -44,13 +44,24 @@ def test_outage_replays_asset_frames_and_contact_in_order(tmp_path):
             async with await asyncio.start_server(proxy, "127.0.0.1", 0) as relay:
                 port = relay.sockets[0].getsockname()[1]
                 async with gateway(tmp_path, f"https://127.0.0.1:{port}") as link:
-                    async with connect(link) as socket:
-                        await socket.send(hello())
-                        assert json.loads(await socket.recv())["kind"] == "welcome"
-                        assert json.loads(await socket.recv())["kind"] == "state"
+                    async with connect(link) as original, connect(link) as socket:
+                        await original.send(hello())
+                        assert json.loads(await original.recv())["kind"] == "welcome"
+                        cached_state = json.loads(await original.recv())
+                        assert cached_state["kind"] == "state"
+                        await original.close()
+                        while (
+                            picture(url, tmp_path)["assets"][0]["inContact"]
+                            is not False
+                        ):
+                            await asyncio.sleep(0.01)
                         online = False
                         for client in clients:
                             client.close()
+                        # The returning Asset gets its state before the Core link recovers.
+                        await socket.send(hello())
+                        assert json.loads(await socket.recv())["kind"] == "welcome"
+                        assert json.loads(await socket.recv()) == cached_state
                         for percent in (35, 34):
                             await socket.send(
                                 json.dumps(
@@ -87,17 +98,18 @@ def test_outage_replays_asset_frames_and_contact_in_order(tmp_path):
                         additional_headers={"atlas-protocol-version": VERSION},
                     ) as events:
                         records = []
+                        contacts = []
                         async for data in events:
                             event = json.loads(data)
                             if event.get("kind") == "battery":
                                 records.append(event["payload"]["percent"])
-                            if (
-                                event.get("kind") == "contact"
-                                and not event["payload"]["inContact"]
-                            ):
-                                break
+                            if event.get("kind") == "contact":
+                                contacts.append(event["payload"]["inContact"])
+                                if records and not contacts[-1]:
+                                    break
                         else:
                             raise AssertionError("Missing disconnect report")
                         assert records == [35, 34]
+                        assert contacts[-2:] == [True, False]
 
     asyncio.run(asyncio.wait_for(scenario(), 30))

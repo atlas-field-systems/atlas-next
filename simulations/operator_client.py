@@ -5,6 +5,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from urllib.request import Request, urlopen
 
+from websockets.asyncio.client import connect
+
 from scenario import VERSION
 
 
@@ -46,6 +48,16 @@ class Operator:
                 return json.loads(raw) if raw else None
 
         return await asyncio.to_thread(read)
+
+    def events(self):
+        headers = {"Atlas-Protocol-Version": VERSION}
+        if self.key:
+            headers["Authorization"] = f"Bearer {self.key}"
+        return connect(
+            self.url.rstrip("/").replace("https://", "wss://", 1) + "/events",
+            ssl=self.tls,
+            additional_headers=headers,
+        )
 
     async def picture(self):
         picture = await self.request("/picture")

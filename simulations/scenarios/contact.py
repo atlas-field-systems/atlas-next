@@ -4,7 +4,7 @@ from uuid import uuid4
 from websockets.asyncio.client import connect
 
 from scenario import hello
-from scenarios._tasks import expect_value, ids, new_id
+from scenarios._tasks import expect_value, ids, socket_asset_id
 
 ASSETS = "quadcopter"
 
@@ -23,7 +23,7 @@ async def contact(run, timeout=30):
     async with connect(run.gateway) as first:
         await first.send(json.dumps(greeting))
         await first.recv()
-        asset_id = await new_id(operator, before)
+        asset_id = await socket_asset_id(operator, before, first)
         path = f"/assets/{asset_id}/tasks"
         task = await operator.send_task(asset_id, {"name": "land"})
         task_id = task["taskId"]

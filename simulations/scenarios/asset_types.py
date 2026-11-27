@@ -1,23 +1,6 @@
-from contextlib import asynccontextmanager
-from uuid import uuid4
-
-from scenarios._tasks import expect_state, expect_value, ids, new_id, task
-from simulated_asset import simulated_asset
+from scenarios._tasks import expect_state, expect_value, registered_asset, task
 
 ASSETS = "rover, sensor"
-
-
-@asynccontextmanager
-async def vehicle(run, kind, **options):
-    before = await ids(run.operator)
-    async with simulated_asset(
-        run.gateway,
-        asset_type=kind,
-        secret=run.secret,
-        link_identity=str(uuid4()),
-        **options,
-    ) as client:
-        yield await new_id(run.operator, before), client
 
 
 def row(picture, asset):
@@ -26,7 +9,7 @@ def row(picture, asset):
 
 async def asset_types(run):
     operator = run.operator
-    async with vehicle(run, "rover") as (rover, _):
+    async with registered_asset(run, "rover") as (rover, _):
         description = row(await operator.picture(), rover)["description"]
         assert set(description["commands"]) == {"move-to", "return-home"}
         drive = await task(
@@ -37,7 +20,7 @@ async def asset_types(run):
         await expect_state(operator, drive, "done")
         position = row(await operator.picture(), rover)["reports"]["position"]
         assert position["longitude"] == 0.00001 and position["altitude"] == 0
-    async with vehicle(run, "sensor") as (sensor, client):
+    async with registered_asset(run, "sensor") as (sensor, client):
         assert row(await operator.picture(), sensor)["description"]["commands"] == []
         await client.send(
             "observation", {"description": "Rain", "latitude": 0, "longitude": 0}
