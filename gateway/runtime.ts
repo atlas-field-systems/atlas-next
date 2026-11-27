@@ -123,7 +123,7 @@ export async function runGateway(file: string, interactive: boolean) {
       cached.clear();
       attempts.clear();
       for (const [identity, asset] of assets) {
-        // An offline Asset supplies its current description when it first joins this run.
+        // An out-of-contact Asset supplies its current description when it first joins this run.
         if (contacts.has(identity)) attempts.set(identity, { key: crypto.randomUUID(), description: asset.description });
         else assets.delete(identity);
       }
