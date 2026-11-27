@@ -29,6 +29,8 @@ export class AssetPicture {
     this.assets.set(assetId, { gatewayId, reportedContact: null, asset: { assetId, description, reports: {} } });
   }
 
+  readonly requestedPause = new Map<string, boolean>();
+
   get(assetId: string) {
     return this.assets.get(assetId)?.asset;
   }
@@ -103,7 +105,7 @@ export class AssetPicture {
 
 export function reportRoutes(picture: AssetPicture): Route[] {
   return [
-    { method: 'POST', path: /^\/assets\/([^/]+)\/reports\/([^/]+)$/,
+    { gatewayWrite: 'queued', method: 'POST', path: /^\/assets\/([^/]+)\/reports\/([^/]+)$/,
       handle: ({ requireGateway, append, reply, withJson }, [, asset, kind]) => {
         const gatewayId = requireGateway();
         return withJson(body => {

@@ -17,7 +17,7 @@ export function createEventTickets(sessionActive: (session: string) => boolean) 
   const route: Route = {
     method: 'POST', path: /^\/events\/tickets$/,
     handle({ req, res, reply, apiKey }) {
-      const session = req.headers['x-atlas-session'];
+      const session = req.headers['x-atlas-session'] ?? '';
       if (typeof session !== 'string' || !sessionActive(session)) return reply(401, {});
       const token = randomUUID();
       pending.set(token, { apiKeyId: fingerprint(apiKey), session, version: protocolVersion, expires: Date.now() + ticketLifetimeMs });

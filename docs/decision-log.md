@@ -184,6 +184,7 @@ hold the durable results; this log points to them.
 | D174 | 2026-11-27 | Which Gateway TUI direction (issue #39)? | (Owner) C, tabs: Overview, Assets, Settings and Log, with tabs added or removed as needed. The Overview must show enough (Core link, Fieldlinks, recent events) that nothing important hides behind a keypress | this log |
 | D175 | 2026-11-27 | Shared understanding reached on map #35; spec filed? | Yes. Spec #51, slices #52 to #62, prerequisites #46 and #48 | Issue #51 |
 | D176 | 2026-11-27 | How do we distinguish specs from tickets in GitHub? | Label specification issues `spec` and concrete work items `ticket`, including existing open issues | [Issue tracker](agents/issue-tracker.md) |
+| D177 | 2026-11-27 | What can a gateway replay after losing a Core reply? | Within a run, Core returns the original result for the latest accepted queued write per gateway and retains each Asset registration receipt for the run. | [ADR-0023](adr/0023-bounded-gateway-write-replay.md) |
 
 ## Open questions
 

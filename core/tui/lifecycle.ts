@@ -1,3 +1,5 @@
+import { get } from 'node:https';
+import { protocolVersion } from '@atlas/protocol';
 import { execFileSync } from 'node:child_process';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
@@ -81,9 +83,31 @@ export class Installation {
   setupAdmin(username: string, password: string) {
     this.compose(['exec', '-T', 'core', 'node', 'core/setup-admin.ts', '/data', username], password);
   }
+  async runMode(url: URL, ca: Buffer): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const req = get(new URL('/gateways', url), { ca, headers: { 'atlas-protocol-version': protocolVersion } }, res => {
+        res.resume();
+        resolve(res.statusCode === 200 ? 'OPEN' : res.statusCode === 401 ? 'Closed' : 'Unknown');
+      });
+      req.setTimeout(2000, () => req.destroy(new Error('Core timed out')));
+      req.on('error', reject);
+    });
+  }
+  async status() {
+    if (!existsSync(join(this.dir, 'core.json'))) return 'Uninstalled';
+    try { return await this.runMode(new URL(this.url()), readFileSync(join(this.dir, 'cert.pem'))); }
+    catch { return 'Unavailable'; }
+  }
+  private updateSettings(change: { open: boolean } | { gatewayContactTimeoutMs: number }) {
+    const path = join(this.dir, 'data/settings.json');
+    const settings: unknown = existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : {};
+    if (!isRecord(settings)) throw new Error('Invalid Core settings');
+    save(path, { ...settings, ...change });
+  }
+  setCoreOpen(open: boolean) { this.updateSettings({ open }); }
   setCoreTimeout(ms: number) {
     if (!Number.isInteger(ms) || ms < 1 || ms > 2147483647) throw new Error('Invalid gateway contact timeout');
-    save(join(this.dir, 'data/settings.json'), { gatewayContactTimeoutMs: ms });
+    this.updateSettings({ gatewayContactTimeoutMs: ms });
   }
   private plugin(name: string) {
     if (!/^[a-z][a-z0-9-]*$/.test(name)) throw new Error('Use lowercase letters, digits and hyphens');

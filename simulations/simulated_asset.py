@@ -1,0 +1,406 @@
+import asyncio
+import inspect
+import json
+import math
+from collections.abc import Awaitable, Callable
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
+from uuid import uuid4
+
+from websockets.asyncio.client import ClientConnection, connect
+from websockets.exceptions import ConnectionClosed
+
+from asset_types import TYPES, AssetType
+from scenario import VERSION
+
+
+@dataclass
+class Movement:
+    start: tuple[float, float, float]
+    end: tuple[float, float, float]
+    duration: float
+    elapsed: float = 0
+
+
+type CommandOverride = Callable[
+    [SimulatedAsset, dict, Callable[[dict], Movement]],
+    Movement | Awaitable[Movement | None],
+]
+
+
+class SimulatedAsset:
+    def __init__(
+        self,
+        link: str,
+        greeting: dict,
+        refuse: dict[str, str],
+        kind: AssetType,
+        overrides: dict[str, CommandOverride],
+    ):
+        self.overrides = overrides
+        self.orbit_origin: tuple[float, float, float] | None = None
+        self.orbit_elapsed = 0.0
+        self.kind = kind
+        self.link = link
+        self.greeting = greeting
+        self.socket: ClientConnection | None = None
+        self.write_lock = asyncio.Lock()
+        self.uploads: dict[str, asyncio.Future[str]] = {}
+        self.pending_task_states: dict[str, dict] = {}
+        self.refuse = refuse
+        self.position = (0.0, 0.0, 0.0)
+        self.heading = 0.0
+        self.paused = False
+        self.queue: list[str] = []
+        self.commands: dict[str, dict] = {}
+        self.finished: set[str] = set()
+        self.active: str | None = None
+        self.movement: Movement | None = None
+
+        self.behavior: asyncio.Task[None] | None = None
+        self.arrived = asyncio.Event()
+
+    async def move(self, movement: Movement):
+        """Follow a trajectory using the simulator's pause-aware movement loop."""
+        self.arrived.clear()
+        self.movement = movement
+        await self.arrived.wait()
+
+    async def execute(self, command):
+        handler = self.overrides.get(command["name"])
+        result = (
+            handler(self, command, self.trajectory)
+            if handler
+            else self.trajectory(command)
+        )
+        if inspect.isawaitable(result):
+            result = await result
+        if result is not None:
+            await self.move(result)
+
+    async def stop_behavior(self):
+        if self.behavior:
+            self.behavior.cancel()
+            await asyncio.gather(self.behavior, return_exceptions=True)
+            self.behavior = None
+        self.movement = None
+
+    def link_closed(self, socket: ClientConnection):
+        if self.socket is socket:
+            self.socket = None
+            for stored in self.uploads.values():
+                if not stored.done():
+                    stored.set_exception(
+                        ConnectionError("Asset disconnected during upload")
+                    )
+
+    async def send(self, kind, record):
+        async with self.write_lock:
+            socket = self.socket
+            if socket is not None:
+                try:
+                    await socket.send(json.dumps({"kind": kind, "record": record}))
+                    return
+                except ConnectionClosed:
+                    self.link_closed(socket)
+            if kind == "taskState":
+                self.pending_task_states[record["taskId"]] = record
+
+    async def upload(self, name: str, data: bytes) -> str:
+        ref = str(uuid4())
+        stored = asyncio.get_running_loop().create_future()
+        try:
+            async with self.write_lock:
+                socket = self.socket
+                if socket is None:
+                    raise ConnectionError("Asset is disconnected")
+                self.uploads[ref] = stored
+                header = {"ref": ref, "name": name, "size": len(data)}
+                try:
+                    await socket.send(json.dumps({"kind": "object", "record": header}))
+                    await socket.send(data)
+                except ConnectionClosed:
+                    self.link_closed(socket)
+            return await stored
+        finally:
+            self.uploads.pop(ref, None)
+            stored.cancel()
+
+    async def observe(self, record: dict):
+        await self.send("observation", record)
+
+    async def disconnect(self):
+        socket = self.socket
+        if socket is not None:
+            self.link_closed(socket)
+            await socket.close()
+
+    async def reconnect(self):
+        if self.socket is not None:
+            return
+        socket = await connect(self.link)
+        try:
+            await socket.send(json.dumps({"kind": "hello", "record": self.greeting}))
+            welcome = json.loads(await socket.recv())
+            if welcome["kind"] != "welcome":
+                raise ValueError(f"Gateway refused simulated Asset: {welcome!r}")
+            self.socket = socket
+            await self.report_position()
+            pending, self.pending_task_states = self.pending_task_states, {}
+            for record in pending.values():
+                await self.send("taskState", record)
+            await self.send("queue", {"queue": self.queue})
+        except BaseException:
+            self.socket = None
+            await socket.close()
+            raise
+
+    async def finish(self, task_id, state, **details):
+        self.finished.add(task_id)
+        if self.active == task_id:
+            await self.stop_behavior()
+            self.active = None
+        await self.send("taskState", {"taskId": task_id, "state": state, **details})
+
+    def trajectory(self, command):
+        lat, lon, alt = self.position
+        name = command["name"]
+        if name in ("takeoff", "land"):
+            return Movement(
+                self.position, (lat, lon, 10.0 if name == "takeoff" else 0.0), 0.5
+            )
+        if name == "return-home":
+            end = (0.0, 0.0, alt)
+        else:
+            end = (
+                command["latitude"],
+                command["longitude"],
+                alt if self.kind.name == "rover" else command.get("altitude", alt),
+            )
+        north = (end[0] - lat) * 111_320
+        east = (end[1] - lon) * 111_320 * math.cos(math.radians(lat))
+        if north or east:
+            self.heading = math.degrees(math.atan2(east, north)) % 360
+        distance = math.hypot(north, east, end[2] - alt)
+        return Movement(self.position, end, max(0.05, distance / self.kind.speed))
+
+    def circle(self, seconds):
+        if self.orbit_origin is None:
+            self.orbit_origin = self.position
+            self.orbit_elapsed = 0.0
+        self.orbit_elapsed += seconds
+        lat, lon, altitude = self.orbit_origin
+        # A five-metre holding circle starts at the current position.
+        angle = self.orbit_elapsed * self.kind.speed / 5
+        north = 5 * math.sin(angle)
+        east = 5 * (1 - math.cos(angle))
+        latitude = max(-90, min(90, lat + north / 111_320))
+        longitude = lon + east / (111_320 * max(1e-6, math.cos(math.radians(lat))))
+        self.position = (latitude, (longitude + 180) % 360 - 180, altitude)
+        self.heading = math.degrees(angle) % 360
+
+    async def report_position(self):
+        latitude, longitude, altitude = self.position
+        await self.send(
+            "report",
+            {
+                "kind": "position",
+                "payload": {
+                    "latitude": latitude,
+                    "longitude": longitude,
+                    "altitude": altitude,
+                    "heading": self.heading,
+                },
+            },
+        )
+
+    async def apply(self, state):
+        pause = next((s for s in state["settings"] if s["name"] == "pause"), None)
+        if "pause" in self.greeting["description"]["settings"]:
+            if pause is not None and pause["value"] != self.paused:
+                self.paused = pause["value"]
+                if self.paused:
+                    await self.report_position()
+            await self.send(
+                "report",
+                {"kind": "setting", "payload": {"name": "pause", "value": self.paused}},
+            )
+        self.commands = {}
+        for item in state["tasks"]:
+            task = item["task"]
+            task_id = task["taskId"]
+            if task_id in self.finished or task["state"] in (
+                "done",
+                "failed",
+                "cancelled",
+            ):
+                continue
+            if item["requests"].get("cancelRequested"):
+                await self.finish(task_id, "cancelled")
+            else:
+                self.commands[task_id] = task["command"]
+        order = [
+            i for i in state["wantedOrder"] if i in self.commands and i != self.active
+        ]
+        if order != self.queue:
+            self.queue = order
+            await self.send("queue", {"queue": order})
+
+    async def run(self):
+        loop = asyncio.get_running_loop()
+        last = loop.time()
+        started = last
+        last_battery = last - 1
+        last_report = last
+        while True:
+            if self.active is None and self.queue and not self.paused:
+                task_id = self.queue.pop(0)
+                await self.send("queue", {"queue": self.queue})
+                command = self.commands[task_id]
+                if command["name"] in self.refuse:
+                    await self.finish(
+                        task_id, "failed", reason=self.refuse[command["name"]]
+                    )
+                    continue
+                self.active = task_id
+                await self.send("taskState", {"taskId": task_id, "state": "running"})
+                self.behavior = asyncio.create_task(self.execute(command))
+                await asyncio.sleep(0)
+                last = loop.time()
+
+            if (
+                self.active
+                and self.behavior
+                and self.behavior.done()
+                and not self.paused
+            ):
+                error = self.behavior.exception()
+                if error is None:
+                    await self.finish(self.active, "done")
+                else:
+                    await self.finish(
+                        self.active, "failed", reason=str(error) or type(error).__name__
+                    )
+                continue
+            moving = self.movement is not None and not self.paused
+            circling = (
+                self.kind.name == "fixed-wing"
+                and not moving
+                and (
+                    self.position[2] > 0 or self.paused or self.orbit_origin is not None
+                )
+            )
+            if moving and self.orbit_origin is not None and self.movement:
+                self.orbit_origin = None
+                movement = self.movement
+                movement.start = self.position
+                movement.duration = max(0.05, movement.duration - movement.elapsed)
+                movement.elapsed = 0
+            frame = None
+            interval = 0.05 if moving or circling else 0.25
+            socket = self.socket
+            if socket is None:
+                await asyncio.sleep(interval)
+            else:
+                try:
+                    async with asyncio.timeout(interval):
+                        frame = json.loads(await socket.recv())
+                except TimeoutError:
+                    pass
+                except ConnectionClosed:
+                    self.link_closed(socket)
+            now = loop.time()
+            if circling:
+                self.circle(now - last)
+                if now - last_report >= 0.1:
+                    await self.report_position()
+                    last_report = now
+            if moving and self.movement and self.active:
+                movement = self.movement
+                movement.elapsed += now - last
+                fraction = min(1.0, movement.elapsed / movement.duration)
+                lat, lon, alt = (
+                    a + (b - a) * fraction for a, b in zip(movement.start, movement.end)
+                )
+                self.position = (lat, lon, alt)
+                if fraction == 1.0:
+                    self.position = movement.end
+                if now - last_report >= 0.1 or fraction == 1.0:
+                    await self.report_position()
+                    last_report = now
+                if fraction == 1.0:
+                    if (
+                        self.kind.name == "fixed-wing"
+                        and self.commands.get(self.active, {}).get("name") != "land"
+                    ):
+                        self.orbit_origin = self.position
+                        self.orbit_elapsed = 0.0
+                    self.movement = None
+                    self.arrived.set()
+            if now - last_battery >= 0.25:
+                await self.send(
+                    "report",
+                    {
+                        "kind": "battery",
+                        "payload": {"percent": max(0, 100 - (now - started) * 0.1)},
+                    },
+                )
+                last_battery = now
+            last = now
+            if frame is not None:
+                if frame["kind"] == "objectStored":
+                    record = frame["record"]
+                    stored = self.uploads.get(record["ref"])
+                    if stored is not None and not stored.done():
+                        stored.set_result(record["objectId"])
+                elif frame["kind"] == "state":
+                    await self.apply(frame["record"])
+                elif frame["kind"] == "error" and frame["record"]["reasons"] in (
+                    ["Core run changed"],
+                    ["Unknown gateway"],
+                    ["Unknown Asset"],
+                    ["Unknown Task for this Asset"],
+                ):
+                    # A new Core run invalidates transfers already in flight.
+                    if frame["record"]["reasons"] in (
+                        ["Core run changed"],
+                        ["Unknown gateway"],
+                    ):
+                        for stored in self.uploads.values():
+                            if not stored.done():
+                                stored.set_exception(
+                                    ConnectionError("Core run changed")
+                                )
+                else:
+                    raise ValueError(f"Unexpected gateway frame {frame!r}")
+
+
+@asynccontextmanager
+async def simulated_asset(
+    link: str,
+    refuse: dict[str, str] | None = None,
+    *,
+    overrides: dict[str, CommandOverride] | None = None,
+    asset_type: str = "quadcopter",
+    secret: str = "",
+    link_identity: str = "quad-1",
+):
+    kind = TYPES[asset_type]
+    greeting = {
+        "linkIdentity": link_identity,
+        "protocolVersion": VERSION,
+        "secret": secret,
+        "description": kind.description(),
+    }
+    asset = SimulatedAsset(link, greeting, refuse or {}, kind, overrides or {})
+    try:
+        await asset.reconnect()
+        async with asyncio.TaskGroup() as group:
+            worker = group.create_task(asset.run())
+            try:
+                yield asset
+            finally:
+                worker.cancel()
+    finally:
+        await asset.stop_behavior()
+        await asset.disconnect()
