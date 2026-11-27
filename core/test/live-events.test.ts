@@ -128,10 +128,11 @@ test('a browser redeems a session ticket for replay and live events until revoca
     return new URL('/events?after=0&ticket=' + body.ticket, core.url);
   }
   const connect = (url: URL) => new WebSocket(url, { ca: core.cert });
-  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.now() });
   const expired = await ticketUrl();
   t.mock.timers.tick(30_000);
   await assert.rejects(once(connect(expired), 'open'), /401/);
+  t.mock.timers.reset();
   const mismatched = new WebSocket(await ticketUrl(), { ca: core.cert, headers: { 'atlas-protocol-version': 'old' } });
   await assert.rejects(once(mismatched, 'open'), /409/);
   const registration = { description: { reports: [], commands: [], settings: [] } };
