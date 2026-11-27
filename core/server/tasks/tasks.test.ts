@@ -4,7 +4,7 @@ import { startTestCore, taskState } from '../testing/harness.ts';
 
 test('Operator sends a supported Task and the gateway reports its progress', async t => {
   const core = await startTestCore(t);
-  const gateway = core.gateway();
+  const gateway = await core.registerGateway();
   const operator = core.commandInterface;
   const registered = await gateway.register({ description: { commands: ['land'], reports: [], settings: [] } });
   const registration = registered.body;
@@ -41,7 +41,7 @@ test('Operator sends a supported Task and the gateway reports its progress', asy
 
 test('Asset refusal ends a pending Task and logs the reason', async t => {
   const core = await startTestCore(t);
-  const gateway = core.gateway();
+  const gateway = await core.registerGateway();
   const { body } = await gateway.register({ description: { commands: ['land'], reports: [], settings: [] } });
   assert.ok(body && typeof body === 'object' && 'assetId' in body);
   const { body: task } = await core.commandInterface.send('/tasks', { assetId: body.assetId, command: { name: 'land' } });
@@ -58,7 +58,7 @@ test('Asset refusal ends a pending Task and logs the reason', async t => {
 
 test('Asset progress may skip states and cannot go backward', async t => {
   const core = await startTestCore(t);
-  const gateway = core.gateway();
+  const gateway = await core.registerGateway();
   const { body: asset } = await gateway.register({ description: { commands: ['land'], reports: [], settings: [] } });
   assert.ok(asset && typeof asset === 'object' && 'assetId' in asset);
   const { assetId } = asset;

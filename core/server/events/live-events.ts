@@ -4,6 +4,7 @@ import type { Server } from 'node:https';
 import { STATUS_CODES } from 'node:http';
 import { WebSocket, WebSocketServer } from 'ws';
 import { versionMismatch } from '../http/version.ts';
+import type { GatewayContact } from '../assets/contact.ts';
 
 import type { createEventTickets } from './event-tickets.ts';
 const maxBacklogBytes = 2 * 1024 * 1024;
@@ -73,7 +74,7 @@ export function createEventLog(path: string, active: (id: string) => boolean | u
         if (identities.get(client)?.id === id) client.terminate();
       }
     },
-    attach(server: Server, timeoutMs: number, consumeTicket: ReturnType<typeof createEventTickets>['consume'], authenticate: (header?: string) => string | undefined, heard: (header?: string) => void, recheckDownloads: () => void) {
+    attach(server: Server, timeoutMs: number, consumeTicket: ReturnType<typeof createEventTickets>['consume'], authenticate: (header?: string) => string | undefined, contact: GatewayContact, recheckDownloads: () => void) {
       const timer = setInterval(() => {
         recheckDownloads();
         for (const client of sockets.clients) {
@@ -118,18 +119,20 @@ export function createEventLog(path: string, active: (id: string) => boolean | u
         const mismatch = versionMismatch('Program', version);
         if (mismatch) return reject(409, mismatch.error);
         if (path !== '/events') return reject(404);
+        const header = req.headers['atlas-gateway-id'];
+        const gatewayId = contact.identify(header);
+        if (header !== undefined && !gatewayId) return reject(404, 'Unknown gateway');
         const after = params.get('after');
         const saved = after?.match(/^([a-f0-9-]+)\.(\d+)$/);
         if (after && after !== '0' && saved?.[1] !== runId) return reject(409, 'Cursor is invalid for this run. Replay with after=0.');
         const cursor = after === null ? eventLogEntries.length : Number(saved?.[2] ?? after);
         if (after === '' || cursor > eventLogEntries.length) return reject(400);
-        const header = token === null ? req.headers.authorization : undefined;
-        try { heard(header); } catch { return reject(503); }
+        try { if (gatewayId) contact.heard(gatewayId); } catch { return reject(503); }
         sockets.handleUpgrade(req, socket, head, client => {
           identities.set(client, { id, sessionActive });
           client.on('error', () => client.terminate());
           const heartbeat = () => {
-            try { if (authorized(client)) heard(header); }
+            try { if (authorized(client) && gatewayId) contact.heard(gatewayId); }
             catch { client.terminate(); }
           };
           client.on('ping', heartbeat).on('pong', heartbeat);

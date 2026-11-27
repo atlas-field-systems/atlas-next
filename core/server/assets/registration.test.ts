@@ -1,13 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { startTestCore } from '../testing/harness.ts';
+import { isRecord, startTestCore } from '../testing/harness.ts';
 
 test('gateway receives the ID of its durably registered Asset', async t => {
   const core = await startTestCore(t);
   const description = { reports: ['battery'], commands: [], settings: [] };
-  const response = await core.gateway().register({ description });
+  const gateway = await core.registerGateway();
+  const response = await gateway.register({ description });
   assert.equal(response.status, 201);
-  const event = (await core.events(() => true))[0];
+  const event = (await core.events(event => event.type === 'registration')).at(-1);
+  assert.ok(event);
+  assert.equal(event.gatewayId, gateway.gatewayId);
   assert.equal(typeof event.assetId, 'string');
   assert.deepEqual(response.body, { assetId: event.assetId });
   assert.deepEqual(event.description, description);
@@ -16,13 +19,15 @@ test('gateway receives the ID of its durably registered Asset', async t => {
 test('Core refuses missing and incorrect gateway keys', async t => {
   const core = await startTestCore(t);
   for (const key of [null, 'wrong']) {
-    assert.equal((await core.gateway(key).register({})).status, 401);
+    assert.equal((await core.client(key).register({})).status, 401);
   }
 });
 
 test('gateway registers before its first Asset', async t => {
   const core = await startTestCore(t);
-  const response = await core.gateway().send('/gateways/registrations', {});
+  assert.deepEqual(await core.client().register({ description: { commands: [], reports: [], settings: [] } }),
+    { status: 403, body: { error: 'Atlas-Gateway-Id required' } });
+  const response = await core.client().send('/gateways/registrations', {});
   assert.equal(response.status, 201);
   assert.ok(response.body && typeof response.body === 'object' && 'gatewayId' in response.body);
   assert.equal(typeof response.body.gatewayId, 'string');
@@ -30,10 +35,53 @@ test('gateway registers before its first Asset', async t => {
     { gateways: [{ ...response.body, inContact: true }], assets: [], tasks: [], taskQueues: [], observations: [], geoFeatures: [], objects: [] });
 });
 
+test('an unknown gateway ID is rejected over HTTPS and WebSocket', async t => {
+  const core = await startTestCore(t);
+  for (const gatewayId of ['unknown', '']) {
+    const caller = core.client(core.apiKey, { gatewayId });
+    const expected = { status: 404, body: { error: 'Unknown gateway' } };
+    assert.deepEqual(await caller.call('/gateways/registrations', 'POST'), expected);
+    assert.deepEqual(await caller.send('/picture'), expected);
+    await assert.rejects(core.liveEvents(t, undefined, { gatewayId }), /404/);
+  }
+  assert.deepEqual((await core.commandInterface.send('/gateways')).body, []);
+});
+
+test('gateways sharing a key own distinct Assets', async t => {
+  const core = await startTestCore(t);
+  const first = await core.registerGateway();
+  const second = await core.registerGateway();
+  assert.notEqual(first.gatewayId, second.gatewayId);
+  const description = { commands: ['land'], reports: [], settings: [] };
+  const { body: firstAsset } = await first.register({ description });
+  const { body: secondAsset } = await second.register({ description });
+  assert.ok(isRecord(firstAsset) && typeof firstAsset.assetId === 'string');
+  assert.ok(isRecord(secondAsset) && typeof secondAsset.assetId === 'string');
+  assert.partialDeepStrictEqual((await core.commandInterface.send('/picture')).body, {
+    gateways: [{ gatewayId: first.gatewayId }, { gatewayId: second.gatewayId }],
+    assets: [
+      { assetId: firstAsset.assetId, gatewayId: first.gatewayId },
+      { assetId: secondAsset.assetId, gatewayId: second.gatewayId }
+    ]
+  });
+  assert.equal((await second.register(firstAsset)).status, 403);
+  const assetPath = '/assets/' + firstAsset.assetId;
+  assert.equal((await second.send(assetPath + '/reports/contact', { inContact: true })).status, 403);
+  const { body: task } = await core.commandInterface.send('/tasks', { assetId: firstAsset.assetId, command: { name: 'land' } });
+  assert.ok(isRecord(task) && typeof task.taskId === 'string');
+  const queue = { queue: [task.taskId] };
+  const taskPath = '/tasks/' + task.taskId + '/reports';
+  assert.equal((await second.send(assetPath + '/queue/reports', queue)).status, 403);
+  assert.equal((await first.send(assetPath + '/queue/reports', queue)).status, 200);
+  assert.equal((await second.send(taskPath, { state: 'running' })).status, 403);
+  assert.equal((await first.send(taskPath, { state: 'running' })).status, 200);
+});
+
 test('registration refuses undefined Commands, settings and report kinds', async t => {
   const core = await startTestCore(t);
+  const gateway = await core.registerGateway();
   for (const field of ['commands', 'settings', 'reports']) {
     const description = { commands: [], settings: [], reports: [], [field]: ['unknown'] };
-    assert.equal((await core.gateway().register({ description })).status, 400);
+    assert.equal((await gateway.register({ description })).status, 400);
   }
 });

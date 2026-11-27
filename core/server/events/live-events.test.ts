@@ -7,6 +7,7 @@ import { isRecord, parseJson, setupAdmin, startTestCore } from '../testing/harne
 
 test('a program resumes after its last event and then follows live registrations', { timeout: 5000 }, async t => {
   const core = await startTestCore(t);
+  const gateway = await core.registerGateway();
   const description = { reports: [], commands: [], settings: [] };
   async function nextRegistration(stream: Awaited<ReturnType<typeof core.liveEvents>>) {
     for (;;) {
@@ -15,7 +16,7 @@ test('a program resumes after its last event and then follows live registrations
     }
   }
   async function register() {
-    const response = await core.gateway().register({ description });
+    const response = await gateway.register({ description });
     assert.equal(response.status, 201);
     return response.body;
   }
@@ -37,15 +38,19 @@ test('a program resumes after its last event and then follows live registrations
 test('another run rejects a saved cursor even at the same position', async t => {
   const first = await startTestCore(t);
   const registration = { description: { reports: [], commands: [], settings: [] } };
-  await first.gateway().register(registration);
+  const firstGateway = await first.registerGateway();
+  await firstGateway.register(registration);
   const [{ cursor }] = await first.events(() => true);
+  assert.equal(typeof cursor, 'string');
   await first.close();
   const second = await startTestCore(t, first.dataDir);
-  await second.gateway().register(registration);
+  const secondGateway = await second.registerGateway();
+  await secondGateway.register(registration);
   const socket = new WebSocket(new URL('/events?after=' + cursor, second.url), { ca: second.cert,
     headers: { authorization: 'Bearer ' + second.apiKey, 'atlas-protocol-version': protocolVersion } });
   try { await assert.rejects(once(socket, 'open'), /409/); }
   finally { socket.terminate(); }
+  await assert.rejects(second.liveEvents(t, String(cursor), firstGateway), /404/);
 });
 
 test('Core pings an idle live-events connection', async t => {
@@ -60,9 +65,9 @@ test('Core pings an idle live-events connection', async t => {
 
 test('a stalled reader disconnects while a peer keeps up, then replays every missed event', { timeout: 30000 }, async t => {
   const core = await startTestCore(t);
+  const gateway = await core.registerGateway();
   const slow = await core.liveEvents(t);
   const peer = await core.liveEvents(t);
-  const gateway = core.gateway();
   const registration = await gateway.register({ description: { reports: ['observation'], commands: [], settings: [] } });
   assert.ok(isRecord(registration.body));
   const path = '/assets/' + registration.body.assetId + '/reports/observation';
@@ -111,15 +116,15 @@ test('a browser redeems a session ticket for replay and live events until revoca
   setupAdmin(core.dataDir, 'root', 'password');
   const login = await core.commandInterface.send('/login', { username: 'root', password: 'password' });
   assert.ok(isRecord(login.body) && typeof login.body.session === 'string');
-  const admin = core.gateway('command-key', protocolVersion, login.body.session);
+  const admin = core.client('command-key', { session: login.body.session });
   const created = await admin.send('/api-keys', { name: 'browser' });
   assert.equal(created.status, 201);
   const key = created.body;
   assert.ok(isRecord(key) && typeof key.key === 'string' && typeof key.id === 'string');
-  const browser = core.gateway(key.key, protocolVersion, login.body.session);
+  const browser = core.client(key.key, { session: login.body.session });
   const path = '/events/tickets';
-  assert.equal((await core.gateway().call(path, 'POST')).status, 401);
-  assert.equal((await core.gateway(core.apiKey, 'old', login.body.session).call(path, 'POST')).status, 409);
+  assert.equal((await core.client().call(path, 'POST')).status, 401);
+  assert.equal((await core.client(core.apiKey, { programVersion: 'old', session: login.body.session }).call(path, 'POST')).status, 409);
   async function ticketUrl(client = browser) {
     const { status, body } = await client.call(path, 'POST');
     assert.equal(status, 201);
@@ -135,21 +140,22 @@ test('a browser redeems a session ticket for replay and live events until revoca
   const mismatched = new WebSocket(await ticketUrl(), { ca: core.cert, headers: { 'atlas-protocol-version': 'old' } });
   await assert.rejects(once(mismatched, 'open'), /409/);
   const registration = { description: { reports: [], commands: [], settings: [] } };
-  const missed = await core.commandInterface.register(registration);
+  const gateway = await core.registerGateway();
+  const missed = await gateway.register(registration);
   const url = await ticketUrl();
   const socket = connect(url);
   const messages = on(socket, 'message');
   try {
     await once(socket, 'open');
     await assert.rejects(once(connect(url), 'open'), /401/);
-    const live = await core.commandInterface.register(registration);
+    const live = await gateway.register(registration);
     for (const expected of [missed, live]) {
       for (;;) {
         const { value } = await messages.next();
         assert.ok(value);
         const event = parseJson(String(value[0]));
         assert.ok(isRecord(event));
-        if (event.type === 'gatewayContact') continue;
+        if (event.type !== 'registration') continue;
         assert.deepEqual(expected.body, { assetId: event.assetId });
         break;
       }

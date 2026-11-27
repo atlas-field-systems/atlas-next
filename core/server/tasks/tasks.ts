@@ -1,4 +1,5 @@
 import type { AssetPicture } from '../assets/reports.ts';
+import type { GatewayId } from '../assets/contact.ts';
 import type { Route } from '../http/routing.ts';
 import { randomUUID } from 'node:crypto';
 import { validate } from '@atlas/protocol';
@@ -163,9 +164,9 @@ export class Tasks {
 
   // A pending Task becomes queued once the Asset reports holding it. A Task the Asset later
   // leaves out stays queued and shows only as a difference: Task state never moves backward.
-  reportQueue(assetId: string, gateway: string, body: unknown, reply: Reply) {
+  reportQueue(assetId: string, gatewayId: GatewayId, body: unknown, reply: Reply) {
     if (!this.picture.get(assetId)) return reply(404, {});
-    if (this.picture.gatewayFor(assetId) !== gateway) return reply(403, {});
+    if (this.picture.gatewayFor(assetId) !== gatewayId) return reply(403, {});
     const reported = this.readOrder(assetId, body, reply);
     if (!reported) return;
     const queued = reported.flatMap((id): Task[] => {
@@ -201,10 +202,10 @@ export class Tasks {
     reply(202, {});
   }
 
-  report(id: string, gateway: string, body: unknown, reply: Reply) {
+  report(id: string, gatewayId: GatewayId, body: unknown, reply: Reply) {
     const task = this.tasks.get(id);
     if (!task) return reply(404, {});
-    if (this.picture.gatewayFor(task.assetId) !== gateway) return reply(403, {});
+    if (this.picture.gatewayFor(task.assetId) !== gatewayId) return reply(403, {});
     if (!body || typeof body !== 'object' || 'taskId' in body ||
         validate('taskStateReport', { taskId: id, ...body }).length || !('state' in body) || !isState(body.state)) return reply(400, {});
     const { state } = body;
@@ -225,7 +226,10 @@ export function taskRoutes(tasks: Tasks): Route[] {
     { method: 'PUT', path: /^\/assets\/([^/]+)\/queue$/,
       handle: ({ withJson, reply }, [, asset]) => withJson(body => tasks.setWantedOrder(asset, body, reply)) },
     { method: 'POST', path: /^\/assets\/([^/]+)\/queue\/reports$/,
-      handle: ({ withJson, reply, apiKey }, [, asset]) => withJson(body => tasks.reportQueue(asset, apiKey, body, reply)) },
+      handle: ({ withJson, reply, requireGateway }, [, asset]) => {
+        const gatewayId = requireGateway();
+        return withJson(body => tasks.reportQueue(asset, gatewayId, body, reply));
+      } },
     { method: 'GET', path: /^\/assets\/([^/]+)\/tasks$/,
       handle: ({ reply }, [, asset]) => tasks.listForAsset(asset, reply) },
     { method: 'POST', path: /^\/tasks$/,
@@ -234,6 +238,9 @@ export function taskRoutes(tasks: Tasks): Route[] {
       handle: ({ req, withJson, reply }, [, id]) => req.headers['transfer-encoding'] || Number(req.headers['content-length'])
         ? withJson(body => tasks.cancel(id, body, reply)) : tasks.cancel(id, {}, reply) },
     { method: 'POST', path: /^\/tasks\/([^/]+)\/reports$/,
-      handle: ({ apiKey, reply, withJson }, [, id]) => withJson(body => tasks.report(id, apiKey, body, reply)) }
+      handle: ({ requireGateway, reply, withJson }, [, id]) => {
+        const gatewayId = requireGateway();
+        return withJson(body => tasks.report(id, gatewayId, body, reply));
+      } }
   ];
 }

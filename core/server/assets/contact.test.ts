@@ -9,7 +9,7 @@ import { startTestCore } from '../testing/harness.ts';
 
 test('gateway silence overrides Fieldlink contact until the gateway returns', async t => {
   const core = await startTestCore(t, undefined, [], 150);
-  const gateway = core.gateway();
+  const gateway = await core.registerGateway();
   for (const inContact of [true, false]) {
     const { body } = await gateway.register({ description: { reports: [], commands: [], settings: [] } });
     assert.ok(body && typeof body === 'object' && 'assetId' in body);
@@ -28,14 +28,14 @@ test('gateway silence overrides Fieldlink contact until the gateway returns', as
   assert.deepEqual((await core.events(event => event.type === 'gatewayContact')).filter(event => event.type === 'gatewayContact').map(event => event.inContact), [true]);
   await delay(250);
   await check(false, [false, false]);
-  const returning = await core.liveEvents(t);
+  const returning = await core.liveEvents(t, undefined, gateway);
   returning.socket.terminate();
   await check(true, [true, false]);
 });
 
 test('Core logs a failed contact timeout append and continues serving', async t => {
   const core = await startTestCore(t, undefined, [], 200);
-  await core.gateway().register({ description: { reports: [], commands: [], settings: [] } });
+  await core.registerGateway();
   const append = fs.appendFileSync;
   const fault = t.mock.method(fs, 'appendFileSync', (file: fs.PathOrFileDescriptor, bytes: Uint8Array | string) => {
     if (typeof file === 'number') throw new Error('injected write failure');
@@ -52,4 +52,17 @@ test('Core logs a failed contact timeout append and continues serving', async t 
   await delay(300);
   assert.partialDeepStrictEqual((await core.commandInterface.send('/picture')).body, { gateways: [{ inContact: false }] });
   assert.match(await readFile(join(dirname(core.eventLog), 'diagnostic.log'), 'utf8'), /contact timeout.*injected write failure/);
+});
+
+test('WebSocket heartbeats keep only the identified gateway in contact', { timeout: 5000 }, async t => {
+  const core = await startTestCore(t, undefined, [], 600);
+  const connected = await core.registerGateway();
+  await core.liveEvents(t, undefined, connected);
+  const silent = await core.registerGateway();
+  await core.liveEvents(t);
+  await core.events(event => event.type === 'gatewayContact' && event.gatewayId === silent.gatewayId && event.inContact === false);
+  assert.deepEqual((await core.commandInterface.send('/gateways/' + silent.gatewayId)).body,
+    { gatewayId: silent.gatewayId, inContact: false });
+  assert.deepEqual((await core.commandInterface.send('/gateways/' + connected.gatewayId)).body,
+    { gatewayId: connected.gatewayId, inContact: true });
 });

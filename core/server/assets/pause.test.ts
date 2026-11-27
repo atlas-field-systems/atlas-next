@@ -4,7 +4,7 @@ import { startTestCore } from '../testing/harness.ts';
 
 test('the Asset confirms pause and resume independently of requests', async t => {
   const core = await startTestCore(t);
-  const gateway = core.gateway();
+  const gateway = await core.registerGateway();
   const description = { reports: ['setting'], settings: ['pause'], commands: ['land'] };
   const { body } = await gateway.register({ description });
   assert.ok(body && typeof body === 'object' && 'assetId' in body);
