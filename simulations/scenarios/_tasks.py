@@ -26,10 +26,10 @@ async def quad(run, refuse=None):
         yield await new_id(run.operator, before)
 
 
-async def expect_value(operator, path, select, expected):
+async def expect_value(operator, path, select, expected, timeout=8):
     actual = "<no response>"
     try:
-        async with asyncio.timeout(8):
+        async with asyncio.timeout(timeout):
             while True:
                 actual = select(await operator.request(path))
                 if actual == expected:
