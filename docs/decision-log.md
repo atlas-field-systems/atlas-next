@@ -143,6 +143,21 @@ hold the durable results; this log points to them.
 | D133 | 2026-11-27 | Does a missing uv skip or fail `npm run check`? | Skips locally, like the Compose test without Docker. CI verifies uv and never skips | `docs/research/python-in-the-repo.md` |
 | D134 | 2026-11-27 | Is the Python formatter check (`ruff format --check`) on? | Yes | `docs/research/python-in-the-repo.md` |
 | D135 | 2026-11-27 | Snapshot tests for the Simulator TUI now? | No. Pilot tests only for now | `docs/research/python-in-the-repo.md` |
+| D136 | 2026-11-27 | What does the open Core setting (D103) turn off: API keys only, or account logins too? | Both. In an open run nothing needs credentials | ADR-0022 |
+| D137 | 2026-11-27 | How is an open run set? | One Core setting, `open`, in Core's settings file, set from the Core TUI and applied on restart (D40). The Simulator writes the same setting for throwaway Cores. No flag or environment variable | ADR-0022 |
+| D138 | 2026-11-27 | How is an open run flagged? | Core warns at startup, the Core TUI shows OPEN wherever it shows Core's status, and the event log records it (D142) | this log |
+| D139 | 2026-11-27 | Does the open setting need an ADR? | Yes, a short ADR linked from ADR-0009 and ADR-0011 | ADR-0022 |
+| D140 | 2026-11-27 | Who is an Admin in an open run? | Every caller | ADR-0022 |
+| D141 | 2026-11-27 | What happens to stored accounts and API keys in an open run? | They stay on disk and are ignored. Admin changes made in an open run save as usual | this log |
+| D142 | 2026-11-27 | (Protocol change) How does the event log record an open run? | A new record `{ type: "openRun" }`, the first event of an open run. Closed runs have none | this log |
+| D143 | 2026-11-27 | (Owner) May an API key identify which program a call comes from? | No. Keys may be reused and are for security only. Today Core uses the key as the gateway's identity, which has to change | ADR-0021 |
+| D144 | 2026-11-27 | How does a gateway identify itself, now that keys do not (D143)? | With the gateway ID Core gives it at gateway registration. The gateway sends it on every later call, saves it to disk for the run, and presents it again after a restart to keep its Assets | ADR-0021 |
+| D145 | 2026-11-27 | (Core API change) Does gateway identity by gateway ID apply to every run, not only open ones? | Yes. API keys only decide whether a caller may connect | ADR-0021 |
+| D146 | 2026-11-27 | Is gateway identity its own issue, outside #35? | Yes. It fixes existing Core, and #36 depends on it | this log |
+| D147 | 2026-11-27 | How does a gateway send its gateway ID? | In an `Atlas-Gateway-Id` header on every gateway call, including the live-event WebSocket. Command Interfaces, Plugins and Operator Scenarios send none | ADR-0021 |
+| D148 | 2026-11-27 | What if a gateway presents a gateway ID Core does not know? | Core replies "unknown gateway". The gateway registers again for a new ID, then its Assets register again (D7) | ADR-0021 |
+| D149 | 2026-11-27 | What if two gateways send the same gateway ID? | Core does not check. The same ID is the same gateway; copying a gateway's saved files is a setup mistake | ADR-0021 |
+| D150 | 2026-11-27 | Does "API keys never identify callers" get its own ADR? | Yes, separate from the open-run ADR | ADR-0021 |
 
 ## Open questions
 
