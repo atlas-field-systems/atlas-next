@@ -76,7 +76,14 @@ async function handleObject({ req, res, apiKey, requireKey, append }: Context, d
   }
 }
 
-export function objectRoutes(dataDir: string) {
+interface ObjectRoutes {
+  routes: Route[];
+  objects: ReadonlyMap<string, ObjectRecord>;
+  recheck(active: (id: string) => boolean | undefined): void;
+  disconnect(id: string): void;
+}
+
+export function objectRoutes(dataDir: string): ObjectRoutes {
   const dir = join(dataDir, 'objects');
   const objects = new Map<string, ObjectRecord>();
   // Open uploads and downloads, so revoking a key cuts both off at once.
@@ -90,9 +97,9 @@ export function objectRoutes(dataDir: string) {
       finally { transfers.delete(res); }
     }
   }];
-  return { routes, objects, recheck(active: (id: string) => boolean | undefined) {
+  return { routes, objects, recheck(active) {
     for (const [response, key] of transfers) if (active(key) === false) response.destroy();
-  }, disconnect(id: string) {
+  }, disconnect(id) {
     for (const [response, key] of transfers) if (key === id) response.destroy();
   } };
 }

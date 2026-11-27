@@ -9,8 +9,15 @@ interface Asset {
   reports: { position?: unknown; battery?: unknown; settings?: Record<string, unknown> };
 }
 
+interface Observation {
+  observationId: string;
+  assetId: string;
+  payload: unknown;
+}
+
 export class AssetPicture {
-  readonly observations = new Map<string, { observationId: string; assetId: string; payload: unknown }>();
+  private readonly observationRecords = new Map<string, Observation>();
+  readonly observations: ReadonlyMap<string, Observation> = this.observationRecords;
   private readonly contact: GatewayContact;
 
   constructor(contact: GatewayContact) { this.contact = contact; }
@@ -78,7 +85,7 @@ export class AssetPicture {
       const observationEvent = { ...event, observationId: randomUUID() };
       append(observationEvent);
       const { type: _type, kind: _kind, ...observation } = observationEvent;
-      this.observations.set(observation.observationId, observation);
+      this.observationRecords.set(observation.observationId, observation);
       return { status: 201, body: { observationId: observation.observationId } };
     } else if (kind === 'setting') {
       if (!payload || typeof payload !== 'object' || !('name' in payload) || typeof payload.name !== 'string' ||
