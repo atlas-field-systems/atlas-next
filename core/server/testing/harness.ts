@@ -19,11 +19,11 @@ export function setupAdmin(dataDir: string, username: string, password: string) 
 
 type ReplayEnd = (event: Record<string, unknown>) => boolean;
 
-async function openEventStream(url: URL, cert: Buffer, key: string, after?: string, signal?: AbortSignal, gatewayId?: string) {
+async function openEventStream(url: URL, cert: Buffer, key: string | null, after?: string, signal?: AbortSignal, gatewayId?: string) {
   const endpoint = new URL('/events', url);
   if (after !== undefined) endpoint.searchParams.set('after', after);
   const socket = new WebSocket(endpoint, { ca: cert, headers: {
-    authorization: 'Bearer ' + key, 'atlas-protocol-version': protocolVersion,
+    ...(key === null ? {} : { authorization: 'Bearer ' + key }), 'atlas-protocol-version': protocolVersion,
     ...(gatewayId === undefined ? {} : { 'atlas-gateway-id': gatewayId })
   } });
   const messages = on(socket, 'message', { signal, close: ['close'] });
@@ -105,7 +105,7 @@ export async function startTestCore(t: TestContext, existingDir?: string, additi
         const req = request(new URL(path, url), { method, ca: cert,
           headers: { ...(key === null ? {} : { authorization: 'Bearer ' + key }),
             ...(gatewayId === undefined ? {} : { 'atlas-gateway-id': gatewayId }),
-            'x-atlas-session': session, 'atlas-protocol-version': programVersion, 'atlas-asset-protocol-version': assetVersion } }, res => {
+            ...(session ? { 'x-atlas-session': session } : {}), 'atlas-protocol-version': programVersion, 'atlas-asset-protocol-version': assetVersion } }, res => {
           let body = '';
           res.setEncoding('utf8').on('data', chunk => { body += chunk; }).on('error', reject);
           res.on('end', () => {
@@ -126,14 +126,14 @@ export async function startTestCore(t: TestContext, existingDir?: string, additi
     return { call, send, register: (record: unknown, assetVersion = protocolVersion) =>
       call('/registrations', 'POST', record, assetVersion) };
   }
-  async function registerGateway(key = apiKey) {
+  async function registerGateway(key: string | null = apiKey) {
     const { status, body } = await client(key).call('/gateways/registrations', 'POST');
     assert.equal(status, 201, JSON.stringify(body));
     assert.ok(isRecord(body) && typeof body.gatewayId === 'string');
     const { gatewayId } = body;
     return { key, gatewayId, ...client(key, { gatewayId }) };
   }
-  async function liveEvents(t: TestContext, after?: string, { key = apiKey, gatewayId }: { key?: string; gatewayId?: string } = {}) {
+  async function liveEvents(t: TestContext, after?: string, { key = apiKey, gatewayId }: { key?: string | null; gatewayId?: string } = {}) {
     const stream = await openEventStream(url, cert, key, after, undefined, gatewayId);
     t.after(() => stream.socket.terminate());
     return stream;

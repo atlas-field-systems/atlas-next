@@ -1,0 +1,35 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { startTestCore } from '../testing/harness.ts';
+
+test('open applies on restart and closing restores key enforcement', async t => {
+  const closed = await startTestCore(t);
+  const configure = (open: boolean) => writeFile(join(closed.dataDir, 'settings.json'), JSON.stringify({ open }));
+  await configure(true);
+  assert.equal((await closed.client(null).send('/picture')).status, 401);
+  await closed.close();
+  const warnings = t.mock.method(console, 'warn');
+  const open = await startTestCore(t, closed.dataDir);
+  assert.match(String(warnings.mock.calls.at(-1)?.arguments[0]), /OPEN.*Admin/);
+  warnings.mock.restore();
+  await configure(false);
+  assert.deepEqual(JSON.parse((await readFile(open.eventLog, 'utf8')).split('\n')[0]), { type: 'openRun' });
+  assert.equal((await open.client(null).send('/picture')).status, 200);
+  assert.equal((await open.client(null).send('/accounts/create', { username: 'tester', password: 'example', role: 'Admin' })).status, 201);
+  assert.equal((await open.client(null).send('/api-keys')).status, 200);
+  assert.equal((await open.client(null).call('/events/tickets', 'POST')).status, 201);
+  const first = await open.registerGateway(null);
+  const second = await open.registerGateway(null);
+  assert.notEqual(first.gatewayId, second.gatewayId);
+  const stream = await open.liveEvents(t, '0', { key: null, gatewayId: first.gatewayId });
+  assert.equal((await stream.next()).type, 'openRun');
+  stream.socket.terminate();
+  await open.close();
+  const restarted = await startTestCore(t, closed.dataDir);
+  assert.equal((await restarted.client(null).send('/picture')).status, 401);
+  assert.equal((await restarted.client().send('/picture')).status, 200);
+  assert.equal((await restarted.client().send('/login', { username: 'tester', password: 'example' })).status, 200);
+  await assert.rejects(restarted.liveEvents(t, '0', { key: null }), /401/);
+});

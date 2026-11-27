@@ -16,3 +16,8 @@ test('Object records require attribution and a nonnegative byte count', () => {
   assert.deepEqual(validate('objectDeleted', { type: 'objectDeleted', objectId: 'id',
     timestamp: record.timestamp }), []);
 });
+
+test('openRun has only its type', () => {
+  assert.deepEqual(validate('openRun', { type: 'openRun' }), []);
+  assert.ok(validate('openRun', { type: 'openRun', open: false }).length);
+});

@@ -12,7 +12,10 @@ export class Accounts {
   private db: DatabaseSync;
   private sessions = new Map<string, number | bigint>();
 
-  constructor(dataDir: string) {
+  private readonly open: boolean;
+
+  constructor(dataDir: string, open = false) {
+    this.open = open;
     const path = join(dataDir, 'accounts.sqlite');
     closeSync(openSync(path, 'a', 0o600));
     this.db = new DatabaseSync(path, { timeout: 1000 });
@@ -29,10 +32,11 @@ export class Accounts {
   }
 
   sessionActive(session: string) {
-    return Boolean(this.sessionAccount(session));
+    return this.open || Boolean(this.sessionAccount(session));
   }
 
-  adminStatus(session: string) {
+  adminStatus(session: string | undefined) {
+    if (this.open) return 200;
     const actor = this.sessionAccount(session);
     if (!actor) return 401;
     return actor.role === 'Admin' ? 200 : 403;
@@ -54,6 +58,7 @@ export class Accounts {
     const username = 'username' in body && typeof body.username === 'string' && body.username;
     const password = 'password' in body && typeof body.password === 'string' && body.password;
     if (path === '/login') {
+      if (this.open) return reply(200, { role: 'Admin' });
       if (!username || !password) return reply(400, {});
       const row = this.db.prepare('SELECT * FROM accounts WHERE username = ?').get(username);
       if (!row || typeof row.salt !== 'string' || !(row.hash instanceof Uint8Array) ||
@@ -66,10 +71,10 @@ export class Accounts {
       this.sessions.set(token, row.id);
       return reply(200, { session: token, role: row.role });
     }
-    const actor = this.sessionAccount(session);
-    if (!actor) return reply(401, {});
-    const { id } = actor;
     if (path === '/accounts/password') {
+      const actor = this.sessionAccount(session);
+      if (!actor) return reply(401, {});
+      const { id } = actor;
       if ('username' in body && username !== actor.username) return reply(403, {});
       if (!password) return reply(400, {});
       const keySalt = salt();
@@ -83,7 +88,8 @@ export class Accounts {
       }
       return reply(200, {});
     }
-    if (actor.role !== 'Admin') return reply(403, {});
+    const status = this.adminStatus(session);
+    if (status !== 200) return reply(status, {});
     if (!username) return reply(400, {});
     const otherAdmin = "EXISTS (SELECT 1 FROM accounts other WHERE other.role = 'Admin' AND other.username <> accounts.username)";
     const unchanged = () => reply(this.db.prepare('SELECT id FROM accounts WHERE username = ?').get(username) ? 409 : 404, {});
@@ -101,7 +107,7 @@ export class Accounts {
     const keySalt = salt();
     const hash = await derive(password, keySalt, 64);
     requireKey();
-    if (this.sessionAccount(session)?.role !== 'Admin') return reply(403, {});
+    if (this.adminStatus(session) !== 200) return reply(403, {});
     const result = this.db.prepare(`INSERT INTO accounts(username, role, salt, hash)
       VALUES (?, ?, ?, ?) ON CONFLICT(username) DO NOTHING`).run(username, role, keySalt, hash);
     return reply(result.changes ? 201 : 409, {});

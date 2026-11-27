@@ -15,6 +15,11 @@ const actions = {
   'Stop Core': () => atlas.stop(),
   'Update Core': () => atlas.update(),
   'Set Core contact timeout': async () => atlas.setCoreTimeout(Number(await ask('Milliseconds'))),
+  'Set Core mode for next start': async () => {
+    const mode = await ask('open or closed');
+    if (mode !== 'open' && mode !== 'closed') throw new Error('Choose open or closed');
+    atlas.setCoreOpen(mode === 'open');
+  },
   'Create first Admin': async () => {
     const username = await ask('Username');
     const showInput = () => execFileSync('stty', ['echo'], { stdio: 'inherit' });
@@ -36,6 +41,7 @@ const actions = {
 try {
   const menu = Object.entries(actions);
   while (true) {
+    console.log('Core: ' + await atlas.status());
     console.log(menu.map(([name], i) => (i + 1) + '. ' + name).join('\n'));
     const choice = await ask('Select or q to quit');
     if (choice === 'q') break;
