@@ -1,15 +1,12 @@
-import { WebSocketServer } from 'ws';
+import type { AssetState } from './task-sync.ts';
+import { WebSocket, WebSocketServer } from 'ws';
 import { versionMismatch } from '../core/server/http/version.ts';
 import { isObject } from './json.ts';
 
-interface AssetState {
-  wantedOrder: string[];
-  tasks: unknown[];
-  settings: unknown[];
-}
-
 export function startIp(host: string, port: number, secret: string,
-  registerAsset: (identity: string, description: unknown) => Promise<AssetState>) {
+  registerAsset: (identity: string, description: unknown) => Promise<void>,
+  report: (identity: string, kind: unknown, record: unknown) => Promise<string[]>,
+  subscribe: (identity: string, deliver: (state: AssetState) => void, signal: AbortSignal) => void) {
   const server = new WebSocketServer({ host, port, maxPayload: 65536 });
   server.on('listening', () => console.log(JSON.stringify(server.address())));
   let pending = Promise.resolve();
@@ -25,9 +22,23 @@ export function startIp(host: string, port: number, secret: string,
         const mismatch = versionMismatch('Asset', typeof record.protocolVersion === 'string' ? record.protocolVersion : undefined);
         if (mismatch) throw new Error(mismatch.error);
         const { linkIdentity, description } = record;
-        const state = await registerAsset(linkIdentity, description);
+        await registerAsset(linkIdentity, description);
+        if (socket.readyState !== WebSocket.OPEN) return;
+        const session = new AbortController();
+        socket.once('close', () => session.abort());
+        let reports = Promise.resolve();
+        socket.on('message', (data, binary) => {
+          reports = reports.then(async () => {
+            const next: unknown = JSON.parse(data.toString());
+            if (binary || !isObject(next)) throw new Error('Expected report');
+            const reasons = await report(linkIdentity, next.kind, next.record);
+            if (reasons.length) socket.send(JSON.stringify({ kind: 'error', record: { reasons } }));
+          }).catch(error => {
+            socket.send(JSON.stringify({ kind: 'error', record: { reasons: [error instanceof Error ? error.message : 'Report failed'] } }));
+          });
+        });
         socket.send(JSON.stringify({ kind: 'welcome', record: {} }));
-        socket.send(JSON.stringify({ kind: 'state', record: state }));
+        subscribe(linkIdentity, state => socket.send(JSON.stringify({ kind: 'state', record: state })), session.signal);
       }).catch(error => {
         socket.send(JSON.stringify({ kind: 'error', record: { reasons: [error instanceof Error ? error.message : 'Registration failed'] } }));
         socket.close();
