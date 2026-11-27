@@ -136,12 +136,16 @@ export class Tasks {
     reply(200, this.queueView(assetId));
   }
 
-  queueRecord(assetId: string) {
-    if (this.picture.get(assetId)) return { assetId, ...this.queueView(assetId) };
+  private queueRecord(assetId: string) {
+    return { assetId, ...this.queueView(assetId) };
+  }
+
+  getQueue(assetId: string) {
+    if (this.picture.get(assetId)) return this.queueRecord(assetId);
   }
 
   listQueues() {
-    return Array.from(this.picture.assetIds(), assetId => ({ assetId, ...this.queueView(assetId) }));
+    return Array.from(this.picture.assetIds(), assetId => this.queueRecord(assetId));
   }
 
   // Last write wins: Tasks that started or finished meanwhile drop out, and Tasks the Operator

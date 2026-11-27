@@ -2,8 +2,14 @@ import type { Route } from './routing.ts';
 import { randomUUID } from 'node:crypto';
 import { validate } from '@atlas/protocol';
 
-export function geoFeatureRoutes(append: (event: object) => void) {
-  const geoFeatures = new Map<string, { type: string; featureId: string; geometry: unknown }>();
+interface GeoFeature {
+  type: 'geoFeature';
+  featureId: string;
+  geometry: unknown;
+}
+
+export function geoFeatureRoutes(append: (event: object) => void): { routes: Route[]; geoFeatures: ReadonlyMap<string, GeoFeature> } {
+  const geoFeatures = new Map<string, GeoFeature>();
   const routes: Route[] = [{
     path: /^\/geo-features(?:\/([^/?]+))?$/,
     handle({ req, reply, withJson }, [, id]) {
@@ -11,7 +17,7 @@ export function geoFeatureRoutes(append: (event: object) => void) {
       function record(geometry: unknown) {
         if (id && !geoFeatures.has(id)) return reply(404, {});
         const featureId = id ?? randomUUID();
-        const event = { type: 'geoFeature', featureId, geometry };
+        const event: GeoFeature = { type: 'geoFeature', featureId, geometry };
         const reasons = validate('geoFeature', event);
         if (reasons.length) return reply(400, { reasons });
         append(event);

@@ -63,7 +63,7 @@ export async function startCore(config: Config) {
     ...readRoutes('/observations', () => picture.observations.keys(), id => picture.observations.get(id)),
     ...readRoutes('/geo-features', () => features.geoFeatures.keys(), id => features.geoFeatures.get(id)),
     ...readRoutes('/objects', () => objects.objects.keys(), id => objects.objects.get(id)),
-    ...readRoutes('/task-queues', () => picture.assetIds(), id => tasks.queueRecord(id)),
+    ...readRoutes('/task-queues', () => picture.assetIds(), id => tasks.getQueue(id)),
     ...readRoutes('/tasks', () => tasks.ids(), id => tasks.get(id)),
     ...pluginRoutes(),
     ...registrationRoutes(picture, contact),
