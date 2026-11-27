@@ -9,6 +9,8 @@ export function readSettings(file: string) {
       || typeof settings.coreUrl !== 'string' || typeof settings.apiKey !== 'string') {
     throw new Error('Invalid gateway settings');
   }
-  new URL(settings.coreUrl);
+  if (!['http:', 'https:'].includes(new URL(settings.coreUrl).protocol)) {
+    throw new Error('Core URL must use HTTP or HTTPS');
+  }
   return { coreUrl: settings.coreUrl, apiKey: settings.apiKey, host, port, secret, toleranceMs };
 }

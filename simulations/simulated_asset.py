@@ -46,7 +46,7 @@ class SimulatedAsset:
         self.socket: ClientConnection | None = None
         self.write_lock = asyncio.Lock()
         self.uploads: dict[str, asyncio.Future[str]] = {}
-        self.offline_states: dict[str, dict] = {}
+        self.pending_task_states: dict[str, dict] = {}
         self.refuse = refuse
         self.position = (0.0, 0.0, 0.0)
         self.heading = 0.0
@@ -104,7 +104,7 @@ class SimulatedAsset:
                 except ConnectionClosed:
                     self.link_closed(socket)
             if kind == "taskState":
-                self.offline_states[record["taskId"]] = record
+                self.pending_task_states[record["taskId"]] = record
 
     async def upload(self, name: str, data: bytes) -> str:
         ref = str(uuid4())
@@ -146,7 +146,7 @@ class SimulatedAsset:
                 raise ValueError(f"Gateway refused simulated Asset: {welcome!r}")
             self.socket = socket
             await self.report_position()
-            pending, self.offline_states = self.offline_states, {}
+            pending, self.pending_task_states = self.pending_task_states, {}
             for record in pending.values():
                 await self.send("taskState", record)
             await self.send("queue", {"queue": self.queue})

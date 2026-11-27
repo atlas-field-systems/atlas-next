@@ -13,16 +13,16 @@ export interface AssetState {
 // Subscribe before reading the initial snapshot. A change during a read schedules another
 // read, so a reconnect or registration racing a Core update always converges.
 export function taskSync(coreUrl: string, headers: () => Record<string, string>, contact: (online: boolean) => void,
-  unknownGateway: (run: string) => Promise<void>) {
+  unknownGateway: (registeredGatewayId: string) => Promise<void>) {
   const listeners = new Map<string, Set<() => void>>();
   function listen() {
     const requestHeaders = headers();
     const events = new WebSocket(new URL('/events', coreUrl), { headers: requestHeaders });
     events.on('unexpected-response', async (_request, response) => {
       try {
-        const run = requestHeaders['atlas-gateway-id'];
-        if (run && response.statusCode === 404 && isUnknownGateway(await json(response))) {
-          await unknownGateway(run);
+        const registeredGatewayId = requestHeaders['atlas-gateway-id'];
+        if (registeredGatewayId && response.statusCode === 404 && isUnknownGateway(await json(response))) {
+          await unknownGateway(registeredGatewayId);
         }
       } catch (error) {
         console.error('Core event reconnect failed', error);

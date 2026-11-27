@@ -1,8 +1,8 @@
 import asyncio
-import inspect
 import json
 import os
 from contextlib import asynccontextmanager
+from http.client import IncompleteRead
 
 from textual.app import App, ComposeResult
 from textual.containers import VerticalScroll
@@ -20,7 +20,14 @@ from textual.widgets import (
     Static,
 )
 
-from runner import discover, execute, load, parse_value, scenario_assets
+from runner import (
+    discover,
+    execute,
+    load,
+    parse_value,
+    scenario_assets,
+    setting_defaults,
+)
 
 
 def settings_summary(values):
@@ -40,8 +47,7 @@ class Simulator(App):
         table.add_columns("Scenario", "Assets", "Settings", "Last result")
         self.settings = {}
         for name in discover():
-            params = list(inspect.signature(load(name)).parameters.values())[1:]
-            values = {p.name: p.default for p in params}
+            values = setting_defaults(load(name))
             self.settings[name] = values
             table.add_row(
                 name, scenario_assets(name), settings_summary(values), "Unrun", key=name
@@ -72,6 +78,7 @@ class ScenarioScreen(Screen):
     def __init__(self, name, values):
         super().__init__()
         self.scenario = name
+        self.defaults = setting_defaults(load(name))
         self.values = values
         self.run_task = None
         self.result = None
@@ -84,7 +91,7 @@ class ScenarioScreen(Screen):
             for key, value in self.values.items():
                 yield Label(key)
                 yield Input(
-                    value if isinstance(value, str) else json.dumps(value),
+                    value if isinstance(self.defaults[key], str) else json.dumps(value),
                     id="param-" + key,
                 )
             yield Checkbox("Use live Core and gateway (default: throwaway)", id="live")
@@ -134,7 +141,7 @@ class ScenarioScreen(Screen):
                 await asyncio.sleep(0.5)
                 try:
                     await operator.picture()
-                except OSError as error:
+                except (OSError, IncompleteRead) as error:
                     self.query_one(Log).write_line(f"Core picture unavailable: {error}")
 
         polling = asyncio.create_task(refresh())
@@ -199,7 +206,7 @@ class ScenarioScreen(Screen):
             try:
                 values = {
                     k: parse_value(v)(field("param-" + k))
-                    for k, v in self.values.items()
+                    for k, v in self.defaults.items()
                 }
                 connection = []
                 if self.query_one(Checkbox).value:
