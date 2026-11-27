@@ -40,3 +40,26 @@ def test_concurrent_registrations_identify_each_socket():
             assert (types[first_id], types[second_id]) == ("sensor", "rover")
 
     asyncio.run(execute(scenario, {}))
+
+
+def test_matching_pause_in_first_state_of_fresh_run():
+    from unittest.mock import AsyncMock
+
+    from asset_types import TYPES
+    from simulated_asset import SimulatedAsset
+
+    async def run():
+        rover = TYPES["rover"]
+        asset = SimulatedAsset("", {"description": rover.description()}, {}, rover, {})
+        asset.send = AsyncMock()
+        pause = {"name": "pause", "value": True}
+        state = {"settings": [pause], "tasks": [], "wantedOrder": []}
+        await asset.apply(state)
+        assert asset.paused
+        asset.send.reset_mock()
+        await asset.apply(state)
+        asset.send.assert_awaited_once_with(
+            "report", {"kind": "setting", "payload": pause}
+        )
+
+    asyncio.run(run())

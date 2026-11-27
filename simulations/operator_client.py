@@ -3,6 +3,7 @@ import json
 import ssl
 from collections.abc import Callable
 from dataclasses import dataclass
+from http.client import IncompleteRead
 from urllib.error import URLError
 from urllib.request import Request, urlopen
 
@@ -88,7 +89,7 @@ class Operator:
                 while True:
                     try:
                         value = await self.request(path)
-                    except ConnectionError, TimeoutError:
+                    except ConnectionError, TimeoutError, IncompleteRead:
                         pass
                     except URLError as error:
                         if not isinstance(
