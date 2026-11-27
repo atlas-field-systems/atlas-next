@@ -1,6 +1,3 @@
-import asyncio
-import json
-
 from scenarios._tasks import expect_state, expect_value, registered_asset, task
 from scenarios.asset_types import row
 
@@ -19,19 +16,23 @@ async def fixed_wing(run):
             "longitude": 0,
             "altitude": 10,
         }
-        async with operator.events() as events, asyncio.timeout(8):
+        async with operator.events() as events:
             slower = await operator.send_task(quad, destination)
             faster = await operator.send_task(wing, destination)
-            arrivals = []
-            while len(arrivals) < 2:
-                event = json.loads(await events.recv())
-                if (
-                    event.get("type") == "task"
-                    and event.get("taskId") in (faster["taskId"], slower["taskId"])
-                    and event.get("state") == "done"
-                ):
-                    arrivals.append(event["taskId"])
-            assert arrivals == [faster["taskId"], slower["taskId"]]
+            for expected, name in [
+                (faster, "fixed-wing arrives first"),
+                (slower, "quadcopter arrives second"),
+            ]:
+                arrival = await operator.next_event(
+                    "arrival reported by Core",
+                    events,
+                    lambda event: (
+                        event.get("type") == "task"
+                        and event.get("taskId") in (faster["taskId"], slower["taskId"])
+                        and event.get("state") == "done"
+                    ),
+                )
+                operator.check(name, arrival["taskId"] == expected["taskId"])
 
         def position(picture):
             return row(picture, wing)["reports"]["position"]
@@ -46,6 +47,7 @@ async def fixed_wing(run):
                     and position(p)["longitude"] != initial["longitude"]
                 ),
                 True,
+                name="fixed-wing changes course",
             )
 
         await expect_turn()
@@ -59,9 +61,13 @@ async def fixed_wing(run):
             "/picture",
             lambda p: row(p, wing)["reports"].get("settings", {}).get("pause"),
             True,
+            name="fixed-wing reports pause",
         )
         await expect_turn()
-        assert (await operator.request(returning))["task"]["state"] == "running"
+        operator.check(
+            "paused return remains running",
+            (await operator.request(returning))["task"]["state"] == "running",
+        )
         await operator.request(
             f"/assets/{wing}/settings", {"name": "pause", "value": False}
         )

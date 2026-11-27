@@ -74,3 +74,20 @@ def test_refusal_reasons(tmp_path):
                 await socket.wait_closed()
 
     asyncio.run(asyncio.wait_for(scenario(), 30))
+
+
+def test_idle_connection_expires_while_registered_asset_stays_connected(tmp_path):
+    async def scenario():
+        async with (
+            core(tmp_path) as url,
+            gateway(tmp_path, url) as link,
+            connect(link) as idle,
+            connect(link) as asset,
+        ):
+            await asset.send(hello())
+            assert json.loads(await asset.recv())["kind"] == "welcome"
+            await asyncio.wait_for(idle.wait_closed(), 12)
+            pong = await asset.ping()
+            await asyncio.wait_for(pong, 1)
+
+    asyncio.run(asyncio.wait_for(scenario(), 30))

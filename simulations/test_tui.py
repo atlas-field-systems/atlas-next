@@ -30,7 +30,7 @@ def test_edit_and_run_registration():
             table.move_cursor(row=table.get_row_index("registration"))
             await pilot.press("enter")
             await pilot.pause()
-            pilot.app.screen.query_one("#expected_type", Input).value = "sensor"
+            pilot.app.screen.query_one("#param-expected_type", Input).value = "sensor"
             await pilot.click("#run")
             async with asyncio.timeout(20):
                 while "Failed" not in str(

@@ -21,6 +21,7 @@ async def pause_cancel(run):
                 "/picture",
                 lambda picture: reports(picture).get("settings", {}).get("pause"),
                 value,
+                name="pause setting reaches requested value",
             )
 
         moving = await task(

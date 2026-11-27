@@ -84,7 +84,8 @@ class ScenarioScreen(Screen):
             for key, value in self.values.items():
                 yield Label(key)
                 yield Input(
-                    value if isinstance(value, str) else json.dumps(value), id=key
+                    value if isinstance(value, str) else json.dumps(value),
+                    id="param-" + key,
                 )
             yield Checkbox("Use live Core and gateway (default: throwaway)", id="live")
             for name, hint in [
@@ -150,7 +151,7 @@ class ScenarioScreen(Screen):
             table.add_row(
                 asset["assetId"],
                 asset["description"]["type"],
-                "Yes" if asset["inContact"] else "No",
+                {True: "Yes", False: "No", None: "Unknown"}[asset["inContact"]],
                 json.dumps(asset["reports"]),
             )
 
@@ -196,7 +197,10 @@ class ScenarioScreen(Screen):
                 return self.query_one("#" + key, Input).value
 
             try:
-                values = {k: parse_value(v)(field(k)) for k, v in self.values.items()}
+                values = {
+                    k: parse_value(v)(field("param-" + k))
+                    for k, v in self.values.items()
+                }
                 connection = []
                 if self.query_one(Checkbox).value:
                     if not field("core") or not field("gateway"):

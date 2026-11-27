@@ -105,3 +105,37 @@ def test_return_sends_saved_task_after_welcome(tmp_path):
                         break
 
     asyncio.run(asyncio.wait_for(scenario(), 30))
+
+
+def test_contact_expires_within_one_tolerance_after_last_pong(tmp_path):
+    async def scenario():
+        async with (
+            core(tmp_path) as url,
+            gateway(tmp_path, url, toleranceMs=1500) as link,
+            connect(link) as socket,
+        ):
+            operator = Operator(
+                url, ssl.create_default_context(cafile=tmp_path / "cert.pem")
+            )
+            await socket.send(hello())
+            assert json.loads(await socket.recv())["kind"] == "welcome"
+            await expect_value(
+                operator,
+                "/picture",
+                lambda p: [a["inContact"] for a in p["assets"]],
+                [True],
+            )
+            socket.transport.pause_reading()
+            try:
+                # Allow Core a little time to publish the gateway's contact event.
+                await expect_value(
+                    operator,
+                    "/picture",
+                    lambda p: [a["inContact"] for a in p["assets"]],
+                    [False],
+                    timeout=2.2,
+                )
+            finally:
+                socket.transport.resume_reading()
+
+    asyncio.run(asyncio.wait_for(scenario(), 30))

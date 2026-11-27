@@ -1,5 +1,4 @@
 import asyncio
-import json
 
 from scenarios._tasks import expect_state, expect_value, registered_asset, task
 
@@ -21,31 +20,46 @@ async def reconnect(run):
         )
         await expect_state(operator, path, "running")
         await rover.disconnect()
-        await expect_value(operator, "/picture", lambda p: asset(p)["inContact"], False)
+        await expect_value(
+            operator,
+            "/picture",
+            lambda p: asset(p)["inContact"],
+            False,
+            name="Core loses contact with rover",
+        )
         last_position = asset(await operator.picture())["reports"]["position"]
-        assert last_position["latitude"] < destination
+        operator.check(
+            "contact lost before arrival", last_position["latitude"] < destination
+        )
         # Keep the link down long enough for the rover's 11 m drive at 5 m/s.
         await asyncio.sleep(3)
-        assert asset(await operator.picture())["reports"]["position"] == last_position
+        operator.check(
+            "last known position stays fixed",
+            asset(await operator.picture())["reports"]["position"] == last_position,
+        )
         row = await operator.request(path)
-        assert row["stale"] and row["task"]["state"] == "running"
+        operator.check(
+            "disconnected task is stale and running",
+            row["stale"] and row["task"]["state"] == "running",
+        )
 
         async with operator.events() as events:
             await rover.reconnect()
-            async with asyncio.timeout(8):
-                while True:
-                    event = json.loads(await events.recv())
-                    if (
-                        event.get("assetId") == asset_id
-                        and event.get("kind") == "position"
-                    ):
-                        assert event["payload"]["latitude"] == destination
-                        break
+            event = await operator.next_event(
+                "Core receives reconnected position",
+                events,
+                lambda e: e.get("assetId") == asset_id and e.get("kind") == "position",
+            )
+            operator.check(
+                "first reconnected position is the destination",
+                event["payload"]["latitude"] == destination,
+            )
         await expect_value(
             operator,
             path,
             lambda r: (r.get("stale", False), r["task"]["state"]),
             (False, "done"),
+            name="reconnected task completes and is current",
         )
         await expect_value(
             operator,
@@ -55,4 +69,5 @@ async def reconnect(run):
                 asset(p)["reports"]["position"]["latitude"],
             ),
             (True, destination),
+            name="reconnected rover reports destination",
         )

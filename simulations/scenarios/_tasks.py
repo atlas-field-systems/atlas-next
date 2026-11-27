@@ -62,25 +62,15 @@ async def quad(run, refuse=None):
         yield asset_id
 
 
-async def expect_value(operator, path, select, expected, timeout=8):
-    actual = "<no response>"
-    try:
-        async with asyncio.timeout(timeout):
-            while True:
-                actual = select(await operator.request(path))
-                if actual == expected:
-                    if operator.on_expect:
-                        operator.on_expect(f"{path}: expected {expected!r}", True)
-                    return
-                await asyncio.sleep(0.03)
-    except TimeoutError as error:
-        if operator.on_expect:
-            operator.on_expect(
-                f"{path}: expected {expected!r}, received {actual!r}", False
-            )
-        raise FailedExpectation(
-            f"{path}: expected {expected!r}, received {actual!r}"
-        ) from error
+async def expect_value(
+    operator, path, select, expected, timeout: float = 8, *, name=None
+):
+    await operator.expect(
+        name or f"{path}: expected {expected!r}",
+        lambda value: select(value) == expected,
+        path=path,
+        timeout=timeout,
+    )
 
 
 async def task(operator, asset, command):

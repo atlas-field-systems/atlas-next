@@ -88,6 +88,20 @@ def test_outage_replays_asset_frames_and_contact_in_order(tmp_path):
                         )
                         await socket.send(b"123")
                         await offline_request.wait()
+                        await socket.send(
+                            json.dumps(
+                                {
+                                    "kind": "report",
+                                    "record": {
+                                        "kind": "battery",
+                                        "payload": {"percent": "bad"},
+                                    },
+                                }
+                            )
+                        )
+                        error = json.loads(await asyncio.wait_for(socket.recv(), 2))
+                        assert error["kind"] == "error"
+                        assert "/percent must be number" in error["record"]["reasons"]
                         online = True
                         reply = json.loads(await socket.recv())
                         assert reply["kind"] == "objectStored"

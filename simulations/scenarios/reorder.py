@@ -4,7 +4,6 @@ from uuid import uuid4
 
 from websockets.asyncio.client import connect
 
-from operator_client import FailedExpectation
 from scenario import hello
 from scenarios._tasks import expect_value, ids, socket_asset_id
 
@@ -19,7 +18,7 @@ async def reorder(run):
     async with connect(run.gateway) as socket:
         await socket.send(json.dumps(frame))
         if json.loads(await socket.recv())["kind"] != "welcome":
-            raise FailedExpectation("Gateway accepted scenario Asset")
+            raise ValueError("Expected gateway welcome")
         asset = await socket_asset_id(run.operator, before, socket)
         path = f"/assets/{asset}/queue"
         order = [
@@ -32,7 +31,7 @@ async def reorder(run):
                 while True:
                     frame = json.loads(await socket.recv())
                     if frame["kind"] != "state":
-                        raise FailedExpectation(f"Expected state, received {frame!r}")
+                        raise ValueError(f"Expected state, received {frame!r}")
                     if frame["record"]["wantedOrder"] == wanted:
                         break
             await socket.send(
@@ -43,6 +42,7 @@ async def reorder(run):
                 path,
                 lambda row: (row["queue"], row["awaitingAsset"]),
                 (wanted, False),
+                name="Core confirms queue order",
             )
 
         await confirm(order)
@@ -53,5 +53,6 @@ async def reorder(run):
             path,
             lambda row: (row["queue"], row["wanted"], row["awaitingAsset"]),
             (order, wanted, True),
+            name="Core shows reordered queue awaiting confirmation",
         )
         await confirm(wanted)
