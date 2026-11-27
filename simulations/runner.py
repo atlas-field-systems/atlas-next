@@ -113,6 +113,7 @@ async def cli_observer(operator, gateway_url):
 
 def main():
     parser = argparse.ArgumentParser()
+    connections = ("core", "gateway", "ca", "secret")
     commands = parser.add_subparsers(dest="name", required=True)
     for name in discover():
         fn = load(name)
@@ -122,16 +123,22 @@ def main():
         command.add_argument("--ca")
         command.add_argument("--secret", default=os.getenv("ATLAS_GATEWAY_SECRET", ""))
         for key, default in setting_defaults(fn).items():
+            flag = key.replace("_", "-")
+            if flag in connections or flag == "help":
+                flag = "setting." + flag
             command.add_argument(
-                "--" + key.replace("_", "-"),
+                "--" + flag,
+                dest="setting." + key,
+                metavar=key.upper(),
                 default=default,
                 type=parse_value(default),
             )
     args = vars(parser.parse_args())
-    fn = load(args.pop("name"))
-    connection = [args.pop(option) for option in ("core", "gateway", "ca", "secret")]
+    fn = load(args["name"])
+    connection = [args[option] for option in connections]
+    settings = {key: args["setting." + key] for key in setting_defaults(fn)}
     try:
-        asyncio.run(execute(fn, args, *connection, observe=cli_observer))
+        asyncio.run(execute(fn, settings, *connection, observe=cli_observer))
     except (ValueError, FailedExpectation, OSError) as error:
         parser.exit(1, f"{fn.__name__}: {error}\n")
 

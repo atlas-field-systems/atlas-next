@@ -49,7 +49,10 @@ export class Tasks {
 
   private readonly picture: AssetPicture;
 
-  constructor(append: (...events: object[]) => void, picture: AssetPicture) {
+  private readonly stateChanged: (assetId: string) => void;
+
+  constructor(append: (...events: object[]) => void, picture: AssetPicture, stateChanged: (assetId: string) => void) {
+    this.stateChanged = stateChanged;
     this.picture = picture;
     this.append = append;
   }
@@ -75,10 +78,12 @@ export class Tasks {
       }
     }
     if (!same(next.wanted, queue.wanted)) events.push({ type: 'wantedOrder', assetId, queue: next.wanted });
+    const stateChanged = events.length > 0;
     if (orders.reported) events.push({ type: 'taskQueue', assetId, queue: orders.reported });
     if (events.length) this.append(...events);
     for (const task of tasks) this.tasks.set(task.taskId, task);
     this.queues.set(assetId, next);
+    if (stateChanged) this.stateChanged(assetId);
   }
 
   private isWaiting(id: string) {
@@ -124,10 +129,14 @@ export class Tasks {
     const owner = this.picture.gatewayFor(assetId);
     if (!owner) return reply(404, {});
     if (owner !== gatewayId) return reply(403, { error: 'Asset belongs to another gateway' });
+    reply(200, this.fullState(assetId));
+  }
+
+  fullState(assetId: string) {
     const tasks = this.list(assetId).map(({ task, requests }) => ({ task, requests }));
     const pause = this.picture.requestedPause.get(assetId);
-    reply(200, { wantedOrder: this.queueOf(assetId).wanted, tasks,
-      settings: pause === undefined ? [] : [{ name: 'pause', value: pause }] });
+    return { wantedOrder: this.queueOf(assetId).wanted, tasks,
+      settings: pause === undefined ? [] : [{ name: 'pause', value: pause }] };
   }
 
   listForAsset(assetId: string, reply: Reply) {
