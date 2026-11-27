@@ -1,3 +1,4 @@
+import openRun from './definitions/run/open-run.json' with { type: 'json' };
 import observation from './definitions/reports/observation.json' with { type: 'json' };
 import geoFeature from './definitions/map/geo-feature.json' with { type: 'json' };
 import objectDeletedSchema from './definitions/map/object-deleted.json' with { type: 'json' };
@@ -19,6 +20,7 @@ import cancel from './definitions/tasks/cancel.json' with { type: 'json' };
 
 const ajv = new Ajv({ allErrors: true });
 const validators = {
+  openRun: ajv.compile(openRun),
   observation: ajv.compile(observation),
   geoFeature: ajv.compile(geoFeature),
   objectDeleted: ajv.compile(objectDeletedSchema),

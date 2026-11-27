@@ -122,3 +122,19 @@ test('Core applies the saved gateway timeout on its next Run', async t => {
     await core.close();
   }
 });
+
+test('Core TUI shows the running mode while edits wait for restart', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'atlas-mode-'));
+  const data = join(dir, 'data');
+  mkdirSync(data);
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const atlas = new Installation(dir);
+  const closed = await startTestCore(t, data);
+  atlas.setCoreOpen(true);
+  atlas.setCoreTimeout(300);
+  assert.equal(await atlas.runMode(closed.url, closed.cert), 'Closed');
+  await closed.close();
+  const open = await startTestCore(t, data);
+  atlas.setCoreOpen(false);
+  assert.equal(await atlas.runMode(open.url, open.cert), 'OPEN');
+});

@@ -1,14 +1,16 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-export function gatewayContactTimeout(dataDir: string, configured?: number): number {
+export function coreSettings(dataDir: string, configured?: number) {
   const path = join(dataDir, 'settings.json');
-  const stored: unknown = existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : undefined;
-  const timeout = configured ?? (stored === undefined ? 30_000
-    : stored && typeof stored === 'object' && 'gatewayContactTimeoutMs' in stored ? stored.gatewayContactTimeoutMs : undefined);
+  const stored: unknown = existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : {};
+  if (!stored || typeof stored !== "object" || Array.isArray(stored)) throw new Error("Invalid Core settings");
+  const open = "open" in stored ? stored.open : false;
+  if (typeof open !== "boolean") throw new Error("open must be a boolean");
+  const timeout = configured ?? ("gatewayContactTimeoutMs" in stored ? stored.gatewayContactTimeoutMs : 30_000);
   if (typeof timeout !== 'number' || !Number.isInteger(timeout) || timeout < 1 || timeout > 2147483647) {
     throw new RangeError('gatewayContactTimeoutMs must be a positive timer duration');
   }
-  if (configured !== undefined) writeFileSync(path, JSON.stringify({ gatewayContactTimeoutMs: timeout }) + '\n');
-  return timeout;
+  if (configured !== undefined) writeFileSync(path, JSON.stringify({ ...stored, gatewayContactTimeoutMs: timeout }) + '\n');
+  return { open, timeoutMs: timeout };
 }

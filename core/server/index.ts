@@ -4,7 +4,7 @@ import { createEventLog } from './events/live-events.ts';
 import { createServer, type ServerOptions } from 'node:https';
 import { once } from 'node:events';
 import { createRun } from './events/run.ts';
-import { gatewayContactTimeout } from './assets/settings.ts';
+import { coreSettings } from './assets/settings.ts';
 import { dispatch, readRoutes, type Route } from './http/routing.ts';
 import { registrationRoutes } from './assets/registration.ts';
 import { objectRoutes } from './http/objects.ts';
@@ -28,11 +28,12 @@ interface Config {
 }
 
 export async function startCore(config: Config) {
-  const accounts = new Accounts(config.dataDir);
+  const { open, timeoutMs } = coreSettings(config.dataDir, config.gatewayContactTimeoutMs);
+  const accounts = new Accounts(config.dataDir, open);
   const run = createRun(config.dataDir);
   const keys = new ApiKeys(config.dataDir, config.apiKeys);
   const active = (id: string) => {
-    try { return keys.active(id); } catch { return undefined; }
+    try { return open || keys.active(id); } catch { return undefined; }
   };
   const tickets = createEventTickets(session => accounts.sessionActive(session));
   const log = createEventLog(run.eventLog, active, () => {
@@ -42,12 +43,11 @@ export async function startCore(config: Config) {
     run.diagnostic('Stopping Core after event log rollback failed');
   });
   const append = (...events: object[]) => log.append(...events);
-  const timeoutMs = gatewayContactTimeout(config.dataDir, config.gatewayContactTimeoutMs);
   const contact = new GatewayContact(timeoutMs, append,
     error => run.diagnostic('Could not record gateway contact timeout: ' + String(error)));
   const picture = new AssetPicture(contact);
   const tasks = new Tasks(append, picture);
-  const authenticate = (header?: string) => keys.authenticate(header);
+  const authenticate = (header?: string) => open ? 'open-run' : keys.authenticate(header);
   const objects = objectRoutes(run.directory);
   const features = geoFeatureRoutes(append);
   const routes: Route[] = [
@@ -93,6 +93,12 @@ export async function startCore(config: Config) {
     return key && fingerprint(key);
   }, contact, () => objects.recheck(active));
   try {
+    if (open) {
+      append({ type: 'openRun' });
+      const warning = 'OPEN run: authentication is disabled. Every caller has Admin access.';
+      console.warn(warning);
+      run.diagnostic(warning);
+    }
     server.listen(config.port, config.host);
     await once(server, 'listening');
   } catch (error) {
