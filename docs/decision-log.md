@@ -151,6 +151,9 @@ hold the durable results; this log points to them.
 | D141 | 2026-11-27 | What happens to stored accounts and API keys in an open run? | They stay on disk and are ignored. Admin changes made in an open run save as usual | this log |
 | D142 | 2026-11-27 | (Protocol change) How does the event log record an open run? | A new record `{ type: "openRun" }`, the first event of an open run. Closed runs have none | this log |
 | D143 | 2026-11-27 | (Owner) May an API key identify which program a call comes from? | No. Keys may be reused and are for security only. Today Core uses the key as the gateway's identity, which has to change | this log |
+| D144 | 2026-11-27 | How does a gateway identify itself, now that keys do not (D143)? | With the gateway ID Core gives it at gateway registration. The gateway sends it on every later call, saves it to disk for the run, and presents it again after a restart to keep its Assets | this log |
+| D145 | 2026-11-27 | (Core API change) Does gateway identity by gateway ID apply to every run, not only open ones? | Yes. API keys only decide whether a caller may connect | this log |
+| D146 | 2026-11-27 | Is gateway identity its own issue, outside #35? | Yes. It fixes existing Core, and #36 depends on it | this log |
 
 ## Open questions
 
