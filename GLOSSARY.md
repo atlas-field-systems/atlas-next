@@ -130,3 +130,6 @@ _Avoid_: config, parameter, option
 **Pause**:
 An Asset setting the operator turns on and off. While paused, the Asset holds where it is and starts or continues no Task.
 _Avoid_: hold, stop, freeze
+
+**Event ticket**:
+A single-use credential that lets a browser open Core's event stream. Core issues it for an authenticated API key and account session. It expires after 30 seconds.

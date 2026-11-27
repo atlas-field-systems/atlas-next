@@ -5,6 +5,7 @@ import { STATUS_CODES } from 'node:http';
 import { WebSocket, WebSocketServer } from 'ws';
 import { versionMismatch } from './version.ts';
 
+import type { createEventTickets } from './event-tickets.ts';
 const maxBacklogBytes = 2 * 1024 * 1024;
 
 export function createEventLog(path: string, active: (id: string) => boolean | undefined, stop: () => void) {
@@ -15,15 +16,18 @@ export function createEventLog(path: string, active: (id: string) => boolean | u
   // The one-based line number is stable for the lifetime of this run's log.
   const eventLogEntries: string[] = [];
   const sockets = new WebSocketServer({ noServer: true });
-  const identities = new WeakMap<WebSocket, string>();
+  const identities = new WeakMap<WebSocket, { id: string; sessionActive?: () => boolean }>();
   // During replay, new live frames wait in the shared log behind the saved cursor.
   const replays = new WeakMap<WebSocket, { liveBytes: number }>();
   function enforceBacklogLimit(client: WebSocket) {
     if (client.bufferedAmount + (replays.get(client)?.liveBytes ?? 0) > maxBacklogBytes) client.terminate();
   }
   function authorized(client: WebSocket, delivery = false) {
-    const id = identities.get(client);
-    const status = id && active(id);
+    const identity = identities.get(client);
+    let status = identity && active(identity.id);
+    if (status && identity?.sessionActive) {
+      try { status = identity.sessionActive(); } catch { status = undefined; }
+    }
     if (status === false || (delivery && status !== true)) client.terminate();
     return status === true;
   }
@@ -66,10 +70,10 @@ export function createEventLog(path: string, active: (id: string) => boolean | u
     recheck() { for (const client of sockets.clients) authorized(client); },
     disconnect(id: string) {
       for (const client of sockets.clients) {
-        if (identities.get(client) === id) client.terminate();
+        if (identities.get(client)?.id === id) client.terminate();
       }
     },
-    attach(server: Server, timeoutMs: number, authenticate: (header?: string) => string | undefined, heard: (header?: string) => void, recheckDownloads: () => void) {
+    attach(server: Server, timeoutMs: number, consumeTicket: ReturnType<typeof createEventTickets>['consume'], authenticate: (header?: string) => string | undefined, heard: (header?: string) => void, recheckDownloads: () => void) {
       const timer = setInterval(() => {
         recheckDownloads();
         for (const client of sockets.clients) {
@@ -89,24 +93,43 @@ export function createEventLog(path: string, active: (id: string) => boolean | u
           socket.end('HTTP/1.1 ' + status + ' ' + STATUS_CODES[status] +
             '\r\nConnection: close\r\nContent-Type: application/json\r\n\r\n' + JSON.stringify({ error }));
         if (!server.listening) return reject(503);
-        let id: string | undefined;
-        try { id = authenticate(req.headers.authorization); } catch { return reject(503); }
-        if (!id) return reject(401);
-        const mismatch = versionMismatch('Program', req.headers['atlas-protocol-version']);
-        if (mismatch) return reject(409, mismatch.error);
         const [path, query] = (req.url ?? '').split(/\?(.*)/s);
+        const params = new URLSearchParams(query);
+        const token = params.get('ticket');
+        let id: string | undefined;
+        let sessionActive: (() => boolean) | undefined;
+        let version = req.headers['atlas-protocol-version'];
+        try {
+          if (token === null) {
+            id = authenticate(req.headers.authorization);
+          } else {
+            if (path !== '/events') return reject(404);
+            const ticket = consumeTicket(token);
+            if (!ticket) return reject(401);
+            const status = active(ticket.apiKeyId);
+            if (status === undefined) return reject(503);
+            if (!status) return reject(401);
+            id = ticket.apiKeyId;
+            sessionActive = ticket.sessionActive;
+            version ??= ticket.version;
+          }
+        } catch { return reject(503); }
+        if (!id) return reject(401);
+        const mismatch = versionMismatch('Program', version);
+        if (mismatch) return reject(409, mismatch.error);
         if (path !== '/events') return reject(404);
-        const after = new URLSearchParams(query).get('after');
+        const after = params.get('after');
         const saved = after?.match(/^([a-f0-9-]+)\.(\d+)$/);
         if (after && after !== '0' && saved?.[1] !== runId) return reject(409, 'Cursor is invalid for this run. Replay with after=0.');
         const cursor = after === null ? eventLogEntries.length : Number(saved?.[2] ?? after);
         if (after === '' || cursor > eventLogEntries.length) return reject(400);
-        try { heard(req.headers.authorization); } catch { return reject(503); }
+        const header = token === null ? req.headers.authorization : undefined;
+        try { heard(header); } catch { return reject(503); }
         sockets.handleUpgrade(req, socket, head, client => {
-          identities.set(client, id);
+          identities.set(client, { id, sessionActive });
           client.on('error', () => client.terminate());
           const heartbeat = () => {
-            try { if (authorized(client)) heard(req.headers.authorization); }
+            try { if (authorized(client)) heard(header); }
             catch { client.terminate(); }
           };
           client.on('ping', heartbeat).on('pong', heartbeat);

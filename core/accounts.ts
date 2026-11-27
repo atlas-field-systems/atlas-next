@@ -21,9 +21,19 @@ export class Accounts {
       role TEXT NOT NULL, salt TEXT NOT NULL, hash BLOB NOT NULL)`);
   }
 
+  private sessionAccount(session: string | undefined) {
+    const id = this.sessions.get(session ?? '');
+    if (id === undefined) return;
+    const row = this.db.prepare('SELECT username, role FROM accounts WHERE id = ?').get(id);
+    if (row) return { id, username: row.username, role: row.role };
+  }
+
+  sessionActive(session: string) {
+    return Boolean(this.sessionAccount(session));
+  }
+
   adminStatus(session: string) {
-    const id = this.sessions.get(session);
-    const actor = id === undefined ? undefined : this.db.prepare('SELECT role FROM accounts WHERE id = ?').get(id);
+    const actor = this.sessionAccount(session);
     if (!actor) return 401;
     return actor.role === 'Admin' ? 200 : 403;
   }
@@ -56,10 +66,9 @@ export class Accounts {
       this.sessions.set(token, row.id);
       return reply(200, { session: token, role: row.role });
     }
-    const id = this.sessions.get(session ?? '');
-    const actor = id === undefined ? undefined :
-      this.db.prepare('SELECT username, role FROM accounts WHERE id = ?').get(id);
-    if (!actor || id === undefined) return reply(401, {});
+    const actor = this.sessionAccount(session);
+    if (!actor) return reply(401, {});
+    const { id } = actor;
     if (path === '/accounts/password') {
       if ('username' in body && username !== actor.username) return reply(403, {});
       if (!password) return reply(400, {});
@@ -92,8 +101,7 @@ export class Accounts {
     const keySalt = salt();
     const hash = await derive(password, keySalt, 64);
     requireKey();
-    const current = this.db.prepare('SELECT role FROM accounts WHERE id = ?').get(id);
-    if (current?.role !== 'Admin' || !this.sessions.has(session ?? '')) return reply(403, {});
+    if (this.sessionAccount(session)?.role !== 'Admin') return reply(403, {});
     const result = this.db.prepare(`INSERT INTO accounts(username, role, salt, hash)
       VALUES (?, ?, ?, ?) ON CONFLICT(username) DO NOTHING`).run(username, role, keySalt, hash);
     return reply(result.changes ? 201 : 409, {});
