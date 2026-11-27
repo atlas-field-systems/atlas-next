@@ -6,7 +6,7 @@ test('an out-of-contact Asset keeps its queued Task until contact returns', asyn
   const core = await startTestCore(t);
   const gateway = await core.registerGateway();
   const operator = core.commandInterface;
-  const { body: asset } = await gateway.register({ description: { commands: ['land'], reports: ['battery'], settings: [] } });
+  const { body: asset } = await gateway.register({ description: { type: 'quadcopter', commands: ['land'], reports: ['battery'], settings: [] } });
   assert.ok(asset && typeof asset === 'object' && 'assetId' in asset);
   const path = '/assets/' + asset.assetId;
   const { body: task } = await operator.send('/tasks', { assetId: asset.assetId, command: { name: 'land' } });
