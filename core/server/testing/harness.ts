@@ -4,11 +4,17 @@ import { protocolVersion } from '@atlas/protocol';
 import { execFileSync } from 'node:child_process';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { request } from 'node:https';
 import { after, type TestContext } from 'node:test';
 import { startCore } from '../index.ts';
+
+export function setupAdmin(dataDir: string, username: string, password: string) {
+  const cli = fileURLToPath(new URL('../admin/setup-admin.ts', import.meta.url));
+  execFileSync(process.execPath, [cli, dataDir, username], { input: password + '\n', stdio: 'pipe' });
+}
 
 type ReplayEnd = (event: Record<string, unknown>) => boolean;
 
