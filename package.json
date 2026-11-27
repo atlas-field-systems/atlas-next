@@ -4,13 +4,14 @@
   "workspaces": [
     "protocol",
     "core/server",
-    "core/tui"
+    "core/tui",
+    "gateway"
   ],
   "engines": {
     "node": ">=24"
   },
   "scripts": {
-    "check": "tsc --noEmit && eslint . && node scripts/check-text.mjs && node --test \"protocol/**/*.test.ts\" \"core/**/*.test.ts\" scripts/*.test.mjs"
+    "check": "tsc --noEmit && eslint . && node scripts/check-text.mjs && node --test \"protocol/**/*.test.ts\" \"core/**/*.test.ts\" scripts/*.test.mjs && sh scripts/check-python.sh"
   },
   "devDependencies": {
     "@types/node": "^24.19.4",
