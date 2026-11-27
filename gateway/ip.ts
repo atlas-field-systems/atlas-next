@@ -9,7 +9,8 @@ interface AssetState {
 }
 
 export function startIp(host: string, port: number, secret: string,
-  registerAsset: (identity: string, description: unknown) => Promise<AssetState>) {
+  registerAsset: (identity: string, description: unknown) => Promise<AssetState>,
+  report: (identity: string, record: unknown) => Promise<string[]>) {
   const server = new WebSocketServer({ host, port, maxPayload: 65536 });
   server.on('listening', () => console.log(JSON.stringify(server.address())));
   let pending = Promise.resolve();
@@ -26,6 +27,17 @@ export function startIp(host: string, port: number, secret: string,
         if (mismatch) throw new Error(mismatch.error);
         const { linkIdentity, description } = record;
         const state = await registerAsset(linkIdentity, description);
+        let reports = Promise.resolve();
+        socket.on('message', (data, binary) => {
+          reports = reports.then(async () => {
+            const next: unknown = JSON.parse(data.toString());
+            if (binary || !isObject(next) || next.kind !== 'report') throw new Error('Expected report');
+            const reasons = await report(linkIdentity, next.record);
+            if (reasons.length) socket.send(JSON.stringify({ kind: 'error', record: { reasons } }));
+          }).catch(error => {
+            socket.send(JSON.stringify({ kind: 'error', record: { reasons: [error instanceof Error ? error.message : 'Report failed'] } }));
+          });
+        });
         socket.send(JSON.stringify({ kind: 'welcome', record: {} }));
         socket.send(JSON.stringify({ kind: 'state', record: state }));
       }).catch(error => {
