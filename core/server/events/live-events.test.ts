@@ -109,7 +109,7 @@ test('a stalled reader disconnects while a peer keeps up, then replays every mis
 
 test('a browser redeems a session ticket for replay and live events until revocation', { timeout: 10000 }, async t => {
   const core = await startTestCore(t);
-  execFileSync(process.execPath, ['core/setup-admin.ts', core.dataDir, 'root'], { input: 'password\n' });
+  execFileSync(process.execPath, [new URL('../admin/setup-admin.ts', import.meta.url).pathname, core.dataDir, 'root'], { input: 'password\n' });
   const login = await core.commandInterface.send('/login', { username: 'root', password: 'password' });
   assert.ok(isRecord(login.body) && typeof login.body.session === 'string');
   const admin = core.gateway('command-key', protocolVersion, login.body.session);
