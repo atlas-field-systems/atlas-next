@@ -1,11 +1,15 @@
 # Working on atlas-next
 
-Monorepo: `protocol/` (shared JSON records and their validator), `core/` (the
-Core server), `tui/` (manages Core and Plugins in Docker), `scripts/` (CI
-helpers), `docs/` (ADRs and the decision log). The spec is GitHub issue #1.
+Monorepo: `protocol/` (shared JSON records and their validator), `core/server/` (the
+Core server), `core/tui/` (manages Core and Plugins in Docker), `scripts/` (CI
+helpers), `docs/` (ADRs, the decision log and the [TUI guide](docs/tui.md)).
+Server tests live beside each feature and share `core/server/testing/harness.ts`.
+Protocol JSON records live under `protocol/definitions/`, grouped by area.
+The spec is GitHub issue #1.
 
-`npm run check` runs everything CI runs: types, lint, the text check and all
-tests. When reviewing a diff, apply `CODING_STANDARDS.md`.
+`npm run check` runs types, lint, the text check and tests. CI requires a
+reachable Docker daemon and Compose v2. Local runs skip the Compose test
+when either is unavailable. When reviewing a diff, apply `CODING_STANDARDS.md`.
 
 [atlas-field-systems/atlas](https://github.com/atlas-field-systems/atlas) is a
 reference for examples only. Nothing there is decided for atlas-next until the

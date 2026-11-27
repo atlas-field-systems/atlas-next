@@ -10,4 +10,6 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - name: Verify Docker is available for the Compose test
+        run: docker info && docker compose version
       - run: npm run check
