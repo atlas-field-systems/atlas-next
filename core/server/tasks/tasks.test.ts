@@ -6,7 +6,7 @@ test('Operator sends a supported Task and the gateway reports its progress', asy
   const core = await startTestCore(t);
   const gateway = await core.registerGateway();
   const operator = core.commandInterface;
-  const registered = await gateway.register({ description: { commands: ['land'], reports: [], settings: [] } });
+  const registered = await gateway.register({ description: { type: 'quadcopter', commands: ['land'], reports: [], settings: [] } });
   const registration = registered.body;
   assert.ok(registration && typeof registration === 'object' && 'assetId' in registration);
   const assetId = registration.assetId;
@@ -42,7 +42,7 @@ test('Operator sends a supported Task and the gateway reports its progress', asy
 test('Asset refusal ends a pending Task and logs the reason', async t => {
   const core = await startTestCore(t);
   const gateway = await core.registerGateway();
-  const { body } = await gateway.register({ description: { commands: ['land'], reports: [], settings: [] } });
+  const { body } = await gateway.register({ description: { type: 'quadcopter', commands: ['land'], reports: [], settings: [] } });
   assert.ok(body && typeof body === 'object' && 'assetId' in body);
   const { body: task } = await core.commandInterface.send('/tasks', { assetId: body.assetId, command: { name: 'land' } });
   assert.ok(task && typeof task === 'object' && 'taskId' in task);
@@ -59,7 +59,7 @@ test('Asset refusal ends a pending Task and logs the reason', async t => {
 test('Asset progress may skip states and cannot go backward', async t => {
   const core = await startTestCore(t);
   const gateway = await core.registerGateway();
-  const { body: asset } = await gateway.register({ description: { commands: ['land'], reports: [], settings: [] } });
+  const { body: asset } = await gateway.register({ description: { type: 'quadcopter', commands: ['land'], reports: [], settings: [] } });
   assert.ok(asset && typeof asset === 'object' && 'assetId' in asset);
   const { assetId } = asset;
   for (const first of ['queued', 'running']) {

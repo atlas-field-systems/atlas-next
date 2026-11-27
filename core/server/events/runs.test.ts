@@ -13,7 +13,7 @@ test('clean stop keeps the logs and the next run starts fresh', async t => {
   const first = await startTestCore(t);
   // Writes follow the open descriptor even when the log moves.
   await rename(first.eventLog, first.eventLog + '.open');
-  const registration = { description: { reports: [], commands: [], settings: [] } };
+  const registration = { description: { type: 'quadcopter', reports: [], commands: [], settings: [] } };
   const firstGateway = await first.registerGateway();
   const previous = await firstGateway.register(registration);
   assert.equal(previous.status, 201);
@@ -62,7 +62,7 @@ test('clean stop disconnects live event subscribers', async t => {
 
 test('a partial append preserves committed lines and the next registration succeeds', async t => {
   const core = await startTestCore(t);
-  const registration = { description: { reports: [], commands: [], settings: [] } };
+  const registration = { description: { type: 'quadcopter', reports: [], commands: [], settings: [] } };
   const gateway = await core.registerGateway();
   assert.equal((await gateway.register(registration)).status, 201);
   const committed = await readFile(core.eventLog);

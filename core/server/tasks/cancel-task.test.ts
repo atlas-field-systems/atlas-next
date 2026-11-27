@@ -6,7 +6,7 @@ for (const state of ['pending', 'queued', 'running']) {
   test('Asset confirms cancellation of a ' + state + ' Task', { timeout: 5000 }, async t => {
     const core = await startTestCore(t);
     const gateway = await core.registerGateway();
-    const { body } = await gateway.register({ description: { commands: ['land'], reports: [], settings: [] } });
+    const { body } = await gateway.register({ description: { type: 'quadcopter', commands: ['land'], reports: [], settings: [] } });
     assert.ok(body && typeof body === 'object' && 'assetId' in body);
     const { assetId } = body;
     const operator = core.commandInterface;

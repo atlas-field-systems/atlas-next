@@ -5,7 +5,7 @@ import { validate } from '@atlas/protocol';
 
 interface Asset {
   assetId: string;
-  description: { reports: string[]; settings: string[]; commands: string[] };
+  description: { type: string; reports: string[]; settings: string[]; commands: string[] };
   reports: { position?: unknown; battery?: unknown; settings?: Record<string, unknown> };
 }
 
