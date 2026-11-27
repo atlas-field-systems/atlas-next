@@ -2,6 +2,6 @@
   "name": "@atlas/gateway",
   "private": true,
   "type": "module",
-  "scripts": { "start": "node headless.ts" },
+  "scripts": { "start": "node cli.ts" },
   "dependencies": { "@atlas/protocol": "*", "ws": "^8.23.0" }
 }
