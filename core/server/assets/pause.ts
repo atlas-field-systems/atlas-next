@@ -10,10 +10,12 @@ export function pauseRoutes(picture: AssetPicture): Route[] {
       const reasons = validate('setting', payload);
       if (reasons.length) return reply(400, { reasons });
       if (!payload || typeof payload !== 'object' || !('name' in payload) || payload.name !== 'pause' ||
+          !('value' in payload) || typeof payload.value !== 'boolean' ||
           !asset.description.settings.includes('pause') || !asset.description.reports.includes('setting')) {
         return reply(400, { error: 'Unsupported Asset setting' });
       }
       append({ type: 'settingRequested', assetId, payload });
+      picture.requestedPause.set(assetId, payload.value);
       reply(202, {});
     }) }];
 }

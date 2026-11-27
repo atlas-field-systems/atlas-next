@@ -29,6 +29,8 @@ export class AssetPicture {
     this.assets.set(assetId, { gatewayId, reportedContact: null, asset: { assetId, description, reports: {} } });
   }
 
+  readonly requestedPause = new Map<string, boolean>();
+
   get(assetId: string) {
     return this.assets.get(assetId)?.asset;
   }
