@@ -36,7 +36,7 @@ A program's own log for debugging. Not a shared record and not part of the event
 _Avoid_: debug log, trace
 
 **Registration**:
-An Asset joining a run. Core gives it an Asset ID in reply.
+An Asset joining a run. Core gives the Asset ID in reply, to the gateway, which keeps it for the Asset.
 _Avoid_: enrollment, pairing, provisioning
 
 **Asset ID**:
@@ -75,7 +75,7 @@ The part a gateway runs to manage one kind of link to Assets (for example a Mesh
 _Avoid_: driver, transport, adapter
 
 **Link identity**:
-What a Fieldlink uses to recognize an Asset on its link, such as a Meshtastic node ID. Only the gateway maps it to an Asset ID. Core never sees it, and Fieldlinks never see Asset IDs.
+What a Fieldlink uses to recognize an Asset on its link, such as a Meshtastic node ID, or the name an IP Asset sends when it connects. Only the gateway maps it to an Asset ID. Core never sees it, and Fieldlinks never see Asset IDs.
 _Avoid_: radio identity, node ID, address
 
 **Simulated Asset**:
