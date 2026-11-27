@@ -32,16 +32,17 @@ export async function runGateway(file: string, interactive: boolean) {
     writeFileSync(path + '.tmp', JSON.stringify({ gatewayId: state.gatewayId, assets: [...assets] }));
     renameSync(path + '.tmp', path);
   }
-  function headers(gatewayId = state.gatewayId): Record<string, string> {
+  function headers(gatewayId = state.gatewayId, key?: string): Record<string, string> {
     return { 'content-type': 'application/json', 'atlas-protocol-version': protocolVersion,
         'atlas-asset-protocol-version': protocolVersion,
+        ...(key && { 'idempotency-key': key }),
         ...(apiKey && { authorization: 'Bearer ' + apiKey }),
         ...(gatewayId && { 'atlas-gateway-id': gatewayId }) };
   }
-  async function post(route: string, body: unknown, gatewayId = state.gatewayId) {
+  async function post(route: string, body: unknown, gatewayId = state.gatewayId, key?: string) {
     return coreFetch(new URL(route, coreUrl), {
       method: 'POST',
-      headers: headers(gatewayId),
+      headers: headers(gatewayId, key),
       body: JSON.stringify(body)
     });
   }
@@ -81,8 +82,8 @@ export async function runGateway(file: string, interactive: boolean) {
     }
     return [typeof result.error === 'string' ? result.error : 'Core rejected ' + kind + ': ' + response.status];
   }
-  async function reportContact(assetId: string, inContact: boolean) {
-    const response = await post('/assets/' + assetId + '/reports/contact', { inContact });
+  async function reportContact(assetId: string, inContact: boolean, run = state.gatewayId, key?: string) {
+    const response = await post('/assets/' + assetId + '/reports/contact', { inContact }, run, key);
     if (!response.ok) throw new Error('Core contact report failed: ' + response.status);
   }
   async function identify(starting: boolean) {
@@ -133,7 +134,7 @@ export async function runGateway(file: string, interactive: boolean) {
     for (const [identity, asset] of assets) {
       watch(identity, asset.assetId);
       const inContact = contacts.has(identity);
-      void enqueue(() => reportContact(asset.assetId, inContact))
+      void enqueue((run, key) => reportContact(asset.assetId, inContact, run, key))
         .catch(error => console.error('Could not restore Asset contact', identity, error));
     }
   });
@@ -170,7 +171,7 @@ export async function runGateway(file: string, interactive: boolean) {
     if (inContact) contacts.add(identity);
     else contacts.delete(identity);
     event(identity + (inContact ? ' in contact' : ' out of contact'));
-    await enqueue(() => reportContact(asset.assetId, inContact));
+    await enqueue((run, key) => reportContact(asset.assetId, inContact, run, key));
   }, (identity, deliver, signal) => {
     receivers.set(identity, deliver);
     const current = cached.get(identity);
@@ -206,21 +207,21 @@ export async function runGateway(file: string, interactive: boolean) {
         route = '/reports/' + kind;
         body = payload;
       } else return ['Unknown frame kind'];
-      return enqueue(async run => {
+      return enqueue(async (run, key) => {
         if (taskPath) {
           const lookup = await coreFetch(new URL(taskPath, coreUrl), { headers: headers(run) });
           if (!lookup.ok || object(object(await lookup.json()).task).assetId !== asset.assetId) {
             return ['Unknown Task for this Asset'];
           }
         }
-        return rejection(await post(taskPath ? route : '/assets/' + asset.assetId + route, body, run), 'report');
+        return rejection(await post(taskPath ? route : '/assets/' + asset.assetId + route, body, run, key), 'report');
       });
     },
     async upload(name, bytes) {
-      return enqueue(async () => {
+      return enqueue(async (run, key) => {
         const response = await coreFetch(new URL('/objects?' + new URLSearchParams({ name }), coreUrl), {
           method: 'POST',
-          headers: { ...headers(), 'content-type': 'application/octet-stream' }, body: bytes
+          headers: { ...headers(run, key), 'content-type': 'application/octet-stream' }, body: bytes
         });
         if (!response.ok) throw new Error('Core upload failed: ' + response.status);
         const { objectId } = object(await response.json());
@@ -233,7 +234,7 @@ export async function runGateway(file: string, interactive: boolean) {
       if (reasons.length) return reasons;
       const asset = assets.get(identity);
       if (!asset) throw new Error('Unknown Asset');
-      return enqueue(async () => rejection(await post('/assets/' + asset.assetId + '/reports/observation', record), 'observation'));
+      return enqueue(async (run, key) => rejection(await post('/assets/' + asset.assetId + '/reports/observation', record, run, key), 'observation'));
     }
   }), address => {
     ipStatus = 'listening on ' + address.address + ':' + address.port;

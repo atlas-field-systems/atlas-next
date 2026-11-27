@@ -16,12 +16,12 @@ interface ObjectRecord {
   addedBy: string;
 }
 
-async function handleObject({ req, res, apiKey, requireKey, append }: Context, dir: string, objects: Map<string, ObjectRecord>) {
+async function handleObject({ req, res, apiKey, requireKey, append, reply }: Context, dir: string, objects: Map<string, ObjectRecord>) {
   const url = new URL(req.url ?? '/', 'https://localhost');
   if (url.pathname === '/objects') {
     if (req.method !== 'POST') return res.writeHead(405).end();
     const name = url.searchParams.get('name');
-    if (!name) return res.writeHead(400).end();
+    if (!name) return reply(400, undefined);
     mkdirSync(dir, { recursive: true });
     const objectId = randomUUID();
     const path = join(dir, objectId);
@@ -46,7 +46,7 @@ async function handleObject({ req, res, apiKey, requireKey, append }: Context, d
       try { unlinkSync(published ? path : temporary); } catch { /* Preserve the upload error. */ }
       throw error;
     }
-    return res.writeHead(201, { 'content-type': 'application/json' }).end(JSON.stringify({ objectId }));
+    return reply(201, { objectId });
   }
   const match = /^\/objects\/([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})(\/file)?$/.exec(url.pathname);
   if (!match) return res.writeHead(404).end();
@@ -89,14 +89,20 @@ export function objectRoutes(dataDir: string): ObjectRoutes {
   // Open uploads and downloads, so revoking a key cuts both off at once.
   const transfers = new Map<ServerResponse, string>();
   const routes: Route[] = [{
+    gatewayWrite: true,
+    method: 'POST',
+    path: /^\/objects(?:\?|$)/,
+    handle: transfer
+  }, {
     path: /^\/objects(?:[/?]|$)/,
-    async handle(context) {
-      const { res, apiKey } = context;
-      transfers.set(res, fingerprint(apiKey));
-      try { await handleObject(context, dir, objects); }
-      finally { transfers.delete(res); }
-    }
+    handle: transfer
   }];
+  async function transfer(context: Context) {
+    const { res, apiKey } = context;
+    transfers.set(res, fingerprint(apiKey));
+    try { await handleObject(context, dir, objects); }
+    finally { transfers.delete(res); }
+  }
   return { routes, objects, recheck(active) {
     for (const [response, key] of transfers) if (active(key) === false) response.destroy();
   }, disconnect(id) {

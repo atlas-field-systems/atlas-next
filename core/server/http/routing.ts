@@ -21,6 +21,7 @@ export interface Context {
 }
 
 export interface Route {
+  gatewayWrite?: boolean;
   method?: string;
   path: RegExp;
   handle: (context: Context, match: RegExpExecArray) => void | Promise<void>;
@@ -58,6 +59,8 @@ async function readJson(req: IncomingMessage, reply: Reply, handle: (body: unkno
 
 export function dispatch(routes: Route[], authenticate: (header?: string) => string | undefined,
   append: Context['append'], contact: GatewayContact, diagnostic: (message: string) => void): RequestListener {
+  type Result = { status: number; body: unknown };
+  const writes = new Map<string, Promise<Result>>();
   return async (req, res) => {
     const reply: Reply = (status, body) => {
       if (status === 204) { res.writeHead(204).end(); return; }
@@ -82,8 +85,36 @@ export function dispatch(routes: Route[], authenticate: (header?: string) => str
       for (const route of routes) {
         if (route.method && route.method !== req.method) continue;
         const match = route.path.exec(req.url ?? '');
-        if (match) return await route.handle({ req, res, apiKey, gatewayId, requireGateway, requireKey, append, reply, versionMismatch,
+        if (!match) continue;
+        const handle = (reply: Reply) => route.handle({ req, res, apiKey, gatewayId, requireGateway, requireKey, append, reply, versionMismatch,
           withJson: handle => readJson(req, reply, body => { requireKey(); return handle(body); }) }, match);
+        const key = req.headers['idempotency-key'];
+        if (!gatewayId || !route.gatewayWrite || req.method !== 'POST' || typeof key !== 'string' || !key) {
+          return await handle(reply);
+        }
+        const scope = JSON.stringify([gatewayId, req.url, key]);
+        let pending = writes.get(scope);
+        if (pending) {
+          req.resume();
+        } else {
+          pending = (async () => {
+            let result: Result | undefined;
+            await handle((status, body) => { result = { status, body: structuredClone(body) }; });
+            if (!result) throw new Error('Missing gateway write response');
+            return result;
+          })();
+          writes.set(scope, pending);
+          try {
+            const result = await pending;
+            if (result.status >= 400) writes.delete(scope);
+          } catch (error) {
+            writes.delete(scope);
+            throw error;
+          }
+        }
+        const result = await pending;
+        requireKey();
+        return reply(result.status, result.body);
       }
       reply(404, {});
     } catch (error) {
