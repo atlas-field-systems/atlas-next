@@ -100,10 +100,10 @@ export async function startTestCore(t: TestContext, existingDir?: string, additi
   function client(key: string | null = apiKey, { programVersion = protocolVersion, session = '', gatewayId }: {
     programVersion?: string; session?: string; gatewayId?: string;
   } = {}) {
-    function call(path: string, method: string, record?: unknown, assetVersion = protocolVersion) {
+    function call(path: string, method: string, record?: unknown, assetVersion = protocolVersion, replayKey?: string) {
       return new Promise<{ status: number | undefined; body: unknown }>((resolve, reject) => {
         const req = request(new URL(path, url), { method, ca: cert,
-          headers: { ...(key === null ? {} : { authorization: 'Bearer ' + key }),
+          headers: { ...(replayKey && { 'idempotency-key': replayKey }), ...(key === null ? {} : { authorization: 'Bearer ' + key }),
             ...(gatewayId === undefined ? {} : { 'atlas-gateway-id': gatewayId }),
             ...(session ? { 'x-atlas-session': session } : {}), 'atlas-protocol-version': programVersion, 'atlas-asset-protocol-version': assetVersion } }, res => {
           let body = '';

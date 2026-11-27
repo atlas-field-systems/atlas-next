@@ -13,7 +13,7 @@ export function registrationRoutes(picture: AssetPicture, contact: GatewayContac
       reply(201, { gatewayId: contact.register() });
     }
   }, {
-    gatewayWrite: true, method: 'POST', path: /^\/registrations$/,
+    gatewayWrite: 'registration', method: 'POST', path: /^\/registrations$/,
     handle({ req, requireGateway, append, reply, versionMismatch, withJson }) {
       const mismatch = versionMismatch('Asset', req.headers['atlas-asset-protocol-version']);
       if (mismatch) return reply(409, mismatch);
