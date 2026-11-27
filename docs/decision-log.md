@@ -169,9 +169,14 @@ hold the durable results; this log points to them.
 | D159 | 2026-11-27 | What does a Simulated Asset do while quiet? | Only its link is lost. It keeps running its Task, and Core sees where it got to once it is back in contact | this log |
 | D160 | 2026-11-27 | Do built-in Simulated Assets obey pause? | Yes, as Protocol defines it | this log |
 | D161 | 2026-11-27 | Several gateways in one Scenario? | One for now. The Scenario API leaves room for more | this log |
+| D162 | 2026-11-27 | Does a Simulated Asset type set how the Asset moves and runs each Command, plus its default Asset description? | Yes | this log |
+| D163 | 2026-11-27 | (Owner, Protocol change) Does Core know an Asset's type? | Yes. Core stores it, and Command Interfaces treat and display Assets by type | this log |
+| D164 | 2026-11-27 | (Owner) Is the list of Asset types open? | No. One fixed list that Core uses, and the Simulator uses exactly the same list. A Scenario cannot add a type | this log |
+| D165 | 2026-11-27 | (Owner) Which Asset types come first? | Quadcopter, fixed wing, rover and sensor | this log |
 
 ## Open questions
 
 | # | Question | Blocks |
 | --- | --- | --- |
 | Q151 | Should larger CI runs use faster-than-real time (D153)? Needs a fake clock in Core and the gateway | Nothing yet |
+| Q166 | (Owner, future) Tracks: a typed entity, like Assets and geo features. What is a track, and are Observations still entities? `GLOSSARY.md` lists "track" as a word to avoid for Observation | Nothing yet |
