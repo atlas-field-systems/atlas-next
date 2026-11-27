@@ -27,6 +27,13 @@ def discover():
     return sorted(p.stem for p in SCENARIOS.glob("*.py") if not p.name.startswith("_"))
 
 
+def scenario_assets(name: str) -> str:
+    assets = getattr(importlib.import_module(f"scenarios.{name}"), "ASSETS", None)
+    if not isinstance(assets, str) or not assets.strip():
+        raise ValueError(f"{name} must declare ASSETS")
+    return assets
+
+
 def load(name: str):
     if name not in discover():
         raise ValueError(f"Unknown scenario {name}")

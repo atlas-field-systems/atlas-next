@@ -41,6 +41,8 @@ class Operator:
         def read():
             with urlopen(request, context=self.tls, timeout=5) as response:
                 raw = response.read()
+                if response.headers.get_content_type() == "application/octet-stream":
+                    return raw
                 return json.loads(raw) if raw else None
 
         return await asyncio.to_thread(read)

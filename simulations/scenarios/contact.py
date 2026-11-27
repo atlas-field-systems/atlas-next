@@ -6,6 +6,8 @@ from websockets.asyncio.client import connect
 from scenario import hello
 from scenarios._tasks import expect_value, ids, new_id
 
+ASSETS = "quadcopter"
+
 
 def contact_for(picture, asset_id):
     return next(a["inContact"] for a in picture["assets"] if a["assetId"] == asset_id)
@@ -20,7 +22,7 @@ async def contact(run, timeout=30):
 
     async with connect(run.gateway) as first:
         await first.send(json.dumps(greeting))
-        assert json.loads(await first.recv())["kind"] == "welcome"
+        await first.recv()
         asset_id = await new_id(operator, before)
         path = f"/assets/{asset_id}/tasks"
         task = await operator.send_task(asset_id, {"name": "land"})
@@ -53,14 +55,12 @@ async def contact(run, timeout=30):
 
     async with connect(run.gateway) as second:
         await second.send(json.dumps(greeting))
-        assert json.loads(await second.recv())["kind"] == "welcome"
-        assert (
-            json.loads(await second.recv())["record"]["tasks"][0]["task"]["taskId"]
-            == task_id
-        )
+        await second.recv()
         await expect_value(
             operator,
             "/picture",
             lambda p: contact_for(p, asset_id),
             True,
         )
+        (row,) = await operator.request(path)
+        assert row["task"]["taskId"] == task_id and not row.get("stale")

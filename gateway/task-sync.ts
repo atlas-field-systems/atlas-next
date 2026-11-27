@@ -10,16 +10,27 @@ export interface AssetState {
 
 // Subscribe before reading the initial snapshot. A change during a read schedules another
 // read, so a reconnect or registration racing a Core update always converges.
-export function taskSync(coreUrl: string, headers: Record<string, string>, contact: (online: boolean) => void) {
+export function taskSync(coreUrl: string, headers: () => Record<string, string>, contact: (online: boolean) => void,
+  unknownGateway: () => Promise<void>) {
   const listeners = new Map<string, Set<() => void>>();
   function listen() {
-    const events = new WebSocket(new URL('/events', coreUrl), { headers });
+    const events = new WebSocket(new URL('/events', coreUrl), { headers: headers() });
+    let recovering: Promise<void> | undefined;
+    events.on('unexpected-response', (_request, response) => {
+      if (response.statusCode === 404) recovering = unknownGateway();
+      response.destroy();
+      events.terminate();
+    });
     const refreshAll = () => {
       for (const group of listeners.values()) for (const refresh of group) refresh();
     };
     events.on('open', () => { contact(true); refreshAll(); });
     events.on('error', () => events.terminate());
-    events.on('close', () => { contact(false); setTimeout(listen, 500).unref(); });
+    events.on('close', async () => {
+      contact(false);
+      try { await recovering; } catch (error) { console.error('Core recovery failed', error); }
+      setTimeout(listen, 500).unref();
+    });
     events.on('message', data => {
       const event: unknown = JSON.parse(data.toString());
       if (!isObject(event)) return;
@@ -44,7 +55,7 @@ export function taskSync(coreUrl: string, headers: Record<string, string>, conta
         while (dirty && !signal.aborted) {
           dirty = false;
           const response = await fetch(new URL('/assets/' + assetId + '/state', coreUrl), {
-            headers, signal: AbortSignal.any([signal, AbortSignal.timeout(10000)])
+            headers: headers(), signal: AbortSignal.any([signal, AbortSignal.timeout(10000)])
           });
           if (!response.ok) throw new Error('Core state read failed: ' + response.status);
           const record: unknown = await response.json();

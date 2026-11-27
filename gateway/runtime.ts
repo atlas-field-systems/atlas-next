@@ -2,15 +2,12 @@ import { readSettings } from './settings.ts';
 import { terminal } from './terminal.ts';
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
-import { taskSync } from './task-sync.ts';
+import { coreFetch, outbox, unavailable } from './outbox.ts';
+import { taskSync, type AssetState } from './task-sync.ts';
 import { startIp } from './ip.ts';
 import { protocolVersion, validate } from '@atlas/protocol';
-import { isObject } from './json.ts';
+import { isObject, object } from './json.ts';
 
-function object(value: unknown): Record<string, unknown> {
-  if (!isObject(value)) throw new Error('Expected an object');
-  return value;
-}
 export async function runGateway(file: string, interactive: boolean) {
   const { host, port, secret, toleranceMs, coreUrl, apiKey } = readSettings(file);
   const path = file + '.state';
@@ -42,14 +39,19 @@ export async function runGateway(file: string, interactive: boolean) {
         ...(state.gatewayId && { 'atlas-gateway-id': state.gatewayId }) };
   }
   async function post(route: string, body: unknown) {
-    return fetch(new URL(route, coreUrl), {
-      method: 'POST', signal: AbortSignal.timeout(10000),
+    return coreFetch(new URL(route, coreUrl), {
+      method: 'POST',
       headers: headers(),
       body: JSON.stringify(body)
     });
   }
-  async function register(route: string, body: unknown, field: 'gatewayId' | 'assetId') {
+  async function register(route: string, body: unknown, field: 'gatewayId' | 'assetId'): Promise<string> {
     const response = await post(route, body);
+    if (field === 'gatewayId' && state.gatewayId && response.status === 404
+        && object(await response.json()).error === 'Unknown gateway') {
+      delete state.gatewayId;
+      return register(route, body, field);
+    }
     if (!response.ok) throw new Error('Core registration failed: ' + response.status);
     const record = object(await response.json());
     const id: unknown = record[field];
@@ -57,39 +59,88 @@ export async function runGateway(file: string, interactive: boolean) {
     return id;
   }
   const contacts = new Set<string>();
-  const tasks = new Map<string, unknown[]>();
+  const cached = new Map<string, AssetState>();
+  const receivers = new Map<string, (value: AssetState) => void>();
+  const watches = new Map<string, AbortController>();
+  const enqueue = outbox(() => state.gatewayId);
   let connected = false;
   let ipStatus = 'waiting for Core';
   const event = interactive ? terminal(file, () => ({
     gatewayId: state.gatewayId, coreUrl, connected, ipStatus,
     assets: [...assets].map(([id, { description }]) => ({
       id, type: isObject(description) ? description.type : 'unknown',
-      contact: contacts.has(id), tasks: tasks.get(id)
+      contact: contacts.has(id), tasks: cached.get(id)?.tasks
     }))
   })) : () => {};
-  while (true) {
-    try {
-      state.gatewayId = await register('/gateways/registrations', {}, 'gatewayId');
-      break;
-    } catch (error) {
-      if (!interactive) throw error;
-      event('Core registration failed, retrying');
-      await new Promise(resolve => setTimeout(resolve, 2000));
+  const pendingRegistrations = new Set<string>();
+  async function identify() {
+    const previous = state.gatewayId;
+    state.gatewayId = await register('/gateways/registrations', {}, 'gatewayId');
+    if (previous !== state.gatewayId) {
+      for (const controller of watches.values()) controller.abort();
+      watches.clear();
+      cached.clear();
+      for (const identity of assets.keys()) pendingRegistrations.add(identity);
+    }
+    for (const identity of pendingRegistrations) {
+      const asset = assets.get(identity);
+      if (asset) asset.assetId = await register('/registrations', { description: asset.description }, 'assetId');
+      pendingRegistrations.delete(identity);
+    }
+    save();
+  }
+  async function recover() {
+    while (true) {
+      try {
+        await identify();
+        return;
+      } catch (error) {
+        if (!interactive && !unavailable(error)) throw error;
+        event('Core registration failed, retrying');
+        await new Promise(resolve => setTimeout(resolve, 1000));
+      }
     }
   }
-  save();
-  const subscribe = taskSync(coreUrl, headers(), online => {
+  let registration = recover();
+  await registration;
+  const subscribe = taskSync(coreUrl, headers, online => {
     if (connected === online) return;
     connected = online;
     event(online ? 'Core connected' : 'Core disconnected');
+  }, async () => {
+    registration = recover();
+    await registration;
+    for (const [identity, asset] of assets) {
+      watch(identity, asset.assetId);
+      if (contacts.has(identity)) {
+        void enqueue(() => post('/assets/' + asset.assetId + '/reports/contact', { inContact: true }))
+          .catch(error => console.error('Could not restore Asset contact', identity, error));
+      }
+    }
   });
-  startIp(host, port, secret, toleranceMs, async (linkIdentity, description) => {
+  function watch(identity: string, assetId: string) {
+    if (watches.has(identity)) return;
+    const controller = new AbortController();
+    watches.set(identity, controller);
+    subscribe(assetId, next => {
+      cached.set(identity, next);
+      receivers.get(identity)?.(next);
+      event(identity + ' state synchronized');
+    }, controller.signal);
+  }
+  for (const [identity, asset] of assets) watch(identity, asset.assetId);
+  startIp(host, port, secret, toleranceMs, async (linkIdentity, description, version) => {
+    if (version !== protocolVersion) {
+      return [`Asset Protocol version mismatch: expected ${protocolVersion}, received ${typeof version === 'string' ? version : '(missing)'}`];
+    }
     const reasons = validate('assetDescription', description);
-    if (reasons.length) throw new Error(reasons.join(', '));
+    if (reasons.length) return reasons;
+    await registration;
     const known = assets.get(linkIdentity);
     if (known && !isDeepStrictEqual(known.description, description)) throw new Error('Asset description changed');
     const assetId = await register('/registrations', known ? { assetId: known.assetId } : { description }, 'assetId');
     assets.set(linkIdentity, { assetId, description });
+    watch(linkIdentity, assetId);
     save();
   }, async (identity, inContact) => {
     const asset = assets.get(identity);
@@ -97,52 +148,54 @@ export async function runGateway(file: string, interactive: boolean) {
     if (inContact) contacts.add(identity);
     else contacts.delete(identity);
     event(identity + (inContact ? ' in contact' : ' out of contact'));
-    const response = await post('/assets/' + asset.assetId + '/reports/contact', { inContact });
+    const response = await enqueue(() => post('/assets/' + asset.assetId + '/reports/contact', { inContact }));
     if (!response.ok) throw new Error('Core contact report failed: ' + response.status);
   }, (identity, deliver, signal) => {
-    const asset = assets.get(identity);
-    if (asset) subscribe(asset.assetId, next => {
-      tasks.set(identity, next.tasks);
-      deliver(next);
-      event(identity + ' state synchronized');
-    }, signal);
+    receivers.set(identity, deliver);
+    const current = cached.get(identity);
+    if (current) deliver(current);
+    signal.addEventListener('abort', () => {
+      if (receivers.get(identity) === deliver) receivers.delete(identity);
+    }, { once: true });
   }, identity => ({
-    async report(frameKind, record) {
-      if (!isObject(record) || 'assetId' in record) return ['Invalid Asset record'];
-      const asset = assets.get(identity);
-      if (!asset) return ['Unknown Asset'];
-      let response: Response;
-      if (frameKind === 'queue') {
-        const reasons = validate('taskQueue', { ...record, assetId: asset.assetId });
-        if (reasons.length) return reasons;
-        response = await post('/assets/' + asset.assetId + '/queue/reports', record);
-      } else if (frameKind === 'taskState') {
-        const reasons = validate('taskStateReport', record);
-        if (reasons.length) return reasons;
-        const { taskId, ...body } = record;
-        if (typeof taskId !== 'string') return ['Invalid Task ID'];
-        const taskPath = '/tasks/' + encodeURIComponent(taskId);
-        const lookup = await fetch(new URL(taskPath, coreUrl), { headers: headers(), signal: AbortSignal.timeout(10000) });
-        if (!lookup.ok || object(object(await lookup.json()).task).assetId !== asset.assetId) {
-          return ['Unknown Task for this Asset'];
-        }
-        response = await post(taskPath + '/reports', body);
-      } else if (frameKind === 'report') {
-        const { kind, payload } = record;
-        if (kind !== 'position' && kind !== 'battery' && kind !== 'setting') return ['Unsupported report kind'];
-        const reasons = validate(kind, payload);
-        if (reasons.length) return reasons;
-        response = await post('/assets/' + asset.assetId + '/reports/' + kind, payload);
-      } else return ['Unknown frame kind'];
-      if (response.ok) return [];
-      const result = object(await response.json());
-      return [typeof result.error === 'string' ? result.error : 'Core rejected report'];
+    report(frameKind, record) {
+      return enqueue(async () => {
+        if (!isObject(record) || 'assetId' in record) return ['Invalid Asset record'];
+        const asset = assets.get(identity);
+        if (!asset) return ['Unknown Asset'];
+        let response: Response;
+        if (frameKind === 'queue') {
+          const reasons = validate('taskQueue', { ...record, assetId: asset.assetId });
+          if (reasons.length) return reasons;
+          response = await post('/assets/' + asset.assetId + '/queue/reports', record);
+        } else if (frameKind === 'taskState') {
+          const reasons = validate('taskStateReport', record);
+          if (reasons.length) return reasons;
+          const { taskId, ...body } = record;
+          if (typeof taskId !== 'string') return ['Invalid Task ID'];
+          const taskPath = '/tasks/' + encodeURIComponent(taskId);
+          const lookup = await coreFetch(new URL(taskPath, coreUrl), { headers: headers() });
+          if (!lookup.ok || object(object(await lookup.json()).task).assetId !== asset.assetId) {
+            return ['Unknown Task for this Asset'];
+          }
+          response = await post(taskPath + '/reports', body);
+        } else if (frameKind === 'report') {
+          const { kind, payload } = record;
+          if (kind !== 'position' && kind !== 'battery' && kind !== 'setting') return ['Unsupported report kind'];
+          const reasons = validate(kind, payload);
+          if (reasons.length) return reasons;
+          response = await post('/assets/' + asset.assetId + '/reports/' + kind, payload);
+        } else return ['Unknown frame kind'];
+        if (response.ok) return [];
+        const result = object(await response.json());
+        return [typeof result.error === 'string' ? result.error : 'Core rejected report'];
+      });
     },
     async upload(name, bytes) {
-      const response = await fetch(new URL('/objects?' + new URLSearchParams({ name }), coreUrl), {
-        method: 'POST', signal: AbortSignal.timeout(10000),
+      const response = await enqueue(() => coreFetch(new URL('/objects?' + new URLSearchParams({ name }), coreUrl), {
+        method: 'POST',
         headers: { ...headers(), 'content-type': 'application/octet-stream' }, body: bytes
-      });
+      }));
       if (!response.ok) throw new Error('Core upload failed: ' + response.status);
       const { objectId } = object(await response.json());
       if (typeof objectId !== 'string') throw new Error('Invalid Core Object ID');
@@ -151,7 +204,7 @@ export async function runGateway(file: string, interactive: boolean) {
     async observe(record) {
       const asset = assets.get(identity);
       if (!asset) throw new Error('Unknown Asset');
-      const response = await post('/assets/' + asset.assetId + '/reports/observation', record);
+      const response = await enqueue(() => post('/assets/' + asset.assetId + '/reports/observation', record));
       if (!response.ok) throw new Error('Core observation failed: ' + response.status);
     }
   }), address => {

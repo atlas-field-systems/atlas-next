@@ -4,6 +4,8 @@ from uuid import uuid4
 from scenarios._tasks import expect_state, expect_value, ids, new_id, task
 from simulated_asset import simulated_asset
 
+ASSETS = "rover"
+
 
 async def reconnect(run):
     operator = run.operator

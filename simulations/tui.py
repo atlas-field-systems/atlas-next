@@ -20,21 +20,7 @@ from textual.widgets import (
     Static,
 )
 
-from runner import discover, execute, load, parse_value
-
-ASSETS = {
-    "asset_types": "rover, sensor",
-    "command_overrides": "2 quadcopters",
-    "fixed_wing": "fixed-wing, quadcopter",
-    "contact": "quadcopter",
-    "flight": "quadcopter",
-    "movement": "quadcopter",
-    "pause_cancel": "quadcopter",
-    "reconnect": "rover",
-    "refusal": "quadcopter",
-    "registration": "quadcopter",
-    "reorder": "quadcopter",
-}
+from runner import discover, execute, load, parse_value, scenario_assets
 
 
 def settings_summary(values):
@@ -58,7 +44,7 @@ class Simulator(App):
             values = {p.name: p.default for p in params}
             self.settings[name] = values
             table.add_row(
-                name, ASSETS.get(name, ""), settings_summary(values), "Unrun", key=name
+                name, scenario_assets(name), settings_summary(values), "Unrun", key=name
             )
         table.focus()
 

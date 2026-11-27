@@ -2,6 +2,8 @@ from scenarios._tasks import expect_state, task
 from scenarios.asset_types import row, vehicle
 from simulated_asset import Movement
 
+ASSETS = "2 quadcopters"
+
 
 async def command_overrides(run):
     def replacement(asset, command, builtin):

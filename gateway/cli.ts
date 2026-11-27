@@ -1,3 +1,4 @@
+#!/usr/bin/env node
 import { runGateway } from './runtime.ts';
 
 const args = process.argv.slice(2);

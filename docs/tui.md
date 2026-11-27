@@ -22,7 +22,12 @@ authentication. Accounts and API keys saved during either mode persist.
 
 ## Gateway TUI
 
-Run `npm start --workspace @atlas/gateway -- /absolute/path/to/settings.json`.
+From a checkout, run `npm start --workspace @atlas/gateway -- /absolute/path/to/settings.json`.
+To install on a separate machine with Node.js 24 or later, run
+`npm pack --workspace @atlas/gateway` in the checkout, copy the resulting
+tarball, and run `npm install --global ./atlas-gateway-0.0.1.tgz` on that
+machine. Start it with `atlas-gateway /absolute/path/to/settings.json`.
+
 Enter a tab number to open Overview, Assets, Settings or Log. Enter `q` to stop
 the gateway. In Settings, enter `e` to edit a copy of the settings file in
 `$VISUAL`, `$EDITOR` or `vi`. Valid changes take effect the next time the

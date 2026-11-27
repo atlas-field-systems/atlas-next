@@ -45,17 +45,17 @@ def test_gateway_shows_live_fieldlink_and_asset(tmp_path):
                         b"quad-1 | IP | quadcopter | in contact"
                     )
                     await child.stdout.readuntil(b"Tasks (last known): none")
-                    operator = Operator(
-                        url, ssl.create_default_context(cafile=tmp_path / "cert.pem")
-                    )
-                    asset = (await operator.picture())["assets"][0]["assetId"]
-                    task = await operator.send_task(asset, {"name": "land"})
-                    assert isinstance(task, dict)
-                    await child.stdout.readuntil(
-                        f"{task['taskId']} | land | pending".encode()
-                    )
                 await child.stdout.readuntil(
                     b"quad-1 | IP | quadcopter | out of contact"
+                )
+                operator = Operator(
+                    url, ssl.create_default_context(cafile=tmp_path / "cert.pem")
+                )
+                asset = (await operator.picture())["assets"][0]["assetId"]
+                task = await operator.send_task(asset, {"name": "land"})
+                assert isinstance(task, dict)
+                await child.stdout.readuntil(
+                    f"{task['taskId']} | land | pending".encode()
                 )
                 child.stdin.write(b"4\n")
                 await child.stdout.readuntil(b"quad-1 out of contact")

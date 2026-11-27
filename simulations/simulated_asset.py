@@ -4,6 +4,7 @@ import math
 from collections.abc import Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from uuid import uuid4
 
 from websockets.asyncio.client import ClientConnection, connect
 from websockets.exceptions import ConnectionClosed
@@ -41,6 +42,8 @@ class SimulatedAsset:
         self.link = link
         self.greeting = greeting
         self.socket: ClientConnection | None = None
+        self.write_lock = asyncio.Lock()
+        self.uploads: dict[str, asyncio.Future[str]] = {}
         self.offline_states: dict[str, dict] = {}
         self.refuse = refuse
         self.position = (0.0, 0.0, 0.0)
@@ -54,13 +57,37 @@ class SimulatedAsset:
         self.movement: Movement | None = None
 
     async def send(self, kind, record):
-        if self.socket is not None:
-            await self.socket.send(json.dumps({"kind": kind, "record": record}))
-        elif kind == "taskState":
-            self.offline_states[record["taskId"]] = record
+        async with self.write_lock:
+            if self.socket is not None:
+                await self.socket.send(json.dumps({"kind": kind, "record": record}))
+            elif kind == "taskState":
+                self.offline_states[record["taskId"]] = record
+
+    async def upload(self, name: str, data: bytes) -> str:
+        ref = str(uuid4())
+        stored = asyncio.get_running_loop().create_future()
+        try:
+            async with self.write_lock:
+                socket = self.socket
+                if socket is None:
+                    raise ConnectionError("Asset is disconnected")
+                self.uploads[ref] = stored
+                header = {"ref": ref, "name": name, "size": len(data)}
+                await socket.send(json.dumps({"kind": "object", "record": header}))
+                await socket.send(data)
+            return await stored
+        finally:
+            self.uploads.pop(ref, None)
+            stored.cancel()
+
+    async def observe(self, record: dict):
+        await self.send("observation", record)
 
     async def disconnect(self):
         socket, self.socket = self.socket, None
+        for stored in self.uploads.values():
+            if not stored.done():
+                stored.cancel()
         if socket is not None:
             await socket.close()
 
@@ -262,9 +289,15 @@ class SimulatedAsset:
                 last_battery = now
             last = now
             if frame is not None:
-                if frame["kind"] != "state":
+                if frame["kind"] == "objectStored":
+                    record = frame["record"]
+                    stored = self.uploads.get(record["ref"])
+                    if stored is not None and not stored.done():
+                        stored.set_result(record["objectId"])
+                elif frame["kind"] == "state":
+                    await self.apply(frame["record"])
+                else:
                     raise ValueError(f"Unexpected gateway frame {frame!r}")
-                await self.apply(frame["record"])
 
 
 @asynccontextmanager

@@ -6,6 +6,8 @@ from websockets.asyncio.client import connect
 
 from scenario import hello
 
+ASSETS = "quadcopter"
+
 
 async def registration(run, expected_type="quadcopter"):
     before = {asset["assetId"] for asset in (await run.operator.picture())["assets"]}
