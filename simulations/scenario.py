@@ -95,7 +95,7 @@ def picture(url: str, directory: Path):
         return json.load(response)
 
 
-def hello(version: str = VERSION):
+def hello(version: str = VERSION, *, identity: str = "quad-1", secret: str = ""):
     description = {
         "type": "quadcopter",
         "reports": ["position", "battery", "setting"],
@@ -124,21 +124,32 @@ def hello(version: str = VERSION):
             "kind": "hello",
             "record": {
                 "protocolVersion": version,
-                "linkIdentity": "quad-1",
-                "secret": "",
+                "linkIdentity": identity,
+                "secret": secret,
                 "description": description,
             },
         }
     )
 
 
+async def handshake(socket, greeting: str):
+    await socket.send(greeting)
+    async with asyncio.timeout(10):
+        welcome = json.loads(await socket.recv())
+        if welcome != {"kind": "welcome", "record": {}}:
+            raise ValueError(f"Expected welcome, received {welcome!r}")
+        state = json.loads(await socket.recv())
+        if state["kind"] != "state":
+            raise ValueError(f"Expected state, received {state!r}")
+        return state["record"]
+
+
 async def registration(url: str, link: str, directory: Path):
     async with connect(link) as socket:
-        await socket.send(hello())
-        assert json.loads(await socket.recv()) == {"kind": "welcome", "record": {}}
-        assert json.loads(await socket.recv()) == {
-            "kind": "state",
-            "record": {"wantedOrder": [], "tasks": [], "settings": []},
+        assert await handshake(socket, hello()) == {
+            "wantedOrder": [],
+            "tasks": [],
+            "settings": [],
         }
         assets = picture(url, directory)["assets"]
         assert [asset["description"]["type"] for asset in assets] == ["quadcopter"]

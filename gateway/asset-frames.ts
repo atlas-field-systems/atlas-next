@@ -1,11 +1,10 @@
 import type { WebSocket } from 'ws';
-import { validate } from '@atlas/protocol';
 import { isObject } from './json.ts';
 
 export interface AssetFrameSink {
   report(kind: string, record: unknown): Promise<string[]>;
   upload(name: string, bytes: Uint8Array<ArrayBuffer>): Promise<string>;
-  observe(record: unknown): Promise<void>;
+  observe(record: unknown): Promise<string[]>;
 }
 
 export function receiveAssetFrames(socket: WebSocket, sink: AssetFrameSink) {
@@ -29,12 +28,8 @@ export function receiveAssetFrames(socket: WebSocket, sink: AssetFrameSink) {
         const reasons = await sink.report(frame.kind, record);
         if (reasons.length) socket.send(JSON.stringify({ kind: 'error', record: { reasons } }));
       } else if (frame.kind === 'observation') {
-        const reasons = validate('observation', record);
-        if (reasons.length) {
-          socket.send(JSON.stringify({ kind: 'error', record: { reasons } }));
-          return;
-        }
-        await sink.observe(record);
+        const reasons = await sink.observe(record);
+        if (reasons.length) socket.send(JSON.stringify({ kind: 'error', record: { reasons } }));
       } else if (frame.kind === 'object' && isObject(record) && typeof record.name === 'string' && record.name
           && typeof record.ref === 'string' && typeof record.size === 'number'
           && Number.isSafeInteger(record.size) && record.size >= 0) {

@@ -1,19 +1,12 @@
-from uuid import uuid4
-
 from operator_client import FailedExpectation
-from scenarios._tasks import expect_value, ids, new_id
-from simulated_asset import simulated_asset
+from scenarios._tasks import expect_value, registered_asset
 
 ASSETS = "quadcopter"
 
 
 async def photograph(run):
     operator = run.operator
-    before = await ids(operator)
-    async with simulated_asset(
-        run.gateway, secret=run.secret, link_identity=str(uuid4())
-    ) as asset:
-        asset_id = await new_id(operator, before)
+    async with registered_asset(run, "quadcopter") as (asset_id, asset):
         # Binary PGM photograph larger than 64 KiB.
         photo = b"P5\n256 256\n255\n" + bytes(range(256)) * 256
         object_id = await asset.upload("meadow.pgm", photo)

@@ -6,6 +6,7 @@ from websockets.asyncio.client import ClientConnection, connect
 
 from runner import Run
 from scenario import hello
+from scenarios._tasks import ids, socket_asset_id
 
 ASSETS = "quadcopter"
 
@@ -37,16 +38,14 @@ async def fly(socket: ClientConnection):
 
 
 async def flight(run: Run):
-    before = {asset["assetId"] for asset in (await run.operator.picture())["assets"]}
+    before = await ids(run.operator)
     frame = json.loads(hello())
     frame["record"].update(linkIdentity=str(uuid4()), secret=run.secret)
     async with connect(run.gateway) as socket:
         await socket.send(json.dumps(frame))
         assert json.loads(await socket.recv())["kind"] == "welcome"
         assert json.loads(await socket.recv())["kind"] == "state"
-        (asset_id,) = {
-            asset["assetId"] for asset in (await run.operator.picture())["assets"]
-        } - before
+        asset_id = await socket_asset_id(run.operator, before, socket)
         async with asyncio.timeout(10), asyncio.TaskGroup() as group:
             flying = group.create_task(fly(socket))
             initial = None

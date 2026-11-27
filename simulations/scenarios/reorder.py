@@ -6,7 +6,7 @@ from websockets.asyncio.client import connect
 
 from operator_client import FailedExpectation
 from scenario import hello
-from scenarios._tasks import expect_value, ids, new_id
+from scenarios._tasks import expect_value, ids, socket_asset_id
 
 ASSETS = "quadcopter"
 
@@ -20,7 +20,7 @@ async def reorder(run):
         await socket.send(json.dumps(frame))
         if json.loads(await socket.recv())["kind"] != "welcome":
             raise FailedExpectation("Gateway accepted scenario Asset")
-        asset = await new_id(run.operator, before)
+        asset = await socket_asset_id(run.operator, before, socket)
         path = f"/assets/{asset}/queue"
         order = [
             (await run.operator.send_task(asset, {"name": "land"}))["taskId"]

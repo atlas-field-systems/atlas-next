@@ -56,11 +56,25 @@ class SimulatedAsset:
         self.active: str | None = None
         self.movement: Movement | None = None
 
+    def link_closed(self, socket: ClientConnection):
+        if self.socket is socket:
+            self.socket = None
+            for stored in self.uploads.values():
+                if not stored.done():
+                    stored.set_exception(
+                        ConnectionError("Asset disconnected during upload")
+                    )
+
     async def send(self, kind, record):
         async with self.write_lock:
-            if self.socket is not None:
-                await self.socket.send(json.dumps({"kind": kind, "record": record}))
-            elif kind == "taskState":
+            socket = self.socket
+            if socket is not None:
+                try:
+                    await socket.send(json.dumps({"kind": kind, "record": record}))
+                    return
+                except ConnectionClosed:
+                    self.link_closed(socket)
+            if kind == "taskState":
                 self.offline_states[record["taskId"]] = record
 
     async def upload(self, name: str, data: bytes) -> str:
@@ -73,8 +87,11 @@ class SimulatedAsset:
                     raise ConnectionError("Asset is disconnected")
                 self.uploads[ref] = stored
                 header = {"ref": ref, "name": name, "size": len(data)}
-                await socket.send(json.dumps({"kind": "object", "record": header}))
-                await socket.send(data)
+                try:
+                    await socket.send(json.dumps({"kind": "object", "record": header}))
+                    await socket.send(data)
+                except ConnectionClosed:
+                    self.link_closed(socket)
             return await stored
         finally:
             self.uploads.pop(ref, None)
@@ -84,11 +101,9 @@ class SimulatedAsset:
         await self.send("observation", record)
 
     async def disconnect(self):
-        socket, self.socket = self.socket, None
-        for stored in self.uploads.values():
-            if not stored.done():
-                stored.cancel()
+        socket = self.socket
         if socket is not None:
+            self.link_closed(socket)
             await socket.close()
 
     async def reconnect(self):
@@ -102,9 +117,9 @@ class SimulatedAsset:
                 raise ValueError(f"Gateway refused simulated Asset: {welcome!r}")
             self.socket = socket
             await self.report_position()
-            for record in list(self.offline_states.values()):
+            pending, self.offline_states = self.offline_states, {}
+            for record in pending.values():
                 await self.send("taskState", record)
-            self.offline_states.clear()
             await self.send("queue", {"queue": self.queue})
         except BaseException:
             self.socket = None
@@ -249,8 +264,7 @@ class SimulatedAsset:
                 except TimeoutError:
                     pass
                 except ConnectionClosed:
-                    if self.socket is socket:
-                        raise
+                    self.link_closed(socket)
             now = loop.time()
             if circling:
                 self.circle(now - last)

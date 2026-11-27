@@ -1,5 +1,8 @@
-from scenarios._tasks import expect_state, expect_value, task
-from scenarios.asset_types import row, vehicle
+import asyncio
+import json
+
+from scenarios._tasks import expect_state, expect_value, registered_asset, task
+from scenarios.asset_types import row
 
 ASSETS = "fixed-wing, quadcopter"
 
@@ -7,8 +10,8 @@ ASSETS = "fixed-wing, quadcopter"
 async def fixed_wing(run):
     operator = run.operator
     async with (
-        vehicle(run, "fixed-wing") as (wing, _),
-        vehicle(run, "quadcopter") as (quad, _),
+        registered_asset(run, "fixed-wing") as (wing, _),
+        registered_asset(run, "quadcopter") as (quad, _),
     ):
         destination = {
             "name": "move-to",
@@ -16,10 +19,19 @@ async def fixed_wing(run):
             "longitude": 0,
             "altitude": 10,
         }
-        slower = await task(operator, quad, destination)
-        faster = await task(operator, wing, destination)
-        await expect_state(operator, faster, "done")
-        assert (await operator.request(slower))["task"]["state"] == "running"
+        async with operator.events() as events, asyncio.timeout(8):
+            slower = await operator.send_task(quad, destination)
+            faster = await operator.send_task(wing, destination)
+            arrivals = []
+            while len(arrivals) < 2:
+                event = json.loads(await events.recv())
+                if (
+                    event.get("type") == "task"
+                    and event.get("taskId") in (faster["taskId"], slower["taskId"])
+                    and event.get("state") == "done"
+                ):
+                    arrivals.append(event["taskId"])
+            assert arrivals == [faster["taskId"], slower["taskId"]]
 
         def position(picture):
             return row(picture, wing)["reports"]["position"]

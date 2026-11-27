@@ -1,4 +1,6 @@
 import asyncio
+import json
+import random
 from contextlib import asynccontextmanager
 from uuid import uuid4
 
@@ -10,20 +12,54 @@ async def ids(operator):
     return {asset["assetId"] for asset in (await operator.picture())["assets"]}
 
 
-async def new_id(operator, before):
+async def new_id(operator, before, send_report):
     created = await ids(operator) - before
-    if len(created) != 1:
-        raise FailedExpectation("Expected exactly one newly registered Asset")
-    return created.pop()
+    if len(created) == 1:
+        return created.pop()
+    # Concurrent registrations hide which ID belongs to this socket. Match a
+    # distinctive simulated reading in Core's log before sending any Commands.
+    percent = random.uniform(50, 100)
+    async with operator.events() as events, asyncio.timeout(8):
+        await send_report({"kind": "battery", "payload": {"percent": percent}})
+        async for message in events:
+            event = json.loads(message)
+            if (
+                event.get("kind") == "battery"
+                and event.get("payload") == {"percent": percent}
+                and event.get("assetId") in created
+            ):
+                return event["assetId"]
+    raise FailedExpectation("Core did not identify the newly registered Asset")
+
+
+async def socket_asset_id(operator, before, socket):
+    async def report(record):
+        await socket.send(json.dumps({"kind": "report", "record": record}))
+
+    return await new_id(operator, before, report)
+
+
+@asynccontextmanager
+async def registered_asset(run, kind, **options):
+    before = await ids(run.operator)
+    async with simulated_asset(
+        run.gateway,
+        asset_type=kind,
+        secret=run.secret,
+        link_identity=str(uuid4()),
+        **options,
+    ) as client:
+
+        async def report(record):
+            await client.send("report", record)
+
+        yield await new_id(run.operator, before, report), client
 
 
 @asynccontextmanager
 async def quad(run, refuse=None):
-    before = await ids(run.operator)
-    async with simulated_asset(
-        run.gateway, refuse, secret=run.secret, link_identity=str(uuid4())
-    ):
-        yield await new_id(run.operator, before)
+    async with registered_asset(run, "quadcopter", refuse=refuse) as (asset_id, _):
+        yield asset_id
 
 
 async def expect_value(operator, path, select, expected, timeout=8):
