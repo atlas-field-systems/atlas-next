@@ -1,10 +1,9 @@
-import { execFileSync } from 'node:child_process';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { once, on } from 'node:events';
 import { WebSocket } from 'ws';
 import { protocolVersion } from '@atlas/protocol';
-import { isRecord, parseJson, startTestCore } from '../testing/harness.ts';
+import { isRecord, parseJson, setupAdmin, startTestCore } from '../testing/harness.ts';
 
 test('a program resumes after its last event and then follows live registrations', { timeout: 5000 }, async t => {
   const core = await startTestCore(t);
@@ -109,7 +108,7 @@ test('a stalled reader disconnects while a peer keeps up, then replays every mis
 
 test('a browser redeems a session ticket for replay and live events until revocation', { timeout: 10000 }, async t => {
   const core = await startTestCore(t);
-  execFileSync(process.execPath, [new URL('../admin/setup-admin.ts', import.meta.url).pathname, core.dataDir, 'root'], { input: 'password\n' });
+  setupAdmin(core.dataDir, 'root', 'password');
   const login = await core.commandInterface.send('/login', { username: 'root', password: 'password' });
   assert.ok(isRecord(login.body) && typeof login.body.session === 'string');
   const admin = core.gateway('command-key', protocolVersion, login.body.session);

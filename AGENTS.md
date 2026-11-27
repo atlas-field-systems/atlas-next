@@ -30,6 +30,13 @@ owner confirms it here.
 - Commit as `the-Drunken-coder` with `183743141+the-Drunken-coder@users.noreply.github.com`.
 - Never put a personal name or email in any file, commit, or PR. Refer to "the owner".
 
+## Reviewing and landing changes
+
+- Review working changes against `HEAD`, including relevant untracked files. For a PR, review from its merge-base with the target branch. Ask when the intended scope is ambiguous.
+- Give reviewers the relevant owner decisions made since the issue was written. Collect each assigned reviewer's final report before summarizing.
+- Before an authorized merge, compare the commit reviewed by the required bot with the current PR head. If they differ, request a review of the current head and wait for it and the required checks. Pin the merge to the verified head when the merge tool supports it.
+- Before reviewing a broad file move, check open PRs for overlapping edits and agree on a landing order where they overlap.
+
 ## Agent skills
 
 ### Issue tracker

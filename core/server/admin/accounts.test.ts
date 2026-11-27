@@ -1,16 +1,13 @@
 import { protocolVersion } from '@atlas/protocol';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
 import { request } from 'node:https';
 import { test } from 'node:test';
-import { isRecord, parseJson, startTestCore } from '../testing/harness.ts';
+import { isRecord, parseJson, setupAdmin, startTestCore } from '../testing/harness.ts';
 
 test('local setup creates one Admin who can log in through a Command Interface', async t => {
   let core = await startTestCore(t);
-  const setup = () => spawnSync(process.execPath, [new URL('./setup-admin.ts', import.meta.url).pathname,
-    core.dataDir, 'root'], { input: 'first password\n' }).status;
-  assert.equal(setup(), 0);
-  assert.notEqual(setup(), 0);
+  setupAdmin(core.dataDir, 'root', 'first password');
+  assert.throws(() => setupAdmin(core.dataDir, 'root', 'first password'), /Accounts already configured/);
   const call = (path: string, body: unknown, session = '') => new Promise<{status?: number; body: {session?: string}}>((resolve, reject) => {
     const req = request(new URL(path, core.url), { method: 'POST', ca: core.cert,
       headers: { 'atlas-protocol-version': protocolVersion, authorization: 'Bearer ' + core.apiKey, 'x-atlas-session': session } }, res => {
