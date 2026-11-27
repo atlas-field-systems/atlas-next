@@ -5,7 +5,7 @@ import { WebSocket, WebSocketServer } from 'ws';
 import { isObject } from './json.ts';
 
 export function startIp(host: string, port: number, secret: string, toleranceMs: number,
-  registerAsset: (identity: string, description: unknown, version: unknown) => Promise<string[] | void>,
+  registerAsset: (identity: string, description: unknown, version: unknown, signal: AbortSignal) => Promise<string[] | void>,
   reportContact: (identity: string, inContact: boolean) => Promise<void>,
   subscribe: (identity: string, deliver: (state: AssetState) => void, signal: AbortSignal) => void,
   sink: (identity: string) => AssetFrameSink, listening: (address: AddressInfo) => void) {
@@ -21,8 +21,12 @@ export function startIp(host: string, port: number, secret: string, toleranceMs:
   }
   const pending = new Map<string, Promise<void>>();
   server.on('connection', socket => {
+    const session = new AbortController();
     const helloDeadline = setTimeout(() => socket.terminate(), 10000);
-    socket.once('close', () => clearTimeout(helloDeadline));
+    socket.once('close', () => {
+      clearTimeout(helloDeadline);
+      session.abort();
+    });
     socket.on('error', () => socket.terminate());
     function refuse(...reasons: string[]) {
       if (socket.readyState !== WebSocket.OPEN) return;
@@ -57,12 +61,11 @@ export function startIp(host: string, port: number, secret: string, toleranceMs:
         }
       }
       async function welcome(linkIdentity: string, description: unknown, protocolVersion: unknown) {
-        const reasons = await registerAsset(linkIdentity, description, protocolVersion);
+        const reasons = await registerAsset(linkIdentity, description, protocolVersion, session.signal);
         if (reasons?.length) return refuse(...reasons);
         if (socket.readyState !== WebSocket.OPEN) return;
         clearTimeout(helloDeadline);
         socket.off('message', beforeWelcome);
-        const session = new AbortController();
         const previous = active.get(linkIdentity);
         active.set(linkIdentity, socket);
         if (previous) previous.terminate();
@@ -86,7 +89,6 @@ export function startIp(host: string, port: number, secret: string, toleranceMs:
         socket.once('close', () => {
           clearInterval(timer);
           clearTimeout(contactDeadline);
-          session.abort();
           if (active.get(linkIdentity) !== socket) return;
           active.delete(linkIdentity);
           contact(linkIdentity, false);

@@ -86,3 +86,39 @@ def test_connected_asset_receives_overlapping_pause_changes_in_order(tmp_path):
                 await expect_state(False)
 
     asyncio.run(scenario())
+
+
+def test_asset_waits_for_initial_subscription_before_welcome(tmp_path, monkeypatch):
+    held = tmp_path / "subscription"
+    hook = tmp_path / "hold-subscription.mjs"
+    hook.write_text("""
+import { createRequire } from 'node:module';
+import { writeFileSync } from 'node:fs';
+const { WebSocket } = createRequire(process.argv[1])('ws');
+const send = WebSocket.prototype.send;
+WebSocket.prototype.send = function(data, ...args) {
+  if (this.url && new URL(this.url).pathname === '/events') {
+    writeFileSync(process.env.HELD, '');
+    return;
+  }
+  return send.call(this, data, ...args);
+};
+""")
+
+    async def scenario():
+        async with core(tmp_path) as url:
+            monkeypatch.setenv("NODE_OPTIONS", f"--import={hook.as_uri()}")
+            monkeypatch.setenv("HELD", str(held))
+            async with gateway(tmp_path, url) as link, connect(link) as asset:
+                await asset.send(hello())
+                while not held.exists():
+                    await asyncio.sleep(0.01)
+                # A premature frame must still be refused while the initial
+                # subscription is pending, even though Core registered the Asset.
+                await asset.send(json.dumps({"kind": "queue", "record": {"queue": []}}))
+                assert json.loads(await asset.recv()) == {
+                    "kind": "error",
+                    "record": {"reasons": ["Unexpected frame before welcome"]},
+                }
+
+    asyncio.run(asyncio.wait_for(scenario(), 15))
