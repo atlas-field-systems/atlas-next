@@ -58,3 +58,35 @@ def test_bounded_expectation_reports_name_on_timeout():
         assert results == [("flight reaches destination", False)]
 
     asyncio.run(run())
+
+
+def test_expect_propagates_permanent_read_and_predicate_errors(tmp_path):
+    import ssl
+    from urllib.error import HTTPError
+
+    import pytest
+
+    from operator_client import Operator
+
+    async def run():
+        async with core(tmp_path) as url:
+            operator = Operator(
+                url, ssl.create_default_context(cafile=tmp_path / "cert.pem")
+            )
+            with pytest.raises(HTTPError) as error:
+                await operator.expect(
+                    "missing resource", bool, path="/unknown", timeout=2
+                )
+            assert error.value.code == 404
+
+            calls = []
+
+            def predicate(picture):
+                calls.append(picture)
+                raise ConnectionResetError("predicate failed")
+
+            with pytest.raises(ConnectionResetError, match="predicate failed"):
+                await operator.expect("predicate error", predicate, timeout=2)
+            assert len(calls) == 1
+
+    asyncio.run(run())

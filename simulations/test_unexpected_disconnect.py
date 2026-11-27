@@ -56,16 +56,38 @@ def test_simulated_asset_accepts_tasks_after_core_restarts(tmp_path):
                     {"name": "move-to", "latitude": 0.00005, "longitude": 0},
                 )
                 await expect_state(operator, path, "running")
-            await asyncio.sleep(0.5)
-            async with process(
-                "simulations/open-core.mjs", tmp_path, str(urlsplit(url).port)
-            ):
-                while True:
-                    assets = (await operator.picture())["assets"]
-                    if assets and assets[0]["inContact"]:
-                        break
-                    await asyncio.sleep(0.05)
-                (fresh,) = assets
+
+                async def pause(asset_id, value):
+                    await operator.request(
+                        f"/assets/{asset_id}/settings",
+                        {"name": "pause", "value": value},
+                    )
+
+                def paused(value):
+                    return lambda p: any(
+                        a["inContact"]
+                        and a["reports"].get("settings", {}).get("pause") is value
+                        for a in p["assets"]
+                    )
+
+                await pause(original["assetId"], True)
+                await operator.expect("original paused", paused(True), timeout=8)
+            async with asyncio.TaskGroup() as group:
+                recovered = group.create_task(
+                    operator.expect(
+                        "fresh Core sees paused rover", paused(True), timeout=12
+                    )
+                )
+                await asyncio.sleep(0.75)
+                await clients.enter_async_context(
+                    process(
+                        "simulations/open-core.mjs", tmp_path, str(urlsplit(url).port)
+                    )
+                )
+                await recovered
+                (fresh,) = (await operator.picture())["assets"]
+                await pause(fresh["assetId"], False)
+                await operator.expect("rover resumes", paused(False), timeout=8)
                 assert fresh["assetId"] != original["assetId"]
                 path = await task(operator, fresh["assetId"], {"name": "return-home"})
                 await expect_state(operator, path, "done")

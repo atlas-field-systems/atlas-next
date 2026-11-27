@@ -3,6 +3,7 @@ import json
 import ssl
 from collections.abc import Callable
 from dataclasses import dataclass
+from urllib.error import URLError
 from urllib.request import Request, urlopen
 
 from websockets.asyncio.client import connect
@@ -60,7 +61,9 @@ class Operator:
         )
 
     async def picture(self):
-        picture = await self.request("/picture")
+        return self.observe_picture(await self.request("/picture"))
+
+    def observe_picture(self, picture):
         if not isinstance(picture, dict):
             raise TypeError("Invalid Core picture")
         if self.on_picture:
@@ -71,18 +74,34 @@ class Operator:
         return await self.request("/tasks", {"assetId": asset_id, "command": command})
 
     async def expect(self, name, predicate, *, path="/picture", timeout=None):
-        async def matches():
-            value = await (self.picture() if path == "/picture" else self.request(path))
+        def matches(value):
+            if path == "/picture":
+                self.observe_picture(value)
             return predicate(value)
 
         if timeout is None:
-            self.check(name, await matches())
+            self.check(name, matches(await self.request(path)))
             return
+        deadline = asyncio.timeout(timeout)
         try:
-            async with asyncio.timeout(timeout):
-                while not await matches():
+            async with deadline:
+                while True:
+                    try:
+                        value = await self.request(path)
+                    except ConnectionError, TimeoutError:
+                        pass
+                    except URLError as error:
+                        if not isinstance(
+                            error.reason, (ConnectionError, TimeoutError)
+                        ):
+                            raise
+                    else:
+                        if matches(value):
+                            break
                     await asyncio.sleep(0.03)
         except TimeoutError:
+            if not deadline.expired():
+                raise
             self.check(name, False)
         else:
             self.check(name, True)
