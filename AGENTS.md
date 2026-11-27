@@ -27,6 +27,8 @@ owner confirms it here.
 
 ## Working rules
 
+- When delegating implementation or review that uses project terms, include the relevant [glossary](GLOSSARY.md) entries and the ADR or decision that governs the task. For example, a Fieldlink brief should point to [ADR-0018](docs/adr/0018-only-the-tactical-layer-is-built-for-low-bandwidth.md).
+
 - Commit as `the-Drunken-coder` with `183743141+the-Drunken-coder@users.noreply.github.com`.
 - Never put a personal name or email in any file, commit, or PR. Refer to "the owner".
 
