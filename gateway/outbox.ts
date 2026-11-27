@@ -1,4 +1,11 @@
+import { isObject } from './json.ts';
 import { setTimeout as delay } from 'node:timers/promises';
+
+export function isUnknownGateway(body: unknown) {
+  return isObject(body) && body.error === 'Unknown gateway';
+}
+
+export class UnknownGateway extends Error {}
 
 export class CoreUnavailable extends Error {}
 
@@ -10,6 +17,12 @@ export async function coreFetch(url: URL, options: RequestInit) {
     await response.body?.cancel();
     throw new CoreUnavailable('Core returned ' + response.status);
   }
+  if (response.status === 404 && new Headers(options.headers).has('atlas-gateway-id')) {
+    const body: unknown = await response.clone().json().catch(() => undefined);
+    if (isUnknownGateway(body)) {
+      throw new UnknownGateway('Unknown gateway');
+    }
+  }
   return response;
 }
 
@@ -19,7 +32,8 @@ export function unavailable(error: unknown) {
 }
 
 // Keep a failed transfer at the front until Core answers or its run changes.
-export function outbox(currentRun: () => string | undefined, ready: () => Promise<void>) {
+export function outbox(currentRun: () => string | undefined, ready: () => Promise<void>,
+  recover: (run: string) => Promise<void>) {
   let tail = Promise.resolve();
   return function enqueue<T>(send: (run: string, key: string) => Promise<T>): Promise<T> {
     const run = currentRun();
@@ -33,6 +47,10 @@ export function outbox(currentRun: () => string | undefined, ready: () => Promis
           if (run !== currentRun()) break;
           return value;
         } catch (error) {
+          if (error instanceof UnknownGateway) {
+            await recover(run);
+            continue;
+          }
           if (!unavailable(error)) throw error;
           await delay(500);
         }

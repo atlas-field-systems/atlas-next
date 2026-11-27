@@ -43,3 +43,18 @@ def test_pending_override_allows_pause_and_cancellation_after_stale_report():
             assert stopped.is_set()
 
     asyncio.run(execute(scenario, {}))
+
+
+def test_override_with_empty_exception_reports_failure():
+    async def scenario(run):
+        async def fail(asset, command, builtin):
+            raise RuntimeError()
+
+        async with registered_asset(run, "quadcopter", overrides={"takeoff": fail}) as (
+            asset_id,
+            _,
+        ):
+            path = await task(run.operator, asset_id, {"name": "takeoff"})
+            await expect_state(run.operator, path, "failed")
+
+    asyncio.run(execute(scenario, {}))
