@@ -1,0 +1,17 @@
+[project]
+name = "atlas-simulations"
+version = "0.1.0"
+requires-python = ">=3.14,<3.15"
+dependencies = [
+    "jsonschema",
+    "referencing",
+    "textual>=8.2.8",
+    "websockets",
+]
+
+[dependency-groups]
+dev = ["ruff", "pytest", "pyright"]
+
+[tool.pyright]
+venvPath = "."
+venv = ".venv"

@@ -9,6 +9,7 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      - uses: astral-sh/setup-uv@v7
       - run: npm ci
       - name: Verify Docker is available for the Compose test
         run: docker info && docker compose version

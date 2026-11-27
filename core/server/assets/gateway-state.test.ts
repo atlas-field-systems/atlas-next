@@ -1,0 +1,26 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { isRecord, startTestCore } from '../testing/harness.ts';
+
+test('the owning gateway can recover outstanding requests in one read', async t => {
+  const core = await startTestCore(t);
+  const gateway = await core.registerGateway();
+  const other = await core.registerGateway();
+  const description = { type: 'rover', commands: ['land'], settings: ['pause'], reports: ['setting'] };
+  const { body } = await gateway.register({ description });
+  assert.ok(isRecord(body) && typeof body.assetId === 'string');
+  const { assetId } = body;
+  const path = '/assets/' + assetId;
+  const command = { name: 'land' };
+  const task = await core.commandInterface.send('/tasks', { assetId, command });
+  assert.ok(isRecord(task.body) && typeof task.body.taskId === 'string');
+  const { taskId } = task.body;
+  for (const value of [true, false]) {
+    assert.equal((await core.commandInterface.send(path + '/settings', { name: 'pause', value })).status, 202);
+  }
+  assert.deepEqual(await gateway.send(path + '/state'), { status: 200, body: {
+    wantedOrder: [taskId], tasks: [{ task: { assetId, taskId, command, state: 'pending' }, requests: {} }],
+    settings: [{ name: 'pause', value: false }]
+  } });
+  assert.equal((await other.send(path + '/state')).status, 403);
+});
