@@ -91,6 +91,7 @@ class SimulatedAsset:
         while True:
             if self.active is None and self.queue and not self.paused:
                 task_id = self.queue.pop(0)
+                await self.send("queue", {"queue": self.queue})
                 command = self.commands[task_id]
                 if command["name"] in self.refuse:
                     await self.finish(
