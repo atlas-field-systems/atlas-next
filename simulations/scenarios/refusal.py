@@ -8,5 +8,9 @@ async def refusal(run, reason="Scenario refused landing"):
         path = await task(run.operator, asset, {"name": "land"})
         await expect_state(run.operator, path, "failed")
         await expect_value(
-            run.operator, path, lambda row: row["task"]["reason"], reason
+            run.operator,
+            path,
+            lambda row: row["task"]["reason"],
+            reason,
+            name="Core shows the refusal reason",
         )

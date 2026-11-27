@@ -1,7 +1,8 @@
 import asyncio
+import inspect
 import json
 import math
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from uuid import uuid4
@@ -22,7 +23,8 @@ class Movement:
 
 
 type CommandOverride = Callable[
-    [SimulatedAsset, dict, Callable[[dict], Movement]], Movement
+    [SimulatedAsset, dict, Callable[[dict], Movement]],
+    Movement | Awaitable[Movement | None],
 ]
 
 
@@ -55,6 +57,34 @@ class SimulatedAsset:
         self.finished: set[str] = set()
         self.active: str | None = None
         self.movement: Movement | None = None
+
+        self.behavior: asyncio.Task[None] | None = None
+        self.arrived = asyncio.Event()
+
+    async def move(self, movement: Movement):
+        """Follow a trajectory using the simulator's pause-aware movement loop."""
+        self.arrived.clear()
+        self.movement = movement
+        await self.arrived.wait()
+
+    async def execute(self, command):
+        handler = self.overrides.get(command["name"])
+        result = (
+            handler(self, command, self.trajectory)
+            if handler
+            else self.trajectory(command)
+        )
+        if inspect.isawaitable(result):
+            result = await result
+        if result is not None:
+            await self.move(result)
+
+    async def stop_behavior(self):
+        if self.behavior:
+            self.behavior.cancel()
+            await asyncio.gather(self.behavior, return_exceptions=True)
+            self.behavior = None
+        self.movement = None
 
     def link_closed(self, socket: ClientConnection):
         if self.socket is socket:
@@ -129,7 +159,8 @@ class SimulatedAsset:
     async def finish(self, task_id, state, **details):
         self.finished.add(task_id)
         if self.active == task_id:
-            self.active = self.movement = None
+            await self.stop_behavior()
+            self.active = None
         await self.send("taskState", {"taskId": task_id, "state": state, **details})
 
     def trajectory(self, command):
@@ -229,15 +260,23 @@ class SimulatedAsset:
                     )
                     continue
                 self.active = task_id
-                handler = self.overrides.get(command["name"])
-                self.movement = (
-                    handler(self, command, self.trajectory)
-                    if handler
-                    else self.trajectory(command)
-                )
                 await self.send("taskState", {"taskId": task_id, "state": "running"})
+                self.behavior = asyncio.create_task(self.execute(command))
+                await asyncio.sleep(0)
                 last = loop.time()
 
+            if (
+                self.active
+                and self.behavior
+                and self.behavior.done()
+                and not self.paused
+            ):
+                error = self.behavior.exception()
+                if error is None:
+                    await self.finish(self.active, "done")
+                else:
+                    await self.finish(self.active, "failed", reason=str(error))
+                continue
             moving = self.movement is not None and not self.paused
             circling = (
                 self.kind.name == "fixed-wing"
@@ -291,7 +330,8 @@ class SimulatedAsset:
                     ):
                         self.orbit_origin = self.position
                         self.orbit_elapsed = 0.0
-                    await self.finish(self.active, "done")
+                    self.movement = None
+                    self.arrived.set()
             if now - last_battery >= 0.25:
                 await self.send(
                     "report",
@@ -310,6 +350,18 @@ class SimulatedAsset:
                         stored.set_result(record["objectId"])
                 elif frame["kind"] == "state":
                     await self.apply(frame["record"])
+                elif frame["kind"] == "error" and frame["record"]["reasons"] in (
+                    ["Core run changed"],
+                    ["Unknown Asset"],
+                    ["Unknown Task for this Asset"],
+                ):
+                    # A new Core run invalidates transfers already in flight.
+                    if frame["record"]["reasons"] == ["Core run changed"]:
+                        for stored in self.uploads.values():
+                            if not stored.done():
+                                stored.set_exception(
+                                    ConnectionError("Core run changed")
+                                )
                 else:
                     raise ValueError(f"Unexpected gateway frame {frame!r}")
 
@@ -341,4 +393,5 @@ async def simulated_asset(
             finally:
                 worker.cancel()
     finally:
+        await asset.stop_behavior()
         await asset.disconnect()

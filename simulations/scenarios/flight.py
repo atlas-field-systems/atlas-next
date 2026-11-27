@@ -43,26 +43,40 @@ async def flight(run: Run):
     frame["record"].update(linkIdentity=str(uuid4()), secret=run.secret)
     async with connect(run.gateway) as socket:
         await socket.send(json.dumps(frame))
-        assert json.loads(await socket.recv())["kind"] == "welcome"
-        assert json.loads(await socket.recv())["kind"] == "state"
+        for kind in ("welcome", "state"):
+            frame = json.loads(await socket.recv())
+            if frame["kind"] != kind:
+                raise ValueError(f"Expected gateway {kind}, received {frame!r}")
         asset_id = await socket_asset_id(run.operator, before, socket)
-        async with asyncio.timeout(10), asyncio.TaskGroup() as group:
-            flying = group.create_task(fly(socket))
-            initial = None
-            while True:
-                assets = (await run.operator.picture())["assets"]
-                reports = next(
-                    asset["reports"] for asset in assets if asset["assetId"] == asset_id
-                )
-                if "battery" in reports and reports.get("settings") == {"pause": False}:
-                    if initial is None:
-                        initial = reports
-                    elif (
-                        reports["position"]["longitude"]
-                        > initial["position"]["longitude"]
-                        and reports["battery"]["percent"]
-                        < initial["battery"]["percent"]
-                    ):
-                        break
-                await asyncio.sleep(0.05)
+
+        def reports(picture):
+            return next(
+                a["reports"] for a in picture["assets"] if a["assetId"] == asset_id
+            )
+
+        flying = asyncio.create_task(fly(socket))
+        try:
+            await run.operator.expect(
+                "flight reports position, battery and pause setting",
+                lambda p: (
+                    {"position", "battery"} <= reports(p).keys()
+                    and reports(p).get("settings") == {"pause": False}
+                ),
+                timeout=10,
+            )
+            initial = reports(await run.operator.picture())
+            await run.operator.expect(
+                "longitude increases while battery drains",
+                lambda p: (
+                    reports(p)["position"]["longitude"]
+                    > initial["position"]["longitude"]
+                    and reports(p)["battery"]["percent"] < initial["battery"]["percent"]
+                ),
+                timeout=10,
+            )
+        finally:
             flying.cancel()
+            try:
+                await flying
+            except asyncio.CancelledError:
+                pass

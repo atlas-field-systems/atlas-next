@@ -1,4 +1,3 @@
-from operator_client import FailedExpectation
 from scenarios._tasks import expect_value, registered_asset
 
 ASSETS = "quadcopter"
@@ -23,6 +22,7 @@ async def photograph(run):
                 if row["assetId"] == asset_id
             ],
             records,
+            name="Core shows both observations",
         )
         await expect_value(
             operator,
@@ -33,6 +33,10 @@ async def photograph(run):
                 if row["objectId"] == object_id
             ],
             [("meadow.pgm", len(photo))],
+            name="Core lists the photograph and its size",
         )
-        if await operator.request(f"/objects/{object_id}/file") != photo:
-            raise FailedExpectation("Downloaded meadow photograph differs from upload")
+        await operator.expect(
+            "downloaded photograph matches upload",
+            lambda data: data == photo,
+            path=f"/objects/{object_id}/file",
+        )

@@ -3,7 +3,9 @@ import { setTimeout as delay } from 'node:timers/promises';
 export class CoreUnavailable extends Error {}
 
 export async function coreFetch(url: URL, options: RequestInit) {
-  const response = await fetch(url, { ...options, signal: AbortSignal.timeout(10000) });
+  // Object uploads can keep making progress for longer than a control request.
+  const signal = options.body instanceof Uint8Array ? options.signal : AbortSignal.timeout(10000);
+  const response = await fetch(url, { ...options, signal });
   if (response.status >= 500) {
     await response.body?.cancel();
     throw new CoreUnavailable('Core returned ' + response.status);
@@ -17,14 +19,18 @@ export function unavailable(error: unknown) {
 }
 
 // Keep a failed transfer at the front until Core answers or its run changes.
-export function outbox(currentRun: () => string | undefined) {
+export function outbox(currentRun: () => string | undefined, ready: () => Promise<void>) {
   let tail = Promise.resolve();
-  return function enqueue<T>(send: () => Promise<T>): Promise<T> {
+  return function enqueue<T>(send: (run: string) => Promise<T>): Promise<T> {
     const run = currentRun();
     const result = tail.then(async () => {
       while (run && run === currentRun()) {
         try {
-          return await send();
+          await ready();
+          if (run !== currentRun()) break;
+          const value = await send(run);
+          if (run !== currentRun()) break;
+          return value;
         } catch (error) {
           if (!unavailable(error)) throw error;
           await delay(500);

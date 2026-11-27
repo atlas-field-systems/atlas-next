@@ -70,8 +70,37 @@ class Operator:
     async def send_task(self, asset_id: str, command: dict):
         return await self.request("/tasks", {"assetId": asset_id, "command": command})
 
-    async def expect(self, name: str, predicate: Callable[[dict], bool]):
-        passed = predicate(await self.picture())
+    async def expect(self, name, predicate, *, path="/picture", timeout=None):
+        async def matches():
+            value = await (self.picture() if path == "/picture" else self.request(path))
+            return predicate(value)
+
+        if timeout is None:
+            self.check(name, await matches())
+            return
+        try:
+            async with asyncio.timeout(timeout):
+                while not await matches():
+                    await asyncio.sleep(0.03)
+        except TimeoutError:
+            self.check(name, False)
+        else:
+            self.check(name, True)
+
+    async def next_event(self, name, events, predicate, *, timeout=8):
+        try:
+            async with asyncio.timeout(timeout):
+                while True:
+                    event = json.loads(await events.recv())
+                    if predicate(event):
+                        break
+        except TimeoutError:
+            self.check(name, False)
+            raise
+        self.check(name, True)
+        return event
+
+    def check(self, name: str, passed: bool):
         if self.on_expect:
             self.on_expect(name, passed)
         if not passed:

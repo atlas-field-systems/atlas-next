@@ -37,7 +37,11 @@ async def contact(run, timeout=30):
             )
         )
         await expect_value(
-            operator, path, lambda rows: rows[0]["task"]["state"], "running"
+            operator,
+            path,
+            lambda rows: rows[0]["task"]["state"],
+            "running",
+            name="task starts running",
         )
         first.transport.pause_reading()
         try:
@@ -47,9 +51,13 @@ async def contact(run, timeout=30):
                 lambda p: contact_for(p, asset_id),
                 False,
                 timeout=timeout,
+                name="Core detects lost contact",
             )
             (row,) = await operator.request(path)
-            assert row["stale"] and row["task"]["state"] == "running"
+            operator.check(
+                "disconnected task is stale and running",
+                row["stale"] and row["task"]["state"] == "running",
+            )
         finally:
             first.transport.resume_reading()
 
@@ -61,6 +69,10 @@ async def contact(run, timeout=30):
             "/picture",
             lambda p: contact_for(p, asset_id),
             True,
+            name="Core restores contact",
         )
         (row,) = await operator.request(path)
-        assert row["task"]["taskId"] == task_id and not row.get("stale")
+        operator.check(
+            "reconnected task retains its ID and is current",
+            row["task"]["taskId"] == task_id and (not row.get("stale")),
+        )

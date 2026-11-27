@@ -19,8 +19,10 @@ export function startIp(host: string, port: number, secret: string, toleranceMs:
     void reportContact(identity, inContact)
       .catch(error => console.error('Could not report Asset contact', identity, error));
   }
-  let pending = Promise.resolve();
+  const pending = new Map<string, Promise<void>>();
   server.on('connection', socket => {
+    const helloDeadline = setTimeout(() => socket.terminate(), 10000);
+    socket.once('close', () => clearTimeout(helloDeadline));
     socket.on('error', () => socket.terminate());
     function refuse(...reasons: string[]) {
       if (socket.readyState !== WebSocket.OPEN) return;
@@ -30,18 +32,35 @@ export function startIp(host: string, port: number, secret: string, toleranceMs:
     function beforeWelcome() { refuse('Unexpected frame before welcome'); }
     socket.once('message', (data, binary) => {
       socket.once('message', beforeWelcome);
-      pending = pending.then(async () => {
-        if (socket.readyState !== WebSocket.OPEN) return;
+      async function handshake() {
+        // Bound JSON parsing during registration only.
+        const bytes = Array.isArray(data) ? data.reduce((n, part) => n + part.length, 0) : data.byteLength;
+        if (binary || bytes > 1024 * 1024) throw new Error('Invalid hello');
         const frame: unknown = JSON.parse(data.toString());
         if (!isObject(frame) || !isObject(frame.record)) throw new Error('Invalid hello');
         const record = frame.record;
-        if (binary || frame.kind !== 'hello' || typeof record.linkIdentity !== 'string'
+        if (frame.kind !== 'hello' || typeof record.linkIdentity !== 'string'
             || !record.linkIdentity) throw new Error('Invalid hello');
         if (secret !== '' && record.secret !== secret) throw new Error('Invalid shared secret');
         const { linkIdentity, description, protocolVersion } = record;
+        const previousRegistration = pending.get(linkIdentity);
+        const registration = (async () => {
+          await previousRegistration?.catch(() => {});
+          if (socket.readyState !== WebSocket.OPEN) return;
+          await welcome(linkIdentity, description, protocolVersion);
+        })();
+        pending.set(linkIdentity, registration);
+        try {
+          await registration;
+        } finally {
+          if (pending.get(linkIdentity) === registration) pending.delete(linkIdentity);
+        }
+      }
+      async function welcome(linkIdentity: string, description: unknown, protocolVersion: unknown) {
         const reasons = await registerAsset(linkIdentity, description, protocolVersion);
         if (reasons?.length) return refuse(...reasons);
         if (socket.readyState !== WebSocket.OPEN) return;
+        clearTimeout(helloDeadline);
         socket.off('message', beforeWelcome);
         const session = new AbortController();
         const previous = active.get(linkIdentity);
@@ -50,16 +69,23 @@ export function startIp(host: string, port: number, secret: string, toleranceMs:
         else contact(linkIdentity, true);
         let answered = true;
         let sequence = 0;
-        socket.on('pong', data => { if (data.toString() === String(sequence)) answered = true; });
+        const contactDeadline = setTimeout(() => socket.terminate(), toleranceMs);
+        socket.on('pong', data => {
+          if (!answered && data.toString() === String(sequence)) {
+            answered = true;
+            contactDeadline.refresh();
+          }
+        });
         function ping() {
-          if (!answered) return socket.terminate();
+          if (!answered) return;
           answered = false;
           socket.ping(String(++sequence));
         }
         ping();
-        const timer = setInterval(ping, toleranceMs);
+        const timer = setInterval(ping, Math.max(1, Math.floor(toleranceMs / 2)));
         socket.once('close', () => {
           clearInterval(timer);
+          clearTimeout(contactDeadline);
           session.abort();
           if (active.get(linkIdentity) !== socket) return;
           active.delete(linkIdentity);
@@ -68,9 +94,11 @@ export function startIp(host: string, port: number, secret: string, toleranceMs:
         receiveAssetFrames(socket, sink(linkIdentity));
         socket.send(JSON.stringify({ kind: 'welcome', record: {} }));
         subscribe(linkIdentity, state => socket.send(JSON.stringify({ kind: 'state', record: state })), session.signal);
-      }).catch(error => {
+      }
+      void handshake().catch(error => {
         refuse(error instanceof Error ? error.message : 'Registration failed');
       });
     });
   });
+  return server;
 }

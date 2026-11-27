@@ -5,7 +5,7 @@ import inspect
 import json
 import os
 import ssl
-from contextlib import AsyncExitStack
+from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -76,11 +76,23 @@ def parse_value(default):
 
     def parse(raw):
         value = json.loads(raw)
+        if isinstance(default, float) and type(value) is int:
+            return float(value)
         if type(value) is not type(default):
             raise ValueError(f"expected {type(default).__name__}")
         return value
 
     return parse
+
+
+@asynccontextmanager
+async def cli_observer(operator, gateway_url):
+    def report(name, passed):
+        if passed:
+            print(f"Passed: {name}", flush=True)
+
+    operator.on_expect = report
+    yield
 
 
 def main():
@@ -103,7 +115,7 @@ def main():
     fn = load(args.pop("name"))
     connection = [args.pop(option) for option in ("core", "gateway", "ca", "secret")]
     try:
-        asyncio.run(execute(fn, args, *connection))
+        asyncio.run(execute(fn, args, *connection, observe=cli_observer))
     except (ValueError, FailedExpectation, OSError) as error:
         parser.exit(1, f"{fn.__name__}: {error}\n")
 

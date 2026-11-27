@@ -11,7 +11,10 @@ async def asset_types(run):
     operator = run.operator
     async with registered_asset(run, "rover") as (rover, _):
         description = row(await operator.picture(), rover)["description"]
-        assert set(description["commands"]) == {"move-to", "return-home"}
+        operator.check(
+            "rover advertises driving commands",
+            set(description["commands"]) == {"move-to", "return-home"},
+        )
         drive = await task(
             operator,
             rover,
@@ -19,9 +22,15 @@ async def asset_types(run):
         )
         await expect_state(operator, drive, "done")
         position = row(await operator.picture(), rover)["reports"]["position"]
-        assert position["longitude"] == 0.00001 and position["altitude"] == 0
+        operator.check(
+            "rover reaches destination at ground level",
+            position["longitude"] == 1e-05 and position["altitude"] == 0,
+        )
     async with registered_asset(run, "sensor") as (sensor, client):
-        assert row(await operator.picture(), sensor)["description"]["commands"] == []
+        operator.check(
+            "sensor advertises no commands",
+            row(await operator.picture(), sensor)["description"]["commands"] == [],
+        )
         await client.send(
             "observation", {"description": "Rain", "latitude": 0, "longitude": 0}
         )
@@ -30,6 +39,7 @@ async def asset_types(run):
             "/picture",
             lambda p: any(o["assetId"] == sensor for o in p["observations"]),
             True,
+            name="Core receives sensor observation",
         )
         await expect_value(
             operator,
@@ -38,10 +48,11 @@ async def asset_types(run):
                 row(p, sensor)["reports"].get("battery", {}).get("percent", 100) < 100
             ),
             True,
+            name="sensor battery drains",
         )
         position = row(await operator.picture(), sensor)["reports"]["position"]
-        assert (position["latitude"], position["longitude"], position["altitude"]) == (
-            0,
-            0,
-            0,
+        operator.check(
+            "sensor remains at origin",
+            (position["latitude"], position["longitude"], position["altitude"])
+            == (0, 0, 0),
         )

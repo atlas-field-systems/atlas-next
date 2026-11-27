@@ -1,0 +1,45 @@
+import asyncio
+from uuid import uuid4
+
+from runner import execute
+from scenarios._tasks import expect_state, expect_value, registered_asset, task
+
+
+def test_pending_override_allows_pause_and_cancellation_after_stale_report():
+    async def scenario(run):
+        entered = asyncio.Event()
+        stopped = asyncio.Event()
+
+        async def hold(asset, command, builtin):
+            entered.set()
+            try:
+                await asyncio.Future()
+            finally:
+                stopped.set()
+
+        async with registered_asset(run, "quadcopter", overrides={"takeoff": hold}) as (
+            asset_id,
+            asset,
+        ):
+            await asset.send("taskState", {"taskId": str(uuid4()), "state": "done"})
+            path = await task(run.operator, asset_id, {"name": "takeoff"})
+            await expect_state(run.operator, path, "running")
+            await asyncio.wait_for(entered.wait(), 2)
+            await run.operator.request(
+                f"/assets/{asset_id}/settings", {"name": "pause", "value": True}
+            )
+            await expect_value(
+                run.operator,
+                "/picture",
+                lambda picture: next(
+                    row["reports"].get("settings", {}).get("pause")
+                    for row in picture["assets"]
+                    if row["assetId"] == asset_id
+                ),
+                True,
+            )
+            await run.operator.request(path + "/cancel", {})
+            await expect_state(run.operator, path, "cancelled")
+            assert stopped.is_set()
+
+    asyncio.run(execute(scenario, {}))
