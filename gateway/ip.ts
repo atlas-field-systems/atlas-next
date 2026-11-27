@@ -4,12 +4,22 @@ import { WebSocket, WebSocketServer } from 'ws';
 import { versionMismatch } from '../core/server/http/version.ts';
 import { isObject } from './json.ts';
 
-export function startIp(host: string, port: number, secret: string,
+export function startIp(host: string, port: number, secret: string, toleranceMs: number,
   registerAsset: (identity: string, description: unknown) => Promise<void>,
+  reportContact: (identity: string, inContact: boolean) => Promise<void>,
   subscribe: (identity: string, deliver: (state: AssetState) => void, signal: AbortSignal) => void,
   sink: (identity: string) => AssetFrameSink) {
   const server = new WebSocketServer({ host, port, maxPayload: 0 });
   server.on('listening', () => console.log(JSON.stringify(server.address())));
+  const active = new Map<string, WebSocket>();
+  const reports = new Map<string, Promise<void>>();
+  function contact(identity: string, inContact: boolean) {
+    const report = (reports.get(identity) ?? Promise.resolve())
+      .then(() => reportContact(identity, inContact))
+      .catch(error => console.error('Could not report Asset contact', identity, error));
+    reports.set(identity, report);
+    void report.then(() => { if (reports.get(identity) === report) reports.delete(identity); });
+  }
   let pending = Promise.resolve();
   server.on('connection', socket => {
     socket.on('error', () => socket.terminate());
@@ -36,7 +46,27 @@ export function startIp(host: string, port: number, secret: string,
         if (socket.readyState !== WebSocket.OPEN) return;
         socket.off('message', beforeWelcome);
         const session = new AbortController();
-        socket.once('close', () => session.abort());
+        const previous = active.get(linkIdentity);
+        active.set(linkIdentity, socket);
+        if (previous) previous.terminate();
+        else contact(linkIdentity, true);
+        let answered = true;
+        let sequence = 0;
+        socket.on('pong', data => { if (data.toString() === String(sequence)) answered = true; });
+        function ping() {
+          if (!answered) return socket.terminate();
+          answered = false;
+          socket.ping(String(++sequence));
+        }
+        ping();
+        const timer = setInterval(ping, toleranceMs);
+        socket.once('close', () => {
+          clearInterval(timer);
+          session.abort();
+          if (active.get(linkIdentity) !== socket) return;
+          active.delete(linkIdentity);
+          contact(linkIdentity, false);
+        });
         receiveAssetFrames(socket, sink(linkIdentity));
         socket.send(JSON.stringify({ kind: 'welcome', record: {} }));
         subscribe(linkIdentity, state => socket.send(JSON.stringify({ kind: 'state', record: state })), session.signal);

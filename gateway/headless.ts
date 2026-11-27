@@ -11,8 +11,9 @@ function object(value: unknown): Record<string, unknown> {
 }
 const file = process.argv[2];
 const settings = object(JSON.parse(readFileSync(file, 'utf8')));
-const { host, port, secret } = object(settings.ip);
+const { host, port, secret, toleranceMs = 10000 } = object(settings.ip);
 if (typeof host !== 'string' || typeof port !== 'number' || !Number.isInteger(port) || typeof secret !== 'string'
+    || typeof toleranceMs !== 'number' || !Number.isInteger(toleranceMs) || toleranceMs < 1 || toleranceMs > 2147483647
     || typeof settings.coreUrl !== 'string' || typeof settings.apiKey !== 'string') {
   throw new Error('Invalid gateway settings');
 }
@@ -63,7 +64,7 @@ async function register(route: string, body: unknown, field: 'gatewayId' | 'asse
 state.gatewayId = await register('/gateways/registrations', {}, 'gatewayId');
 save();
 const subscribe = taskSync(coreUrl, headers());
-startIp(host, port, secret, async (linkIdentity, description) => {
+startIp(host, port, secret, toleranceMs, async (linkIdentity, description) => {
   const reasons = validate('assetDescription', description);
   if (reasons.length) throw new Error(reasons.join(', '));
   const known = assets.get(linkIdentity);
@@ -71,6 +72,11 @@ startIp(host, port, secret, async (linkIdentity, description) => {
   const assetId = await register('/registrations', known ? { assetId: known.assetId } : { description }, 'assetId');
   assets.set(linkIdentity, { assetId, description });
   save();
+}, async (identity, inContact) => {
+  const asset = assets.get(identity);
+  if (!asset) throw new Error('Unknown Asset');
+  const response = await post('/assets/' + asset.assetId + '/reports/contact', { inContact });
+  if (!response.ok) throw new Error('Core contact report failed: ' + response.status);
 }, (identity, deliver, signal) => {
   const asset = assets.get(identity);
   if (asset) subscribe(asset.assetId, deliver, signal);

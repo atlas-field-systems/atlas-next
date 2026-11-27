@@ -70,14 +70,14 @@ async def core(directory: Path):
 
 
 @asynccontextmanager
-async def gateway(directory: Path, url: str, secret: str = ""):
+async def gateway(directory: Path, url: str, secret: str = "", **ip_settings):
     settings = directory / "gateway.json"
     settings.write_text(
         json.dumps(
             {
                 "coreUrl": url,
                 "apiKey": "",
-                "ip": {"host": "127.0.0.1", "port": 0, "secret": secret},
+                "ip": {"host": "127.0.0.1", "port": 0, "secret": secret, **ip_settings},
             }
         )
     )
