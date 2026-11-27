@@ -46,8 +46,12 @@ _Avoid_: enrollment, pairing, provisioning
 The ID Core gives an Asset at registration. It is valid for one run only, and kept if the Asset drops out and returns within the run.
 
 **Asset description**:
-What an Asset says it is at registration: the reports it sends, and the Commands and Asset settings it supports. Fixed for the run.
+What an Asset says it is at registration: its Asset type, the reports it sends, and the Commands and Asset settings it supports. Fixed for the run.
 _Avoid_: capabilities, manifest, profile
+
+**Asset type**:
+What kind of Asset it is, from one fixed list in Protocol: quadcopter, fixed wing, rover or sensor. Command Interfaces treat and show Assets by type. A label only: the Asset description still says what the Asset can do.
+_Avoid_: class, model, platform
 
 **Command**:
 A defined kind of work that can be completed, such as move to. An Asset declares which Commands it supports. A Command is the definition of a Task.

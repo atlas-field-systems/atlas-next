@@ -158,9 +158,29 @@ hold the durable results; this log points to them.
 | D148 | 2026-11-27 | What if a gateway presents a gateway ID Core does not know? | Core replies "unknown gateway". The gateway registers again for a new ID, then its Assets register again (D7) | ADR-0021 |
 | D149 | 2026-11-27 | What if two gateways send the same gateway ID? | Core does not check. The same ID is the same gateway; copying a gateway's saved files is a setup mistake | ADR-0021 |
 | D150 | 2026-11-27 | Does "API keys never identify callers" get its own ADR? | Yes, separate from the open-run ADR | ADR-0021 |
+| D151 | 2026-11-27 | Is a Scenario one async Python function that reads top to bottom like a timeline? | Yes | this log |
+| D152 | 2026-11-27 | Do Simulated Assets run the D99 behavior by default, with a Scenario able to replace or wrap it per Command? | Yes | this log |
+| D153 | 2026-11-27 | Do Scenarios run in real time? | Yes, for now. CI Scenarios stay short. Faster-than-real time for larger CI runs is left open | this log |
+| D154 | 2026-11-27 | Does the first failed expectation stop the Scenario and fail the run? | Yes | this log |
+| D155 | 2026-11-27 | Are a Scenario's settings its function parameters with defaults, shown by the Simulator TUI? | Yes | this log |
+| D156 | 2026-11-27 | Do expectations check only what Core shows, through the Core API? | Yes. They never read a Simulated Asset's own state | this log |
+| D157 | 2026-11-27 | Does a Scenario say whether it joins a live Core and gateway or starts throwaway ones (D100)? | No. Whoever runs it picks, from the Simulator TUI or a command-line option | this log |
+| D158 | 2026-11-27 | (Owner) One general Simulated Asset, or Simulated Asset types? | Types, such as a drone and a rover that move differently | this log |
+| D159 | 2026-11-27 | What does a Simulated Asset do while quiet? | Only its link is lost. It keeps running its Task, and Core sees where it got to once it is back in contact | this log |
+| D160 | 2026-11-27 | Do built-in Simulated Assets obey pause? | Yes, as Protocol defines it | this log |
+| D161 | 2026-11-27 | Several gateways in one Scenario? | One for now. The Scenario API leaves room for more | this log |
+| D162 | 2026-11-27 | Does a Simulated Asset type set how the Asset moves and runs each Command, plus its default Asset description? | Yes | this log |
+| D163 | 2026-11-27 | (Owner, Protocol change) Does Core know an Asset's type? | Yes. Core stores it, and Command Interfaces treat and display Assets by type | this log |
+| D164 | 2026-11-27 | (Owner) Is the list of Asset types open? | No. One fixed list that Core uses, and the Simulator uses exactly the same list. A Scenario cannot add a type | this log |
+| D165 | 2026-11-27 | (Owner) Which Asset types come first? | Quadcopter, fixed wing, rover and sensor | this log |
+| D166 | 2026-11-27 | (Protocol change) Where does an Asset's type go? | A required `type` in the Asset description, one of `quadcopter`, `fixed-wing`, `rover` or `sensor`, fixed for the run (D11). More types come later, each a Protocol change | this log |
+| D167 | 2026-11-27 | Does an Asset's type limit its Asset description? | No. The type is a label; the description still says which Commands and reports the Asset has | this log |
+| D168 | 2026-11-27 | How do the simulated fixed wing and sensor behave? | A fixed wing flies faster, cannot hover, and circles at its destination and while paused. A sensor never moves, takes no Commands, and reports position, battery and Observations | this log |
+| D169 | 2026-11-27 | Is Asset type its own issue, outside #35? | Yes. It changes Protocol and existing Core; the Simulator uses it | this log |
 
 ## Open questions
 
 | # | Question | Blocks |
 | --- | --- | --- |
-| (none) | | |
+| Q151 | Should larger CI runs use faster-than-real time (D153)? Needs a fake clock in Core and the gateway | Nothing yet |
+| Q166 | (Owner, future) Tracks: a typed entity, like Assets and geo features. What is a track, and are Observations still entities? `GLOSSARY.md` lists "track" as a word to avoid for Observation | Nothing yet |
