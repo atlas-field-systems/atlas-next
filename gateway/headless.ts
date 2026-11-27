@@ -39,7 +39,7 @@ function save() {
   renameSync(path + '.tmp', path);
 }
 async function post(route: string, body: BodyInit, contentType: string) {
-  const response = await fetch(new URL(route, coreUrl), {
+  return fetch(new URL(route, coreUrl), {
     method: 'POST', signal: AbortSignal.timeout(10000),
     headers: { 'content-type': contentType, 'atlas-protocol-version': protocolVersion,
       'atlas-asset-protocol-version': protocolVersion,
@@ -47,11 +47,10 @@ async function post(route: string, body: BodyInit, contentType: string) {
       ...(state.gatewayId && { 'atlas-gateway-id': state.gatewayId }) },
     body
   });
-  if (!response.ok) throw new Error('Core request failed: ' + response.status);
-  return response;
 }
 async function register(route: string, body: unknown, field: 'gatewayId' | 'assetId') {
   const response = await post(route, JSON.stringify(body), 'application/json');
+  if (!response.ok) throw new Error('Core registration failed: ' + response.status);
   const record = object(await response.json());
   const id: unknown = record[field];
   if (typeof id !== 'string') throw new Error('Invalid Core registration');
@@ -71,6 +70,7 @@ startIp(host, port, secret, async (linkIdentity, description) => {
 }, identity => ({
   async upload(name, bytes) {
     const response = await post('/objects?' + new URLSearchParams({ name }), bytes, 'application/octet-stream');
+    if (!response.ok) throw new Error('Core request failed: ' + response.status);
     const { objectId } = object(await response.json());
     if (typeof objectId !== 'string') throw new Error('Invalid Core Object ID');
     return objectId;
@@ -78,6 +78,20 @@ startIp(host, port, secret, async (linkIdentity, description) => {
   async observe(record) {
     const asset = assets.get(identity);
     if (!asset) throw new Error('Unknown Asset');
-    await post('/assets/' + asset.assetId + '/reports/observation', JSON.stringify(record), 'application/json');
+    const response = await post('/assets/' + asset.assetId + '/reports/observation', JSON.stringify(record), 'application/json');
+    if (!response.ok) throw new Error('Core request failed: ' + response.status);
+  },
+  async report(record) {
+    if (!isObject(record) || 'assetId' in record) return ['Invalid report'];
+    const { kind, payload } = record;
+    if (kind !== 'position' && kind !== 'battery' && kind !== 'setting') return ['Unsupported report kind'];
+    const asset = assets.get(identity);
+    if (!asset) return ['Unknown Asset'];
+    const reasons = validate(kind, payload);
+    if (reasons.length) return reasons;
+    const response = await post('/assets/' + asset.assetId + '/reports/' + kind, JSON.stringify(payload), 'application/json');
+    if (response.ok) return [];
+    const result = object(await response.json());
+    return [typeof result.error === 'string' ? result.error : 'Core rejected report'];
   }
 }));

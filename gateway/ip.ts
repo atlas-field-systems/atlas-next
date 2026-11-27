@@ -2,7 +2,7 @@ import { WebSocket, WebSocketServer } from 'ws';
 import { versionMismatch } from '../core/server/http/version.ts';
 import { isObject } from './json.ts';
 
-import { receiveObservations, type ObservationSink } from './observations.ts';
+import { receiveAssetFrames, type AssetFrameSink } from './asset-frames.ts';
 
 interface AssetState {
   wantedOrder: string[];
@@ -12,7 +12,7 @@ interface AssetState {
 
 export function startIp(host: string, port: number, secret: string,
   registerAsset: (identity: string, description: unknown) => Promise<AssetState>,
-  observations: (identity: string) => ObservationSink) {
+  frames: (identity: string) => AssetFrameSink) {
   const server = new WebSocketServer({ host, port, maxPayload: 0 });
   server.on('listening', () => console.log(JSON.stringify(server.address())));
   let pending = Promise.resolve();
@@ -40,7 +40,7 @@ export function startIp(host: string, port: number, secret: string,
         const state = await registerAsset(linkIdentity, description);
         if (socket.readyState !== WebSocket.OPEN) return;
         socket.off('message', beforeWelcome);
-        receiveObservations(socket, observations(linkIdentity));
+        receiveAssetFrames(socket, frames(linkIdentity));
         socket.send(JSON.stringify({ kind: 'welcome', record: {} }));
         socket.send(JSON.stringify({ kind: 'state', record: state }));
       }).catch(error => {
