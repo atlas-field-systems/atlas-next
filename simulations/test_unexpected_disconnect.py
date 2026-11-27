@@ -16,7 +16,15 @@ def test_gateway_shutdown_during_simulated_task(tmp_path):
             operator = Operator(
                 url, ssl.create_default_context(cafile=tmp_path / "cert.pem")
             )
-            async with simulated_asset(link, asset_type="rover") as rover:
+            gateway_stopped = asyncio.Event()
+
+            async def move_after_shutdown(asset, command, builtin):
+                await gateway_stopped.wait()
+                return builtin(command)
+
+            async with simulated_asset(
+                link, asset_type="rover", overrides={"move-to": move_after_shutdown}
+            ) as rover:
                 (asset,) = (await operator.picture())["assets"]
                 path = await task(
                     operator,
@@ -25,10 +33,15 @@ def test_gateway_shutdown_during_simulated_task(tmp_path):
                 )
                 await expect_state(operator, path, "running")
                 await services.aclose()
-                assert rover.position[0] < 0.00005
+                gateway_stopped.set()
+                task_id = path.rsplit("/", 1)[1]
                 async with asyncio.timeout(5):
-                    while rover.position[0] != 0.00005:
+                    while (
+                        rover.pending_task_states.get(task_id, {}).get("state")
+                        != "done"
+                    ):
                         await asyncio.sleep(0.05)
+                assert rover.position[0] == 0.00005
                 async with gateway(tmp_path, url, port=urlsplit(link).port):
                     await rover.reconnect()
                     await expect_state(operator, path, "done")
