@@ -177,6 +177,8 @@ hold the durable results; this log points to them.
 | D167 | 2026-11-27 | Does an Asset's type limit its Asset description? | No. The type is a label; the description still says which Commands and reports the Asset has | this log |
 | D168 | 2026-11-27 | How do the simulated fixed wing and sensor behave? | A fixed wing flies faster, cannot hover, and circles at its destination and while paused. A sensor never moves, takes no Commands, and reports position, battery and Observations | this log |
 | D169 | 2026-11-27 | Is Asset type its own issue, outside #35? | Yes. It changes Protocol and existing Core; the Simulator uses it | this log |
+| D170 | 2026-11-27 | Which Scenarios run in CI? | Not fixed. Whichever ones are picked, kept short (D153) | this log |
+| D171 | 2026-11-27 | What is the gateway's npm package called, and how is it published? | Not decided now. Settled when the package is built | this log |
 
 ## Open questions
 
