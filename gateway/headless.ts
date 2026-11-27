@@ -104,4 +104,21 @@ startIp(host, port, secret, async (linkIdentity, description) => {
 }, (identity, deliver, signal) => {
   const asset = assets.get(identity);
   if (asset) subscribe(asset.assetId, deliver, signal);
-});
+}, identity => ({
+  async upload(name, bytes) {
+    const response = await fetch(new URL('/objects?' + new URLSearchParams({ name }), coreUrl), {
+      method: 'POST', signal: AbortSignal.timeout(10000),
+      headers: { ...headers(), 'content-type': 'application/octet-stream' }, body: bytes
+    });
+    if (!response.ok) throw new Error('Core upload failed: ' + response.status);
+    const { objectId } = object(await response.json());
+    if (typeof objectId !== 'string') throw new Error('Invalid Core Object ID');
+    return objectId;
+  },
+  async observe(record) {
+    const asset = assets.get(identity);
+    if (!asset) throw new Error('Unknown Asset');
+    const response = await post('/assets/' + asset.assetId + '/reports/observation', record);
+    if (!response.ok) throw new Error('Core observation failed: ' + response.status);
+  }
+}));
