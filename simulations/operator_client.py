@@ -51,12 +51,14 @@ class Operator:
 
         return await asyncio.to_thread(read)
 
-    def events(self):
+    def events(self, *, after: str | None = None):
         headers = {"Atlas-Protocol-Version": VERSION}
         if self.key:
             headers["Authorization"] = f"Bearer {self.key}"
         return connect(
-            self.url.rstrip("/").replace("https://", "wss://", 1) + "/events",
+            self.url.rstrip("/").replace("https://", "wss://", 1)
+            + "/events"
+            + (f"?after={after}" if after else ""),
             ssl=self.tls,
             additional_headers=headers,
         )

@@ -153,14 +153,36 @@ class ScenarioScreen(Screen):
 
     def picture(self, picture):
         table = self.query_one(DataTable)
-        table.clear()
+        selected = (
+            table.coordinate_to_cell_key(table.cursor_coordinate).row_key
+            if table.row_count
+            else None
+        )
+        current = {asset["assetId"] for asset in picture["assets"]}
+        for row_key in list(table.rows):
+            if row_key.value not in current:
+                table.remove_row(row_key)
         for asset in picture["assets"]:
-            table.add_row(
+            cells = (
                 asset["assetId"],
                 asset["description"]["type"],
                 {True: "Yes", False: "No", None: "Unknown"}[asset["inContact"]],
                 json.dumps(asset["reports"]),
             )
+            asset_id = asset["assetId"]
+            if asset_id not in table.rows:
+                table.add_row(*cells, key=asset_id)
+                continue
+            row = table.get_row_index(asset_id)
+            for column, (old, new) in enumerate(zip(table.get_row(asset_id), cells)):
+                if old != new:
+                    table.update_cell_at(
+                        Coordinate(row, column), new, update_width=True
+                    )
+        if selected is not None and selected in table.rows:
+            row = table.get_row_index(selected)
+            if row != table.cursor_row:
+                table.move_cursor(row=row)
 
     def expect(self, name, passed):
         widget = self.query_one("#expectations", Static)

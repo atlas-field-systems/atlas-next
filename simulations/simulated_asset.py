@@ -138,7 +138,8 @@ class SimulatedAsset:
     async def reconnect(self):
         if self.socket is not None:
             return
-        socket = await connect(self.link)
+        # Full states include finished Tasks and grow throughout a run.
+        socket = await connect(self.link, max_size=None)
         try:
             await socket.send(json.dumps({"kind": "hello", "record": self.greeting}))
             welcome = json.loads(await socket.recv())

@@ -19,16 +19,21 @@ async def new_id(operator, before, send_report):
     # Concurrent registrations hide which ID belongs to this socket. Match a
     # distinctive simulated reading in Core's log before sending any Commands.
     percent = random.uniform(50, 100)
-    async with operator.events() as events, asyncio.timeout(8):
-        await send_report({"kind": "battery", "payload": {"percent": percent}})
-        async for message in events:
-            event = json.loads(message)
-            if (
-                event.get("kind") == "battery"
-                and event.get("payload") == {"percent": percent}
-                and event.get("assetId") in created
-            ):
-                return event["assetId"]
+    deadline = asyncio.timeout(8)
+    try:
+        async with operator.events() as events, deadline:
+            await send_report({"kind": "battery", "payload": {"percent": percent}})
+            async for message in events:
+                event = json.loads(message)
+                if (
+                    event.get("kind") == "battery"
+                    and event.get("payload") == {"percent": percent}
+                    and event.get("assetId") in created
+                ):
+                    return event["assetId"]
+    except TimeoutError:
+        if not deadline.expired():
+            raise
     raise FailedExpectation("Core did not identify the newly registered Asset")
 
 

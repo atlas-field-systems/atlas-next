@@ -140,3 +140,97 @@ def test_optional_setting_accepts_json_values():
     parse = parse_value(None)
     assert parse('"my label"') == "my label"
     assert parse("null") is None
+
+
+def test_cli_keeps_scenario_settings_separate_from_connection_options(
+    tmp_path, monkeypatch, capsys
+):
+    import runner
+
+    catalog = tmp_path / "scenarios"
+    catalog.mkdir()
+    (catalog / "options.py").write_text(
+        "async def options(run, name='', core='', gateway='', ca='', secret=''):\n"
+        "    print(run.operator.url, run.gateway, run.secret)\n"
+        "    print(name, core, gateway, ca, secret)\n"
+    )
+    (catalog / "unrelated.py").write_text(
+        "async def unrelated(run):\n    print('unrelated ran')\n"
+    )
+    monkeypatch.syspath_prepend(str(tmp_path))
+    monkeypatch.setattr(runner, "SCENARIOS", catalog)
+    connection = [
+        "--core",
+        "https://localhost",
+        "--gateway",
+        "ws://localhost",
+        "--secret",
+        "link-secret",
+    ]
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "runner.py",
+            "options",
+            *connection,
+            "--name",
+            "my label",
+            "--setting.core",
+            "a",
+            "--setting.gateway",
+            "b",
+            "--setting.ca",
+            "c",
+            "--setting.secret",
+            "d",
+        ],
+    )
+    runner.main()
+    assert capsys.readouterr().out.splitlines() == [
+        "https://localhost ws://localhost link-secret",
+        "my label a b c d",
+    ]
+    monkeypatch.setattr(sys, "argv", ["runner.py", "unrelated", *connection])
+    runner.main()
+    assert capsys.readouterr().out.strip() == "unrelated ran"
+
+
+def test_cli_names_asset_identification_deadline(tmp_path):
+    import json
+
+    from websockets.asyncio.client import connect
+    from websockets.asyncio.server import serve
+
+    from scenario import handshake, hello
+
+    async def run():
+        async with core(tmp_path) as url, gateway(tmp_path, url) as link:
+            reports = []
+
+            async def overlap(client):
+                greeting = await client.recv()
+                async with connect(link) as peer, connect(link) as upstream:
+                    await handshake(peer, hello(identity="other"))
+                    await upstream.send(greeting)
+                    await client.send(await upstream.recv())  # welcome
+                    await client.send(await upstream.recv())  # full state
+                    # Consume the identifying report while leaving Core's event stream open.
+                    reports.append(json.loads(await client.recv()))
+                    await client.wait_closed()
+
+            async with serve(overlap, "127.0.0.1", 0) as relay:
+                port = relay.sockets[0].getsockname()[1]
+                code, message = await command(
+                    "--core",
+                    url,
+                    "--gateway",
+                    f"ws://127.0.0.1:{port}",
+                    "--ca",
+                    str(tmp_path / "cert.pem"),
+                )
+            assert [frame["record"]["kind"] for frame in reports] == ["battery"]
+            assert code != 0
+            assert "Core did not identify the newly registered Asset" in message
+
+    asyncio.run(run())

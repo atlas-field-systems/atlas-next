@@ -46,7 +46,7 @@ export async function startCore(config: Config) {
   const contact = new GatewayContact(timeoutMs, append,
     error => run.diagnostic('Could not record gateway contact timeout: ' + String(error)));
   const picture = new AssetPicture(contact);
-  const tasks = new Tasks(append, picture);
+  const tasks = new Tasks(append, picture, log.stateChanged);
   const authenticate = (header?: string) => open ? 'open-run' : keys.authenticate(header);
   const objects = objectRoutes(run.directory);
   const features = geoFeatureRoutes(append);
@@ -70,7 +70,7 @@ export async function startCore(config: Config) {
     tickets.route,
     ...pluginRoutes(),
     ...registrationRoutes(picture, contact),
-    ...pauseRoutes(picture),
+    ...pauseRoutes(picture, log.stateChanged),
     ...reportRoutes(picture),
     ...taskRoutes(tasks),
     ...objects.routes,
@@ -91,7 +91,8 @@ export async function startCore(config: Config) {
   log.attach(server, timeoutMs, tickets.consume, header => {
     const key = authenticate(header);
     return key && fingerprint(key);
-  }, contact, () => objects.recheck(active));
+  }, contact, () => objects.recheck(active), (assetId, gatewayId) =>
+    picture.gatewayFor(assetId) === gatewayId ? tasks.fullState(assetId) : undefined);
   try {
     if (open) {
       append({ type: 'openRun' });

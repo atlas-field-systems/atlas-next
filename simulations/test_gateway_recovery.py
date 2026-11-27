@@ -151,6 +151,18 @@ globalThis.fetch = (input, options) => {
                         }
                     )
                 )
+                if stale_frame["kind"] == "report":
+                    async with operator.events(after="0") as events:
+                        while True:
+                            event = json.loads(await events.recv())
+                            if (
+                                event.get("assetId") != asset["assetId"]
+                                or event.get("kind") != "battery"
+                            ):
+                                continue
+                            assert event["payload"] != stale_frame["record"]["payload"]
+                            if event["payload"] == {"percent": 65}:
+                                break
                 await expect_value(
                     operator,
                     "/picture",

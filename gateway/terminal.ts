@@ -61,9 +61,14 @@ export function terminal(file: string, snapshot: () => View) {
         }
       }
     } else if (tab === 'Settings') {
-      const saved = readSettings(file);
-      lines.push('Core: ' + saved.coreUrl, 'IP: ' + saved.host + ':' + saved.port,
-        'Contact tolerance: ' + saved.toleranceMs + ' ms', 'e Edit settings file. Changes apply on restart.');
+      try {
+        const saved = readSettings(file);
+        lines.push('Core: ' + saved.coreUrl, 'IP: ' + saved.host + ':' + saved.port,
+          'Contact tolerance: ' + saved.toleranceMs + ' ms');
+      } catch {
+        lines.push('Cannot read saved settings. Check the file format and settings values.');
+      }
+      lines.push('e Edit settings file. Changes apply on restart.');
       if (settingsMessage) lines.push(settingsMessage);
     } else lines.push(...events);
     if (process.stdout.isTTY) process.stdout.write('\x1b[2J\x1b[H');
