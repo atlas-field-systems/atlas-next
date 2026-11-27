@@ -32,7 +32,12 @@ GitHub shares one number space across issues and PRs, so a bare `#42` may be eit
 
 ## When a skill says "publish to the issue tracker"
 
-Create a GitHub issue.
+Create a GitHub issue with the label that describes its purpose:
+
+- Use `--label spec` for a specification that defines what to build and why.
+- Use `--label ticket` for a concrete piece of work, including standalone tasks and Wayfinder child tickets.
+
+Apply triage and Wayfinder labels independently. A Wayfinder map keeps its `wayfinder:map` label.
 
 ## When a skill says "fetch the relevant ticket"
 
