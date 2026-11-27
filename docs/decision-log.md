@@ -95,6 +95,33 @@ hold the durable results; this log points to them.
 | D85 | 2026-11-26 | (Owner) Keep the `CLAUDE.md` pointer and the "open a PR only when the owner asks" rule? | No. Claude reads `AGENTS.md` directly, so `CLAUDE.md` is removed (replaces the pointer in D1). The PR rule is dropped from `AGENTS.md` | `AGENTS.md` |
 | D86 | 2026-11-26 | What does each per-kind list in D81 return? | An array of IDs. Clients fetch full records from the item endpoint or from `/picture`. Task queues use Asset IDs. | this log |
 | D87 | 2026-11-26 | How does a browser open the event stream? | Call `POST /events/tickets` with `Authorization: Bearer <key>`, `x-atlas-session` and `atlas-protocol-version`. Open `/events?ticket=<ticket>` once within 30 seconds. Revoking the key invalidates tickets and disconnects sockets. Header authentication stays available | this log |
+| D88 | 2026-11-27 | What does the gateway effort end in? | A spec issue for the gateway, the IP Fieldlink and Simulated Assets, handed off as ready-for-agent slices | this log |
+| D89 | 2026-11-27 | Is a Simulated Asset an ordinary Asset to Core? | Yes. Core cannot tell it from a real one | `GLOSSARY.md` |
+| D90 | 2026-11-27 | Are scripted Scenarios in scope? | Yes. Scenarios start several Simulated Assets from a file and script reports, Observations, Objects and more | `GLOSSARY.md` |
+| D91 | 2026-11-27 | Is the IP Fieldlink the only Fieldlink in this effort? | Yes. Simulated Fieldlinks (such as a simulated Meshtastic) are out of this plan, but the design should not rule them out | this log |
+| D92 | 2026-11-27 | Is a Command Interface out of this effort? | Yes. The end-to-end flow runs through the Core API | this log |
+| D93 | 2026-11-27 | (Owner) How is the gateway installed and run? | An npm package with its own TUI, running as one long-running process | this log |
+| D94 | 2026-11-27 | Rename the TUI to Core TUI and name the gateway's TUI Gateway TUI? | Yes | `GLOSSARY.md` |
+| D95 | 2026-11-27 | Is the Gateway TUI the gateway process itself, with a headless mode for tests? | Yes | `GLOSSARY.md` |
+| D96 | 2026-11-27 | Do Simulated Assets run in their own program, reaching the gateway through the IP Fieldlink, with nothing simulated inside the gateway? | Yes. It lives in its own root folder, for deep simulations, CI testing and trying the system out | `GLOSSARY.md` |
+| D97 | 2026-11-27 | Does each Fieldlink own its wire, outside Protocol, with the IP Fieldlink using one WebSocket per Asset carrying Protocol records? | Yes. Fieldlinks get wide freedom: RF brings its own constraints, so no Fieldlink template should add more | this log |
+| D98 | 2026-11-27 | Does the gateway keep its settings in one file, edited from the Gateway TUI and applied on restart? | Yes | this log |
+| D99 | 2026-11-27 | How realistic is a Simulated Asset? | Straight-line movement at a set speed, linear battery drain, takeoff and land of fixed duration. No physics | this log |
+| D100 | 2026-11-27 | Does the Simulator both join a running Core and gateway, and start throwaway ones for CI? | Yes | this log |
+| D101 | 2026-11-27 | Is a Simulator TUI (pick, configure and run a Scenario) in this effort? | Yes. It need not be an npm package | this log |
+| D102 | 2026-11-27 | Is the gateway-to-Fieldlink interface internal to the gateway, outside Protocol? | Yes. Its shape is open, including how much of the shared picture the gateway keeps locally for Fieldlinks | this log |
+| D103 | 2026-11-27 | How do CI runs and Scenarios avoid handling API keys? | (Owner) An open Core setting that turns authentication off, for throwaway runs and other testing. Not a localhost bypass: Docker blurs what is local. Details open | this log |
+| D104 | 2026-11-27 | Can a Scenario do anything a Simulated Asset or an Operator can, including sending Tasks and checking expectations? | Yes. Scenarios are not limited to a fixed list of faults | this log |
+| D105 | 2026-11-27 | Are the Simulator, its TUI and Scenarios written in Python? | Yes | ADR-0020 |
+| D106 | 2026-11-27 | What does the gateway keep for its Fieldlinks: a thin shim over the Core API, a full local picture, or state for its own Assets only? | State for its own Assets only: each one's Asset ID, wanted order, Tasks and Asset settings. Fieldlinks never touch the Core API | this log |
+| D107 | 2026-11-27 | Who maps link identity to Asset ID? | The gateway. It registers the Asset with Core, keeps the map and saves it to disk for the run (ADR-0017) | `GLOSSARY.md` |
+| D108 | 2026-11-27 | How does a Fieldlink report Asset contact? | It judges contact with its own tolerance and tells the gateway only when it changes (D20) | this log |
+| D109 | 2026-11-27 | What does the gateway do while out of contact with Core? | (Owner) Not expected and not worth designing around. It holds unsent records in memory and sends them on reconnect. No limit, no drop policy, no status shown to Fieldlinks | this log |
+| D110 | 2026-11-27 | How are Fieldlinks packaged? | As TypeScript modules inside the one gateway process, behind one small interface. Each gets its own section of the gateway settings file (D98) | this log |
+| D111 | 2026-11-27 | How does work from Core reach a Fieldlink? | One push, "this Asset's state changed", carrying the Asset's whole state (wanted order, its Tasks, Asset settings) on every change, including cancels. The Fieldlink decides what crosses its link (ADR-0019) | this log |
+| D112 | 2026-11-27 | What can a Fieldlink send the gateway? | Register an Asset (link identity and Asset description), reports, Task state reports, the order the Asset holds, Observations, contact changes, and an optional Object upload (D69). The gateway checks every Protocol record with the validator and returns the reasons if it is invalid | this log |
+| D113 | 2026-11-27 | What does a Fieldlink give the Gateway TUI? | A short status line only. The Gateway TUI shows each Fieldlink's Assets and their contact from the gateway's own state | this log |
+| D114 | 2026-11-27 | Do Fieldlinks ever see Asset IDs? | No. They address Assets only by link identity, and the gateway translates both ways. A returning Asset with the same link identity gets its old Asset ID back (D64) | `GLOSSARY.md` |
 
 ## Open questions
 

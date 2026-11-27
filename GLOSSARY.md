@@ -74,6 +74,22 @@ _Avoid_: bridge, relay, base station
 The part a gateway runs to manage one kind of link to Assets (for example a Meshtastic radio, or IP): the hardware and the communication over it. Each Fieldlink defines whether it carries Objects.
 _Avoid_: driver, transport, adapter
 
+**Link identity**:
+What a Fieldlink uses to recognize an Asset on its link, such as a Meshtastic node ID. Only the gateway maps it to an Asset ID. Core never sees it, and Fieldlinks never see Asset IDs.
+_Avoid_: radio identity, node ID, address
+
+**Simulated Asset**:
+A program that acts as an Asset with no hardware behind it. Core cannot tell it from a real Asset.
+_Avoid_: mock, fake, virtual Asset
+
+**Simulator**:
+The program that runs Scenarios. Its Simulated Assets reach a gateway through a Fieldlink, as real Assets do.
+_Avoid_: sim harness, emulator
+
+**Scenario**:
+A file that starts a set of Simulated Assets and scripts what happens to them over time, such as reports, Observations, Objects and lost contact.
+_Avoid_: script, mission, exercise
+
 **Command Interface**:
 The operator's app for watching Assets and requesting work. It talks to Core.
 _Avoid_: GCS, dashboard, frontend
@@ -107,9 +123,13 @@ _Avoid_: spectator, user, pilot
 **Admin**:
 An Operator who can also manage administrative data: create, view and revoke API keys, and create and remove accounts and set their roles.
 
-**TUI**:
+**Core TUI**:
 The terminal app on Core's machine that installs, starts, stops and updates Core, installs and runs Plugins, sets their settings, and creates the first Admin.
-_Avoid_: CLI, installer, launcher
+_Avoid_: TUI (alone), CLI, installer, launcher
+
+**Gateway TUI**:
+The terminal app that is the gateway: it runs the gateway, shows its link to Core, its Fieldlinks and their Assets, and sets the gateway's settings. Closing it stops the gateway, unless the gateway runs headless.
+_Avoid_: TUI (alone), gateway CLI
 
 **Observation**:
 Something an Asset sees, or a Plugin works out, and where. Records who made it. A link to an Object is optional. Never edited or deleted.
