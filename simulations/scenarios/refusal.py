@@ -1,0 +1,10 @@
+from scenarios._tasks import expect_state, expect_value, quad, task
+
+
+async def refusal(run, reason="Scenario refused landing"):
+    async with quad(run, {"land": reason}) as asset:
+        path = await task(run.operator, asset, {"name": "land"})
+        await expect_state(run.operator, path, "failed")
+        await expect_value(
+            run.operator, path, lambda row: row["task"]["reason"], reason
+        )

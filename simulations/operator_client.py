@@ -19,7 +19,9 @@ class Operator:
     key: str = ""
     session: str = ""
 
-    async def request(self, path: str, body: dict | None = None):
+    async def request(
+        self, path: str, body: dict | None = None, method: str | None = None
+    ):
         headers = {"Atlas-Protocol-Version": VERSION}
         if self.key:
             headers["Authorization"] = f"Bearer {self.key}"
@@ -29,7 +31,9 @@ class Operator:
         if body is not None:
             data = json.dumps(body).encode()
             headers["Content-Type"] = "application/json"
-        request = Request(self.url.rstrip("/") + path, data=data, headers=headers)
+        request = Request(
+            self.url.rstrip("/") + path, data=data, headers=headers, method=method
+        )
 
         def read():
             with urlopen(request, context=self.tls, timeout=5) as response:
