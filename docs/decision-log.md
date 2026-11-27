@@ -143,6 +143,14 @@ hold the durable results; this log points to them.
 | D133 | 2026-11-27 | Does a missing uv skip or fail `npm run check`? | Skips locally, like the Compose test without Docker. CI verifies uv and never skips | `docs/research/python-in-the-repo.md` |
 | D134 | 2026-11-27 | Is the Python formatter check (`ruff format --check`) on? | Yes | `docs/research/python-in-the-repo.md` |
 | D135 | 2026-11-27 | Snapshot tests for the Simulator TUI now? | No. Pilot tests only for now | `docs/research/python-in-the-repo.md` |
+| D136 | 2026-11-27 | What does the open Core setting (D103) turn off: API keys only, or account logins too? | Both. In an open run nothing needs credentials | this log |
+| D137 | 2026-11-27 | How is an open run set? | One Core setting, `open`, in Core's settings file, set from the Core TUI and applied on restart (D40). The Simulator writes the same setting for throwaway Cores. No flag or environment variable | this log |
+| D138 | 2026-11-27 | How is an open run flagged? | Core warns at startup, the Core TUI shows OPEN wherever it shows Core's status, and the event log records it (D142) | this log |
+| D139 | 2026-11-27 | Does the open setting need an ADR? | Yes, a short ADR linked from ADR-0009 and ADR-0011 | ADR (to write) |
+| D140 | 2026-11-27 | Who is an Admin in an open run? | Every caller | this log |
+| D141 | 2026-11-27 | What happens to stored accounts and API keys in an open run? | They stay on disk and are ignored. Admin changes made in an open run save as usual | this log |
+| D142 | 2026-11-27 | (Protocol change) How does the event log record an open run? | A new record `{ type: "openRun" }`, the first event of an open run. Closed runs have none | this log |
+| D143 | 2026-11-27 | (Owner) May an API key identify which program a call comes from? | No. Keys may be reused and are for security only. Today Core uses the key as the gateway's identity, which has to change | this log |
 
 ## Open questions
 
