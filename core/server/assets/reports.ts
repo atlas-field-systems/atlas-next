@@ -105,7 +105,7 @@ export class AssetPicture {
 
 export function reportRoutes(picture: AssetPicture): Route[] {
   return [
-    { method: 'POST', path: /^\/assets\/([^/]+)\/reports\/([^/]+)$/,
+    { gatewayWrite: true, method: 'POST', path: /^\/assets\/([^/]+)\/reports\/([^/]+)$/,
       handle: ({ requireGateway, append, reply, withJson }, [, asset, kind]) => {
         const gatewayId = requireGateway();
         return withJson(body => {
