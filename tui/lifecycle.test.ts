@@ -50,12 +50,8 @@ test('Core serves authenticated HTTPS from Compose and stops on request', async 
   for (const action of ['observe', 'observe-$region']) {
     atlas.setPluginSettings('sensor', { action });
     atlas.startPlugin('sensor');
-    async function registered() {
-      return (await eventLogEntries(new URL(url), cert, key)).some(event =>
-        event.type === 'pluginRegistration' && Array.isArray(event.actions) && event.actions.includes(action));
-    }
-    for (let i = 0; i < 50 && !await registered(); i++) await setTimeout(100);
-    assert.ok(await registered());
+    await eventLogEntries(new URL(url), cert, key, event =>
+      event.type === 'pluginRegistration' && Array.isArray(event.actions) && event.actions.includes(action));
     atlas.stopPlugin('sensor');
   }
   const config: unknown = JSON.parse(readFileSync(join(dir, 'plugin-sensor.json'), 'utf8'));

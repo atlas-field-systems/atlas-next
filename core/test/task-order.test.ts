@@ -60,7 +60,7 @@ test('Core sends the whole order it wants and shows the order the Asset reports'
   assert.equal((await operator.call(path, 'PUT', { queue: [b, a] })).status, 200);
   assert.deepEqual(await view(), { queue: [a], wanted: [a, c], awaitingAsset: true, stale: false });
 
-  const events = await core.events();
+  const events = await core.events(event => event.type === 'wantedOrder' && Array.isArray(event.queue) && event.queue.includes(c));
   const orders = (type: string) => events.filter(event => event.type === type).map(event => event.queue);
   assert.deepEqual(orders('wantedOrder'), [[a], [a, b], [b, a], [a], [a, c]]);
   // Every accepted report is logged as sent, even when it repeats the last one.
