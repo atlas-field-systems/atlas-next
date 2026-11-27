@@ -30,7 +30,7 @@ def discover():
 def scenario_assets(name: str) -> str:
     assets = getattr(importlib.import_module(f"scenarios.{name}"), "ASSETS", None)
     if not isinstance(assets, str) or not assets.strip():
-        raise ValueError(f"{name} must declare ASSETS")
+        return "Unspecified"
     return assets
 
 
@@ -67,10 +67,26 @@ async def execute(
             )
         if observe:
             await stack.enter_async_context(observe(operator, gateway_url))
-        await fn(Run(operator, gateway_url, secret), **settings)
+        try:
+            await fn(Run(operator, gateway_url, secret), **settings)
+        except ExceptionGroup as group:
+            cause = group
+            while isinstance(cause, ExceptionGroup) and len(cause.exceptions) == 1:
+                cause = cause.exceptions[0]
+            if isinstance(cause, FailedExpectation):
+                raise cause from None
+            raise
+
+
+def setting_defaults(fn):
+    return {
+        p.name: p.default for p in list(inspect.signature(fn).parameters.values())[1:]
+    }
 
 
 def parse_value(default):
+    if default is None:
+        return json.loads
     if isinstance(default, str):
         return str
 
@@ -105,11 +121,11 @@ def main():
         command.add_argument("--gateway")
         command.add_argument("--ca")
         command.add_argument("--secret", default=os.getenv("ATLAS_GATEWAY_SECRET", ""))
-        for param in list(inspect.signature(fn).parameters.values())[1:]:
+        for key, default in setting_defaults(fn).items():
             command.add_argument(
-                "--" + param.name.replace("_", "-"),
-                default=param.default,
-                type=parse_value(param.default),
+                "--" + key.replace("_", "-"),
+                default=default,
+                type=parse_value(default),
             )
     args = vars(parser.parse_args())
     fn = load(args.pop("name"))

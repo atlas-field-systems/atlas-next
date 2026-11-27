@@ -115,3 +115,25 @@ def test_expect_retries_truncated_picture():
             await operator.expect("complete picture", lambda p: p == {}, timeout=2)
 
     asyncio.run(run())
+
+
+def test_nested_expectation_failure_keeps_its_name():
+    import pytest
+
+    from operator_client import FailedExpectation
+    from runner import execute
+
+    async def example(run):
+        async with asyncio.TaskGroup(), asyncio.TaskGroup():
+            run.operator.check("sample expectation", False)
+
+    with pytest.raises(FailedExpectation, match="sample expectation"):
+        asyncio.run(execute(example, {}, "https://localhost", "ws://localhost"))
+
+
+def test_optional_setting_accepts_json_values():
+    from runner import parse_value
+
+    parse = parse_value(None)
+    assert parse('"my label"') == "my label"
+    assert parse("null") is None
