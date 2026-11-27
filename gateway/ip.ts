@@ -2,6 +2,8 @@ import { WebSocket, WebSocketServer } from 'ws';
 import { versionMismatch } from '../core/server/http/version.ts';
 import { isObject } from './json.ts';
 
+import { receiveObservations, type ObservationSink } from './observations.ts';
+
 interface AssetState {
   wantedOrder: string[];
   tasks: unknown[];
@@ -9,8 +11,9 @@ interface AssetState {
 }
 
 export function startIp(host: string, port: number, secret: string,
-  registerAsset: (identity: string, description: unknown) => Promise<AssetState>) {
-  const server = new WebSocketServer({ host, port, maxPayload: 65536 });
+  registerAsset: (identity: string, description: unknown) => Promise<AssetState>,
+  observations: (identity: string) => ObservationSink) {
+  const server = new WebSocketServer({ host, port, maxPayload: 0 });
   server.on('listening', () => console.log(JSON.stringify(server.address())));
   let pending = Promise.resolve();
   server.on('connection', socket => {
@@ -37,6 +40,7 @@ export function startIp(host: string, port: number, secret: string,
         const state = await registerAsset(linkIdentity, description);
         if (socket.readyState !== WebSocket.OPEN) return;
         socket.off('message', beforeWelcome);
+        receiveObservations(socket, observations(linkIdentity));
         socket.send(JSON.stringify({ kind: 'welcome', record: {} }));
         socket.send(JSON.stringify({ kind: 'state', record: state }));
       }).catch(error => {
