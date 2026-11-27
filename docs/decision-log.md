@@ -177,6 +177,12 @@ hold the durable results; this log points to them.
 | D167 | 2026-11-27 | Does an Asset's type limit its Asset description? | No. The type is a label; the description still says which Commands and reports the Asset has | this log |
 | D168 | 2026-11-27 | How do the simulated fixed wing and sensor behave? | A fixed wing flies faster, cannot hover, and circles at its destination and while paused. A sensor never moves, takes no Commands, and reports position, battery and Observations | this log |
 | D169 | 2026-11-27 | Is Asset type its own issue, outside #35? | Yes. It changes Protocol and existing Core; the Simulator uses it | this log |
+| D170 | 2026-11-27 | Which Scenarios run in CI? | Not fixed. Whichever ones are picked, kept short (D153) | this log |
+| D171 | 2026-11-27 | What is the gateway's npm package called, and how is it published? | Not decided now. Settled when the package is built | this log |
+| D172 | 2026-11-27 | Which Simulator TUI direction (issue #42)? | C, live board: Scenarios as a table, and a running Scenario leads with an Asset table of what Core shows, then expectations and the log | this log |
+| D173 | 2026-11-27 | How is the gateway spec cut? | Thin end-to-end slices, as in issue #1: open Core setting, walking skeleton (headless gateway, IP Fieldlink, one Python quadcopter), reports, contact, Tasks, Observations and Objects, refusals, Scenario runner, Simulated Asset types, Gateway TUI, Simulator TUI. Issues #46 and #48 come before the skeleton | this log |
+| D174 | 2026-11-27 | Which Gateway TUI direction (issue #39)? | (Owner) C, tabs: Overview, Assets, Settings and Log, with tabs added or removed as needed. The Overview must show enough (Core link, Fieldlinks, recent events) that nothing important hides behind a keypress | this log |
+| D175 | 2026-11-27 | Shared understanding reached on map #35; spec filed? | Yes. Spec #51, slices #52 to #62, prerequisites #46 and #48 | Issue #51 |
 
 ## Open questions
 
