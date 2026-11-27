@@ -16,10 +16,20 @@ export async function runGateway(file: string, interactive: boolean) {
     assets: [string, { assetId: string; description: unknown }][];
   }
   const state: State = { assets: [] };
+  const attempts = new Map<string, { key: string; description: unknown }>();
   if (existsSync(path)) {
     const stored = object(JSON.parse(readFileSync(path, 'utf8')));
     if (typeof stored.gatewayId !== 'string' || !Array.isArray(stored.assets)) throw new Error('Invalid gateway state');
     state.gatewayId = stored.gatewayId;
+    if (stored.attempts !== undefined) {
+      if (!Array.isArray(stored.attempts)) throw new Error('Invalid registration attempts');
+      for (const pair of stored.attempts as unknown[]) {
+        if (!Array.isArray(pair) || typeof pair[0] !== 'string') throw new Error('Invalid identity');
+        const attempt = object(pair[1]);
+        if (typeof attempt.key !== 'string') throw new Error('Invalid registration key');
+        attempts.set(pair[0], { key: attempt.key, description: attempt.description });
+      }
+    }
     for (const pair of stored.assets as unknown[]) {
       if (!Array.isArray(pair) || typeof pair[0] !== 'string') throw new Error('Invalid identity');
       const item = object(pair[1]);
@@ -29,7 +39,7 @@ export async function runGateway(file: string, interactive: boolean) {
   }
   const assets = new Map(state.assets);
   function save() {
-    writeFileSync(path + '.tmp', JSON.stringify({ gatewayId: state.gatewayId, assets: [...assets] }));
+    writeFileSync(path + '.tmp', JSON.stringify({ gatewayId: state.gatewayId, assets: [...assets], attempts: [...attempts] }));
     renameSync(path + '.tmp', path);
   }
   function headers(gatewayId = state.gatewayId, key?: string): Record<string, string> {
@@ -46,8 +56,8 @@ export async function runGateway(file: string, interactive: boolean) {
       body: JSON.stringify(body)
     });
   }
-  async function register(route: string, body: unknown, field: 'gatewayId' | 'assetId'): Promise<string> {
-    const response = await post(route, body);
+  async function register(route: string, body: unknown, field: 'gatewayId' | 'assetId', key?: string): Promise<string> {
+    const response = await post(route, body, state.gatewayId, key);
     if (field === 'gatewayId' && state.gatewayId && response.status === 404
         && object(await response.json()).error === 'Unknown gateway') {
       delete state.gatewayId;
@@ -73,7 +83,21 @@ export async function runGateway(file: string, interactive: boolean) {
       contact: contacts.has(id), tasks: cached.get(id)?.tasks
     }))
   })) : () => {};
-  const pendingRegistrations = new Set<string>();
+  async function createAsset(identity: string, description: unknown) {
+    const attempt = attempts.get(identity) ?? { key: crypto.randomUUID(), description };
+    if (!isDeepStrictEqual(attempt.description, description)) throw new Error('Asset description changed');
+    attempts.set(identity, attempt);
+    save();
+    const run = state.gatewayId;
+    const assetId = await register('/registrations', { description }, 'assetId', attempt.key);
+    if (state.gatewayId !== run) throw new Error('Core run changed');
+    const existing = assets.get(identity);
+    if (existing) existing.assetId = assetId;
+    else assets.set(identity, { assetId, description });
+    attempts.delete(identity);
+    save();
+    return assetId;
+  }
   async function rejection(response: Response, kind: string): Promise<string[]> {
     if (response.ok) return [];
     const result = object(await response.json());
@@ -93,12 +117,14 @@ export async function runGateway(file: string, interactive: boolean) {
       for (const controller of watches.values()) controller.abort();
       watches.clear();
       cached.clear();
-      for (const identity of assets.keys()) pendingRegistrations.add(identity);
+      for (const [identity, asset] of assets) {
+        attempts.set(identity, { key: crypto.randomUUID(), description: asset.description });
+      }
+      save();
     }
-    for (const identity of pendingRegistrations) {
+    for (const identity of attempts.keys()) {
       const asset = assets.get(identity);
-      if (asset) asset.assetId = await register('/registrations', { description: asset.description }, 'assetId');
-      pendingRegistrations.delete(identity);
+      if (asset) await createAsset(identity, asset.description);
     }
     save();
     if (starting) {
@@ -160,11 +186,10 @@ export async function runGateway(file: string, interactive: boolean) {
     if (known && !isDeepStrictEqual(known.description, description)) throw new Error('Asset description changed');
     if (known && cached.has(linkIdentity)) return;
     const run = state.gatewayId;
-    const assetId = await register('/registrations', known ? { assetId: known.assetId } : { description }, 'assetId');
+    const assetId = known ? await register('/registrations', { assetId: known.assetId }, 'assetId')
+      : await createAsset(linkIdentity, description);
     if (state.gatewayId !== run) throw new Error('Core run changed');
-    assets.set(linkIdentity, { assetId, description });
     watch(linkIdentity, assetId);
-    save();
   }, async (identity, inContact) => {
     const asset = assets.get(identity);
     if (!asset) throw new Error('Unknown Asset');
