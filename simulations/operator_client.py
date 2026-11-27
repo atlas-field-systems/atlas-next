@@ -19,6 +19,9 @@ class Operator:
     key: str = ""
     session: str = ""
 
+    on_picture: Callable[[dict], None] | None = None
+    on_expect: Callable[[str, bool], None] | None = None
+
     async def request(
         self, path: str, body: dict | None = None, method: str | None = None
     ):
@@ -46,11 +49,16 @@ class Operator:
         picture = await self.request("/picture")
         if not isinstance(picture, dict):
             raise TypeError("Invalid Core picture")
+        if self.on_picture:
+            self.on_picture(picture)
         return picture
 
     async def send_task(self, asset_id: str, command: dict):
         return await self.request("/tasks", {"assetId": asset_id, "command": command})
 
     async def expect(self, name: str, predicate: Callable[[dict], bool]):
-        if not predicate(await self.picture()):
+        passed = predicate(await self.picture())
+        if self.on_expect:
+            self.on_expect(name, passed)
+        if not passed:
             raise FailedExpectation(name)

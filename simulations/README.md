@@ -1,6 +1,7 @@
 Run these commands from `simulations/` with Node dependencies installed at the repository root.
 
 ```sh
+uv run python tui.py
 uv run python runner.py --help
 uv run python runner.py registration
 uv run python runner.py registration --core https://localhost:8443 --gateway ws://localhost:9000 --ca cert.pem
