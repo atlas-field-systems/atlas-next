@@ -1,11 +1,13 @@
 import asyncio
 import json
 import math
+from collections.abc import Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 
 from websockets.asyncio.client import ClientConnection, connect
 
+from asset_types import TYPES, AssetType
 from scenario import VERSION
 
 
@@ -17,8 +19,23 @@ class Movement:
     elapsed: float = 0
 
 
+type CommandOverride = Callable[
+    [SimulatedAsset, dict, Callable[[dict], Movement]], Movement
+]
+
+
 class SimulatedAsset:
-    def __init__(self, socket: ClientConnection, refuse: dict[str, str]):
+    def __init__(
+        self,
+        socket: ClientConnection,
+        refuse: dict[str, str],
+        kind: AssetType,
+        overrides: dict[str, CommandOverride],
+    ):
+        self.overrides = overrides
+        self.orbit_origin: tuple[float, float, float] | None = None
+        self.orbit_elapsed = 0.0
+        self.kind = kind
         self.socket = socket
         self.refuse = refuse
         self.position = (0.0, 0.0, 0.0)
@@ -53,14 +70,29 @@ class SimulatedAsset:
             end = (
                 command["latitude"],
                 command["longitude"],
-                command.get("altitude", alt),
+                alt if self.kind.name == "rover" else command.get("altitude", alt),
             )
         north = (end[0] - lat) * 111_320
         east = (end[1] - lon) * 111_320 * math.cos(math.radians(lat))
         if north or east:
             self.heading = math.degrees(math.atan2(east, north)) % 360
         distance = math.hypot(north, east, end[2] - alt)
-        return Movement(self.position, end, max(0.05, distance / 20))
+        return Movement(self.position, end, max(0.05, distance / self.kind.speed))
+
+    def circle(self, seconds):
+        if self.orbit_origin is None:
+            self.orbit_origin = self.position
+            self.orbit_elapsed = 0.0
+        self.orbit_elapsed += seconds
+        lat, lon, altitude = self.orbit_origin
+        # A five-metre holding circle starts at the current position.
+        angle = self.orbit_elapsed * self.kind.speed / 5
+        north = 5 * math.sin(angle)
+        east = 5 * (1 - math.cos(angle))
+        latitude = max(-90, min(90, lat + north / 111_320))
+        longitude = lon + east / (111_320 * max(1e-6, math.cos(math.radians(lat))))
+        self.position = (latitude, (longitude + 180) % 360 - 180, altitude)
+        self.heading = math.degrees(angle) % 360
 
     async def report_position(self):
         latitude, longitude, altitude = self.position
@@ -109,6 +141,8 @@ class SimulatedAsset:
         loop = asyncio.get_running_loop()
         await self.report_position()
         last = loop.time()
+        started = last
+        last_battery = last - 1
         last_report = last
         while True:
             if self.active is None and self.queue and not self.paused:
@@ -121,31 +155,70 @@ class SimulatedAsset:
                     )
                     continue
                 self.active = task_id
-                self.movement = self.trajectory(command)
+                handler = self.overrides.get(command["name"])
+                self.movement = (
+                    handler(self, command, self.trajectory)
+                    if handler
+                    else self.trajectory(command)
+                )
                 await self.send("taskState", {"taskId": task_id, "state": "running"})
                 last = loop.time()
 
             moving = self.movement is not None and not self.paused
+            circling = (
+                self.kind.name == "fixed-wing"
+                and not moving
+                and (
+                    self.position[2] > 0 or self.paused or self.orbit_origin is not None
+                )
+            )
+            if moving and self.orbit_origin is not None and self.movement:
+                self.orbit_origin = None
+                movement = self.movement
+                movement.start = self.position
+                movement.duration = max(0.05, movement.duration - movement.elapsed)
+                movement.elapsed = 0
             try:
-                async with asyncio.timeout(0.05 if moving else None):
+                async with asyncio.timeout(0.05 if moving or circling else 0.25):
                     frame = json.loads(await self.socket.recv())
             except TimeoutError:
                 frame = None
             now = loop.time()
+            if circling:
+                self.circle(now - last)
+                if now - last_report >= 0.1:
+                    await self.report_position()
+                    last_report = now
             if moving and self.movement and self.active:
                 movement = self.movement
                 movement.elapsed += now - last
                 fraction = min(1.0, movement.elapsed / movement.duration)
-                self.position = tuple(
+                lat, lon, alt = (
                     a + (b - a) * fraction for a, b in zip(movement.start, movement.end)
                 )
+                self.position = (lat, lon, alt)
                 if fraction == 1.0:
                     self.position = movement.end
                 if now - last_report >= 0.1 or fraction == 1.0:
                     await self.report_position()
                     last_report = now
                 if fraction == 1.0:
+                    if (
+                        self.kind.name == "fixed-wing"
+                        and self.commands.get(self.active, {}).get("name") != "land"
+                    ):
+                        self.orbit_origin = self.position
+                        self.orbit_elapsed = 0.0
                     await self.finish(self.active, "done")
+            if now - last_battery >= 0.25:
+                await self.send(
+                    "report",
+                    {
+                        "kind": "battery",
+                        "payload": {"percent": max(0, 100 - (now - started) * 0.1)},
+                    },
+                )
+                last_battery = now
             last = now
             if frame is not None:
                 if frame["kind"] != "state":
@@ -158,23 +231,20 @@ async def simulated_asset(
     link: str,
     refuse: dict[str, str] | None = None,
     *,
+    overrides: dict[str, CommandOverride] | None = None,
+    asset_type: str = "quadcopter",
     secret: str = "",
     link_identity: str = "quad-1",
 ):
     async with connect(link) as socket:
-        asset = SimulatedAsset(socket, refuse or {})
+        asset = SimulatedAsset(socket, refuse or {}, TYPES[asset_type], overrides or {})
         await asset.send(
             "hello",
             {
                 "linkIdentity": link_identity,
                 "protocolVersion": VERSION,
                 "secret": secret,
-                "description": {
-                    "type": "quadcopter",
-                    "reports": ["position", "setting"],
-                    "commands": ["takeoff", "land", "move-to", "return-home"],
-                    "settings": ["pause"],
-                },
+                "description": asset.kind.description(),
             },
         )
         welcome = json.loads(await socket.recv())
