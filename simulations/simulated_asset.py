@@ -22,6 +22,7 @@ class SimulatedAsset:
         self.socket = socket
         self.refuse = refuse
         self.position = (0.0, 0.0, 0.0)
+        self.heading = 0.0
         self.paused = False
         self.confirmed_pause: bool | None = None
         self.queue: list[str] = []
@@ -56,13 +57,32 @@ class SimulatedAsset:
             )
         north = (end[0] - lat) * 111_320
         east = (end[1] - lon) * 111_320 * math.cos(math.radians(lat))
+        if north or east:
+            self.heading = math.degrees(math.atan2(east, north)) % 360
         distance = math.hypot(north, east, end[2] - alt)
         return Movement(self.position, end, max(0.05, distance / 20))
+
+    async def report_position(self):
+        latitude, longitude, altitude = self.position
+        await self.send(
+            "report",
+            {
+                "kind": "position",
+                "payload": {
+                    "latitude": latitude,
+                    "longitude": longitude,
+                    "altitude": altitude,
+                    "heading": self.heading,
+                },
+            },
+        )
 
     async def apply(self, state):
         for setting in state["settings"]:
             if setting["name"] == "pause" and setting["value"] != self.confirmed_pause:
                 self.paused = self.confirmed_pause = setting["value"]
+                if self.paused:
+                    await self.report_position()
                 await self.send("report", {"kind": "setting", "payload": setting})
         self.commands = {}
         for item in state["tasks"]:
@@ -87,7 +107,9 @@ class SimulatedAsset:
 
     async def run(self):
         loop = asyncio.get_running_loop()
+        await self.report_position()
         last = loop.time()
+        last_report = last
         while True:
             if self.active is None and self.queue and not self.paused:
                 task_id = self.queue.pop(0)
@@ -119,6 +141,10 @@ class SimulatedAsset:
                 )
                 if fraction == 1.0:
                     self.position = movement.end
+                if now - last_report >= 0.1 or fraction == 1.0:
+                    await self.report_position()
+                    last_report = now
+                if fraction == 1.0:
                     await self.finish(self.active, "done")
             last = now
             if frame is not None:
@@ -128,18 +154,24 @@ class SimulatedAsset:
 
 
 @asynccontextmanager
-async def simulated_asset(link: str, refuse: dict[str, str] | None = None):
+async def simulated_asset(
+    link: str,
+    refuse: dict[str, str] | None = None,
+    *,
+    secret: str = "",
+    link_identity: str = "quad-1",
+):
     async with connect(link) as socket:
         asset = SimulatedAsset(socket, refuse or {})
         await asset.send(
             "hello",
             {
-                "linkIdentity": "quad-1",
+                "linkIdentity": link_identity,
                 "protocolVersion": VERSION,
-                "secret": "",
+                "secret": secret,
                 "description": {
                     "type": "quadcopter",
-                    "reports": ["setting"],
+                    "reports": ["position", "setting"],
                     "commands": ["takeoff", "land", "move-to", "return-home"],
                     "settings": ["pause"],
                 },
