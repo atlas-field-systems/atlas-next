@@ -50,7 +50,7 @@ What an Asset says it is at registration: its Asset type, the reports it sends, 
 _Avoid_: capabilities, manifest, profile
 
 **Asset type**:
-The required `type` in an Asset description. Protocol allows `quadcopter`, `fixed-wing`, `rover`, or `sensor`. The label is fixed for the run. Core includes it in the picture and registration event. The Asset can declare any supported Commands, reports, and settings.
+What kind of Asset it is, from one fixed list in Protocol: quadcopter, fixed wing, rover or sensor. Fixed for the run. Command Interfaces treat and show Assets by type. A label only: the Asset description still says what the Asset can do.
 _Avoid_: class, model, platform
 
 **Command**:
