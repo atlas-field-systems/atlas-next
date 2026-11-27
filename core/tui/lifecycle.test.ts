@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { setTimeout } from 'node:timers/promises';
 import { randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
@@ -87,9 +87,11 @@ test('Core serves authenticated HTTPS from Compose and stops on request', async 
   }
   mkdirSync(join(legacyCheckout, 'tui'));
   cpSync(join(checkout, 'core/server/Dockerfile'), join(legacyCheckout, 'tui/Dockerfile'));
+  appendFileSync(join(legacyCheckout, 'tui/Dockerfile'), '\nRUN touch /legacy-checkout\n');
   rmSync(join(legacyCheckout, 'core/server/Dockerfile'));
   useLegacyBuild(legacyCheckout);
   atlas.update();
+  execFileSync('docker', ['compose', '-f', composeFile, 'exec', '-T', 'core', 'test', '-f', '/legacy-checkout']);
   assert.equal(readdirSync(runs).length, 3);
   const updatedUrl = atlas.url();
   atlas.stop();
