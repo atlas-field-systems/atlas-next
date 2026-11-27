@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import { get } from 'node:https';
 import { once } from 'node:events';
 import { DatabaseSync } from 'node:sqlite';
@@ -7,14 +6,14 @@ import { createHash } from 'node:crypto';
 import test from 'node:test';
 import { WebSocket } from 'ws';
 import { protocolVersion } from '@atlas/protocol';
-import { eventLogEntries, isRecord, parseJson, startTestCore } from '../testing/harness.ts';
+import { eventLogEntries, isRecord, parseJson, setupAdmin, startTestCore } from '../testing/harness.ts';
 import type { IncomingMessage } from 'node:http';
 
 test('Admin manages program access across runs and disconnects a revoked key', async t => {
   let core = await startTestCore(t);
   const { stat } = await import('node:fs/promises');
   assert.equal((await stat(core.dataDir + '/api-keys.sqlite')).mode & 0o777, 0o600);
-  execFileSync(process.execPath, [new URL('./setup-admin.ts', import.meta.url).pathname, core.dataDir, 'root'], { input: 'password\n' });
+  setupAdmin(core.dataDir, 'root', 'password');
   async function login(username: string) {
     const { body } = await core.commandInterface.send('/login', { username, password: 'password' });
     assert.ok(body && typeof body === 'object' && 'session' in body && typeof body.session === 'string');
@@ -61,7 +60,7 @@ test('Admin manages program access across runs and disconnects a revoked key', a
 
 test('revoking a key that is both issued and configured stops it everywhere', async t => {
   let core = await startTestCore(t);
-  execFileSync(process.execPath, [new URL('./setup-admin.ts', import.meta.url).pathname, core.dataDir, 'root'], { input: 'password\n' });
+  setupAdmin(core.dataDir, 'root', 'password');
   const login = async () => {
     const { body } = await core.commandInterface.send('/login', { username: 'root', password: 'password' });
     assert.ok(body && typeof body === 'object' && 'session' in body && typeof body.session === 'string');
