@@ -1,0 +1,101 @@
+import argparse
+import asyncio
+import importlib
+import inspect
+import json
+import os
+import ssl
+from contextlib import AsyncExitStack
+from dataclasses import dataclass
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from operator_client import FailedExpectation, Operator
+from scenario import core, gateway
+
+SCENARIOS = Path(__file__).parent / "scenarios"
+
+
+@dataclass
+class Run:
+    operator: Operator
+    gateway: str
+    secret: str
+
+
+def discover():
+    return sorted(p.stem for p in SCENARIOS.glob("*.py") if not p.name.startswith("_"))
+
+
+def load(name: str):
+    if name not in discover():
+        raise ValueError(f"Unknown scenario {name}")
+    fn = getattr(importlib.import_module(f"scenarios.{name}"), name)
+    if not inspect.iscoroutinefunction(fn):
+        raise ValueError(f"{name} must be async")
+    return fn
+
+
+async def execute(fn, settings, core_url=None, gateway_url=None, ca=None, secret=""):
+    if bool(core_url) != bool(gateway_url):
+        raise ValueError("--core and --gateway must be supplied together")
+    async with AsyncExitStack() as stack:
+        if core_url and gateway_url:
+            tls = ssl.create_default_context(cafile=ca)
+            operator = Operator(
+                core_url,
+                tls,
+                os.getenv("ATLAS_API_KEY", ""),
+                os.getenv("ATLAS_SESSION", ""),
+            )
+        else:
+            secret = ""
+            directory = Path(stack.enter_context(TemporaryDirectory()))
+            core_url = await stack.enter_async_context(core(directory))
+            gateway_url = await stack.enter_async_context(gateway(directory, core_url))
+            operator = Operator(
+                core_url, ssl.create_default_context(cafile=directory / "cert.pem")
+            )
+        await fn(Run(operator, gateway_url, secret), **settings)
+
+
+def parse_value(default):
+    if isinstance(default, str):
+        return str
+
+    def parse(raw):
+        value = json.loads(raw)
+        if type(value) is not type(default):
+            raise ValueError(f"expected {type(default).__name__}")
+        return value
+
+    return parse
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    commands = parser.add_subparsers(dest="name", required=True)
+    for name in discover():
+        fn = load(name)
+        command = commands.add_parser(name)
+        command.add_argument("--core")
+        command.add_argument("--gateway")
+        command.add_argument("--ca")
+        command.add_argument("--secret", default=os.getenv("ATLAS_GATEWAY_SECRET", ""))
+        for param in list(inspect.signature(fn).parameters.values())[1:]:
+            command.add_argument(
+                "--" + param.name.replace("_", "-"),
+                default=param.default,
+                type=parse_value(param.default),
+            )
+    args = vars(parser.parse_args())
+    fn = load(args.pop("name"))
+    connection = [args.pop(option) for option in ("core", "gateway", "ca", "secret")]
+    try:
+        asyncio.run(execute(fn, args, *connection))
+    except (ValueError, FailedExpectation, OSError) as error:
+        parser.exit(1, f"{fn.__name__}: {error}\n")
+
+
+if __name__ == "__main__":
+    main()
