@@ -1,3 +1,4 @@
+import { receiveFrames, type ObservationSink } from './observations.ts';
 import type { AssetState } from './task-sync.ts';
 import { WebSocket, WebSocketServer } from 'ws';
 import { versionMismatch } from '../core/server/http/version.ts';
@@ -6,8 +7,9 @@ import { isObject } from './json.ts';
 export function startIp(host: string, port: number, secret: string,
   registerAsset: (identity: string, description: unknown) => Promise<void>,
   report: (identity: string, kind: unknown, record: unknown) => Promise<string[]>,
-  subscribe: (identity: string, deliver: (state: AssetState) => void, signal: AbortSignal) => void) {
-  const server = new WebSocketServer({ host, port, maxPayload: 65536 });
+  subscribe: (identity: string, deliver: (state: AssetState) => void, signal: AbortSignal) => void,
+  observations: (identity: string) => ObservationSink) {
+  const server = new WebSocketServer({ host, port, maxPayload: 0 });
   server.on('listening', () => console.log(JSON.stringify(server.address())));
   let pending = Promise.resolve();
   server.on('connection', socket => {
@@ -36,17 +38,7 @@ export function startIp(host: string, port: number, secret: string,
         socket.off('message', beforeWelcome);
         const session = new AbortController();
         socket.once('close', () => session.abort());
-        let reports = Promise.resolve();
-        socket.on('message', (data, binary) => {
-          reports = reports.then(async () => {
-            const next: unknown = JSON.parse(data.toString());
-            if (binary || !isObject(next)) throw new Error('Expected report');
-            const reasons = await report(linkIdentity, next.kind, next.record);
-            if (reasons.length) socket.send(JSON.stringify({ kind: 'error', record: { reasons } }));
-          }).catch(error => {
-            socket.send(JSON.stringify({ kind: 'error', record: { reasons: [error instanceof Error ? error.message : 'Report failed'] } }));
-          });
-        });
+        receiveFrames(socket, observations(linkIdentity), (kind, record) => report(linkIdentity, kind, record));
         socket.send(JSON.stringify({ kind: 'welcome', record: {} }));
         subscribe(linkIdentity, state => socket.send(JSON.stringify({ kind: 'state', record: state })), session.signal);
       }).catch(error => {
