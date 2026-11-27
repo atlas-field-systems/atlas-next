@@ -21,7 +21,7 @@ export interface Context {
 }
 
 export interface Route {
-  gatewayWrite?: boolean;
+  gatewayWrite?: 'registration' | 'queued';
   method?: string;
   path: RegExp;
   handle: (context: Context, match: RegExpExecArray) => void | Promise<void>;
@@ -60,7 +60,9 @@ async function readJson(req: IncomingMessage, reply: Reply, handle: (body: unkno
 export function dispatch(routes: Route[], authenticate: (header?: string) => string | undefined,
   append: Context['append'], contact: GatewayContact, diagnostic: (message: string) => void): RequestListener {
   type Result = { status: number; body: unknown };
-  const writes = new Map<string, Promise<Result>>();
+  const latest = new Map<GatewayId, { scope: string; result: Result }>();
+  const registrations = new Map<string, Result>();
+  const inFlight = new Map<string, Promise<Result>>();
   return async (req, res) => {
     const reply: Reply = (status, body) => {
       if (status === 204) { res.writeHead(204).end(); return; }
@@ -89,28 +91,41 @@ export function dispatch(routes: Route[], authenticate: (header?: string) => str
         const handle = (reply: Reply) => route.handle({ req, res, apiKey, gatewayId, requireGateway, requireKey, append, reply, versionMismatch,
           withJson: handle => readJson(req, reply, body => { requireKey(); return handle(body); }) }, match);
         const key = req.headers['idempotency-key'];
-        if (!gatewayId || !route.gatewayWrite || req.method !== 'POST' || typeof key !== 'string' || !key) {
+        if (!gatewayId || !route.gatewayWrite || req.method !== 'POST') {
           return await handle(reply);
         }
+        if (typeof key !== 'string' || !key) {
+          return await handle((status, body) => {
+            if (route.gatewayWrite === 'queued' && status < 400) latest.delete(gatewayId);
+            reply(status, body);
+          });
+        }
         const scope = JSON.stringify([gatewayId, req.url, key]);
-        let pending = writes.get(scope);
+        const previous = latest.get(gatewayId);
+        const receipt = route.gatewayWrite === 'registration' ? registrations.get(scope)
+          : previous?.scope === scope ? previous.result : undefined;
+        if (receipt) {
+          req.resume();
+          requireKey();
+          return reply(receipt.status, receipt.body);
+        }
+        let pending = inFlight.get(scope);
         if (pending) {
           req.resume();
         } else {
           pending = (async () => {
             let result: Result | undefined;
-            await handle((status, body) => { result = { status, body: structuredClone(body) }; });
+            await handle((status, body) => {
+              result = { status, body: structuredClone(body) };
+              if (status >= 400) return;
+              if (route.gatewayWrite === 'queued') latest.set(gatewayId, { scope, result });
+              // Only creation allocates an Asset. Re-presentation already returns its known ID.
+              else if (status === 201) registrations.set(scope, result);
+            });
             if (!result) throw new Error('Missing gateway write response');
             return result;
-          })();
-          writes.set(scope, pending);
-          try {
-            const result = await pending;
-            if (result.status >= 400) writes.delete(scope);
-          } catch (error) {
-            writes.delete(scope);
-            throw error;
-          }
+          })().finally(() => inFlight.delete(scope));
+          inFlight.set(scope, pending);
         }
         const result = await pending;
         requireKey();

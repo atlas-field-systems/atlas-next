@@ -235,7 +235,7 @@ export function taskRoutes(tasks: Tasks): Route[] {
       handle: ({ reply }, [, asset]) => tasks.queue(asset, reply) },
     { method: 'PUT', path: /^\/assets\/([^/]+)\/queue$/,
       handle: ({ withJson, reply }, [, asset]) => withJson(body => tasks.setWantedOrder(asset, body, reply)) },
-    { gatewayWrite: true, method: 'POST', path: /^\/assets\/([^/]+)\/queue\/reports$/,
+    { gatewayWrite: 'queued', method: 'POST', path: /^\/assets\/([^/]+)\/queue\/reports$/,
       handle: ({ withJson, reply, requireGateway }, [, asset]) => {
         const gatewayId = requireGateway();
         return withJson(body => tasks.reportQueue(asset, gatewayId, body, reply));
@@ -249,7 +249,7 @@ export function taskRoutes(tasks: Tasks): Route[] {
     { method: 'POST', path: /^\/tasks\/([^/]+)\/cancel$/,
       handle: ({ req, withJson, reply }, [, id]) => req.headers['transfer-encoding'] || Number(req.headers['content-length'])
         ? withJson(body => tasks.cancel(id, body, reply)) : tasks.cancel(id, {}, reply) },
-    { gatewayWrite: true, method: 'POST', path: /^\/tasks\/([^/]+)\/reports$/,
+    { gatewayWrite: 'queued', method: 'POST', path: /^\/tasks\/([^/]+)\/reports$/,
       handle: ({ requireGateway, reply, withJson }, [, id]) => {
         const gatewayId = requireGateway();
         return withJson(body => tasks.report(id, gatewayId, body, reply));

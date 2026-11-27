@@ -89,7 +89,7 @@ export function objectRoutes(dataDir: string): ObjectRoutes {
   // Open uploads and downloads, so revoking a key cuts both off at once.
   const transfers = new Map<ServerResponse, string>();
   const routes: Route[] = [{
-    gatewayWrite: true,
+    gatewayWrite: 'queued',
     method: 'POST',
     path: /^\/objects(?:\?|$)/,
     handle: transfer
