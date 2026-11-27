@@ -31,6 +31,9 @@ _Avoid_: state, world model
 One session of Core, from start to stop. Each run starts with an empty picture and event log; administrative data and settings carry over.
 _Avoid_: session, mission
 
+**Open run**:
+A run with the `open` Core setting on: no API keys or logins, and every caller acts as an Admin. For testing only.
+
 **Diagnostic log**:
 A program's own log for debugging. Not a shared record and not part of the event log.
 _Avoid_: debug log, trace
@@ -69,6 +72,9 @@ _Avoid_: offline, disconnected, lost
 **Gateway**:
 The program on an edge machine that connects Core to Assets over field links, by running Fieldlinks.
 _Avoid_: bridge, relay, base station
+
+**Gateway ID**:
+What Core gives a gateway at gateway registration. The gateway sends it on every call; it, not the API key, says which gateway is calling.
 
 **Fieldlink**:
 The part a gateway runs to manage one kind of link to Assets (for example a Meshtastic radio, or IP): the hardware and the communication over it. Each Fieldlink defines whether it carries Objects.
@@ -113,7 +119,7 @@ A person who can log in on a Command Interface.
 _Avoid_: user, login, profile
 
 **API key**:
-What a gateway, Command Interface or Plugin presents to connect to Core. Plugins get theirs automatically.
+What a gateway, Command Interface or Plugin presents to connect to Core. Plugins get theirs automatically. It never identifies the caller; several programs may share one (ADR-0021).
 _Avoid_: token, credential
 
 **Operator**:
