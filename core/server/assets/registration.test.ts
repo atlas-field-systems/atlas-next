@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { validate } from '@atlas/protocol';
 import { isRecord, startTestCore } from '../testing/harness.ts';
 
-test('gateway receives the ID of its durably registered Asset', async t => {
+test('Core registers a rover with takeoff and publishes its full description', async t => {
   const core = await startTestCore(t);
-  const description = { reports: ['battery'], commands: [], settings: [] };
+  const description = { type: 'rover', reports: ['battery', 'setting'], commands: ['takeoff'], settings: ['pause'] };
   const gateway = await core.registerGateway();
   const response = await gateway.register({ description });
   assert.equal(response.status, 201);
@@ -14,6 +15,9 @@ test('gateway receives the ID of its durably registered Asset', async t => {
   assert.equal(typeof event.assetId, 'string');
   assert.deepEqual(response.body, { assetId: event.assetId });
   assert.deepEqual(event.description, description);
+  assert.partialDeepStrictEqual((await core.commandInterface.send('/picture')).body, {
+    assets: [{ assetId: event.assetId, description }],
+  });
 });
 
 test('Core refuses missing and incorrect gateway keys', async t => {
@@ -25,7 +29,7 @@ test('Core refuses missing and incorrect gateway keys', async t => {
 
 test('gateway registers before its first Asset', async t => {
   const core = await startTestCore(t);
-  assert.deepEqual(await core.client().register({ description: { commands: [], reports: [], settings: [] } }),
+  assert.deepEqual(await core.client().register({ description: { type: 'quadcopter', commands: [], reports: [], settings: [] } }),
     { status: 403, body: { error: 'Atlas-Gateway-Id required' } });
   const response = await core.client().send('/gateways/registrations', {});
   assert.equal(response.status, 201);
@@ -52,7 +56,7 @@ test('gateways sharing a key own distinct Assets', async t => {
   const first = await core.registerGateway();
   const second = await core.registerGateway();
   assert.notEqual(first.gatewayId, second.gatewayId);
-  const description = { commands: ['land'], reports: [], settings: [] };
+  const description = { type: 'quadcopter', commands: ['land'], reports: [], settings: [] };
   const { body: firstAsset } = await first.register({ description });
   const { body: secondAsset } = await second.register({ description });
   assert.ok(isRecord(firstAsset) && typeof firstAsset.assetId === 'string');
@@ -81,7 +85,20 @@ test('registration refuses undefined Commands, settings and report kinds', async
   const core = await startTestCore(t);
   const gateway = await core.registerGateway();
   for (const field of ['commands', 'settings', 'reports']) {
-    const description = { commands: [], settings: [], reports: [], [field]: ['unknown'] };
+    const description = { type: 'quadcopter', commands: [], settings: [], reports: [], [field]: ['unknown'] };
     assert.equal((await gateway.register({ description })).status, 400);
   }
+});
+
+test('registration returns the validator reasons for missing and unknown Asset types', async t => {
+  const core = await startTestCore(t);
+  const gateway = await core.registerGateway();
+  const description = { reports: [], commands: [], settings: [] };
+  for (const invalid of [description, { ...description, type: 'submarine' }]) {
+    const registration = { description: invalid };
+    const reasons = validate('registration', registration);
+    assert.ok(reasons.length);
+    assert.deepEqual(await gateway.register(registration), { status: 400, body: { reasons } });
+  }
+  assert.partialDeepStrictEqual((await core.commandInterface.send('/picture')).body, { assets: [] });
 });

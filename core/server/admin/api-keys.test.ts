@@ -87,7 +87,7 @@ test('a key revoked in SQLite stops receiving live events', { timeout: 5000 }, a
       db.prepare('INSERT INTO revoked_config VALUES (?)').run(createHash('sha256').update(core.apiKey).digest('hex'));
     } finally { db.close(); }
     const received = Promise.race([once(socket, 'message').then(() => 'message'), once(socket, 'close').then(() => 'close')]);
-    assert.equal((await gateway.register({ description: { commands: [], settings: [], reports: [] } })).status, 201);
+    assert.equal((await gateway.register({ description: { type: 'quadcopter', commands: [], settings: [], reports: [] } })).status, 201);
     assert.equal(await received, 'close');
   } finally { socket.terminate(); }
 });
@@ -173,7 +173,7 @@ test('a contact timeout during key-store contention can be replayed without a ga
   try {
     await once(socket, 'open');
     const gateway = await core.registerGateway('command-key');
-    assert.equal((await gateway.register({ description: { reports: [], commands: [], settings: [] } })).status, 201);
+    assert.equal((await gateway.register({ description: { type: 'quadcopter', reports: [], commands: [], settings: [] } })).status, 201);
     const caughtUp = once(socket, 'pong');
     socket.ping();
     await caughtUp;

@@ -15,7 +15,7 @@ test('a Plugin registers its actions, creates a Task and records its own Observa
   assert.ok(body && typeof body === 'object' && 'pluginId' in body);
   const { pluginId } = body;
   const gateway = await core.registerGateway();
-  const asset = await gateway.register({ description: { commands: ['land'], reports: [], settings: [] } });
+  const asset = await gateway.register({ description: { type: 'quadcopter', commands: ['land'], reports: [], settings: [] } });
   assert.ok(asset.body && typeof asset.body === 'object' && 'assetId' in asset.body);
   assert.equal((await plugin.send('/tasks', { assetId: asset.body.assetId, command: { name: 'land' } })).status, 201);
   const payload = { description: 'Vehicle', latitude: 42, longitude: -73 };
