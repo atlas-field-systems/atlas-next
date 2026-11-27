@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
+import { taskSync } from './task-sync.ts';
 import { startIp } from './ip.ts';
 import { protocolVersion, validate } from '@atlas/protocol';
 import { isObject } from './json.ts';
@@ -38,15 +39,21 @@ function save() {
   writeFileSync(path + '.tmp', JSON.stringify({ gatewayId: state.gatewayId, assets: [...assets] }));
   renameSync(path + '.tmp', path);
 }
-async function register(route: string, body: unknown, field: 'gatewayId' | 'assetId') {
-  const response = await fetch(new URL(route, coreUrl), {
-    method: 'POST', signal: AbortSignal.timeout(10000),
-    headers: { 'content-type': 'application/json', 'atlas-protocol-version': protocolVersion,
+function headers(): Record<string, string> {
+  return { 'content-type': 'application/json', 'atlas-protocol-version': protocolVersion,
       'atlas-asset-protocol-version': protocolVersion,
       ...(apiKey && { authorization: 'Bearer ' + apiKey }),
-      ...(state.gatewayId && { 'atlas-gateway-id': state.gatewayId }) },
+      ...(state.gatewayId && { 'atlas-gateway-id': state.gatewayId }) };
+}
+async function post(route: string, body: unknown) {
+  return fetch(new URL(route, coreUrl), {
+    method: 'POST', signal: AbortSignal.timeout(10000),
+    headers: headers(),
     body: JSON.stringify(body)
   });
+}
+async function register(route: string, body: unknown, field: 'gatewayId' | 'assetId') {
+  const response = await post(route, body);
   if (!response.ok) throw new Error('Core registration failed: ' + response.status);
   const record = object(await response.json());
   const id: unknown = record[field];
@@ -55,6 +62,7 @@ async function register(route: string, body: unknown, field: 'gatewayId' | 'asse
 }
 state.gatewayId = await register('/gateways/registrations', {}, 'gatewayId');
 save();
+const subscribe = taskSync(coreUrl, headers());
 startIp(host, port, secret, async (linkIdentity, description) => {
   const reasons = validate('assetDescription', description);
   if (reasons.length) throw new Error(reasons.join(', '));
@@ -63,5 +71,37 @@ startIp(host, port, secret, async (linkIdentity, description) => {
   const assetId = await register('/registrations', known ? { assetId: known.assetId } : { description }, 'assetId');
   assets.set(linkIdentity, { assetId, description });
   save();
-  return { wantedOrder: [], tasks: [], settings: [] };
+}, async (identity, frameKind, record) => {
+  if (!isObject(record) || 'assetId' in record) return ['Invalid Asset record'];
+  const asset = assets.get(identity);
+  if (!asset) return ['Unknown Asset'];
+  let response: Response;
+  if (frameKind === 'queue') {
+    const reasons = validate('taskQueue', { ...record, assetId: asset.assetId });
+    if (reasons.length) return reasons;
+    response = await post('/assets/' + asset.assetId + '/queue/reports', record);
+  } else if (frameKind === 'taskState') {
+    const reasons = validate('taskStateReport', record);
+    if (reasons.length) return reasons;
+    const { taskId, ...body } = record;
+    if (typeof taskId !== 'string') return ['Invalid Task ID'];
+    const taskPath = '/tasks/' + encodeURIComponent(taskId);
+    const lookup = await fetch(new URL(taskPath, coreUrl), { headers: headers(), signal: AbortSignal.timeout(10000) });
+    if (!lookup.ok || object(object(await lookup.json()).task).assetId !== asset.assetId) {
+      return ['Unknown Task for this Asset'];
+    }
+    response = await post(taskPath + '/reports', body);
+  } else if (frameKind === 'report') {
+    const { kind, payload } = record;
+    if (kind !== 'position' && kind !== 'battery' && kind !== 'setting') return ['Unsupported report kind'];
+    const reasons = validate(kind, payload);
+    if (reasons.length) return reasons;
+    response = await post('/assets/' + asset.assetId + '/reports/' + kind, payload);
+  } else return ['Unknown frame kind'];
+  if (response.ok) return [];
+  const result = object(await response.json());
+  return [typeof result.error === 'string' ? result.error : 'Core rejected report'];
+}, (identity, deliver, signal) => {
+  const asset = assets.get(identity);
+  if (asset) subscribe(asset.assetId, deliver, signal);
 });
