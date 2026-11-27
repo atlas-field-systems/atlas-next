@@ -96,7 +96,12 @@ def picture(url: str, directory: Path):
 
 
 def hello(version: str = VERSION):
-    description = {"type": "quadcopter", "reports": [], "commands": [], "settings": []}
+    description = {
+        "type": "quadcopter",
+        "reports": ["position", "battery", "setting"],
+        "commands": [],
+        "settings": ["pause"],
+    }
     schemas = [
         json.loads(file.read_text())
         for file in (ROOT / "protocol/definitions").rglob("*.json")

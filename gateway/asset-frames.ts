@@ -2,13 +2,13 @@ import type { WebSocket } from 'ws';
 import { validate } from '@atlas/protocol';
 import { isObject } from './json.ts';
 
-export interface ObservationSink {
+export interface AssetFrameSink {
+  report(kind: string, record: unknown): Promise<string[]>;
   upload(name: string, bytes: Uint8Array<ArrayBuffer>): Promise<string>;
   observe(record: unknown): Promise<void>;
 }
 
-export function receiveFrames(socket: WebSocket, sink: ObservationSink,
-  report: (kind: unknown, record: unknown) => Promise<string[]>) {
+export function receiveAssetFrames(socket: WebSocket, sink: AssetFrameSink) {
   let header: { name: string; size: number; ref: string } | undefined;
   let pending = Promise.resolve();
   socket.on('message', (data, binary) => {
@@ -26,7 +26,10 @@ export function receiveFrames(socket: WebSocket, sink: ObservationSink,
       const frame: unknown = JSON.parse(data.toString());
       if (!isObject(frame)) throw new Error('Invalid frame');
       const record = frame.record;
-      if (frame.kind === 'observation') {
+      if (frame.kind === 'report' || frame.kind === 'queue' || frame.kind === 'taskState') {
+        const reasons = await sink.report(frame.kind, record);
+        if (reasons.length) socket.send(JSON.stringify({ kind: 'error', record: { reasons } }));
+      } else if (frame.kind === 'observation') {
         const reasons = validate('observation', record);
         if (reasons.length) {
           socket.send(JSON.stringify({ kind: 'error', record: { reasons } }));
@@ -37,10 +40,7 @@ export function receiveFrames(socket: WebSocket, sink: ObservationSink,
           && typeof record.ref === 'string' && typeof record.size === 'number'
           && Number.isSafeInteger(record.size) && record.size >= 0) {
         header = { name: record.name, size: record.size, ref: record.ref };
-      } else {
-        const reasons = await report(frame.kind, record);
-        if (reasons.length) socket.send(JSON.stringify({ kind: 'error', record: { reasons } }));
-      }
+      } else throw new Error('Invalid frame');
     }).catch(error => {
       socket.send(JSON.stringify({ kind: 'error', record: { reasons: [error instanceof Error ? error.message : 'Transfer failed'] } }));
     });
