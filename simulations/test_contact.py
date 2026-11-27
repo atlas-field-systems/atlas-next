@@ -5,10 +5,11 @@ import ssl
 from websockets.asyncio.client import connect
 
 from operator_client import Operator
-from runner import Run
+from runner import Run, execute
 from scenario import core, gateway, hello
 from scenarios._tasks import expect_value
 from scenarios.contact import contact
+from scenarios.reconnect import reconnect
 
 
 def test_quiet_socket_and_return(tmp_path):
@@ -50,3 +51,7 @@ def test_socket_replacement(tmp_path):
             )
 
     asyncio.run(asyncio.wait_for(scenario(), 30))
+
+
+def test_offline_progress_and_reconnect():
+    asyncio.run(asyncio.wait_for(execute(reconnect, {}), 30))
