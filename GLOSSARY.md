@@ -108,11 +108,14 @@ _Avoid_: GCS, dashboard, frontend
 A program that connects to Core like a gateway does and offers actions. It may create Tasks.
 _Avoid_: extension, add-on, integration
 
+**Operational layer**:
+The whole-Atlas scale: the Command Interface, Core, gateways and Plugins, and the IP links between them. It holds the shared picture across every gateway.
+
 **Strategic layer**:
-The Command Interface, Core, gateways and Plugins, and the IP links between them.
+The scale above Atlas: systems that may one day sit over one or more Atlas deployments.
 
 **Tactical layer**:
-A gateway, its Fieldlinks and the Assets they reach. Usually over non-IP field links (for example LoRa), but an IP Fieldlink is part of it too.
+The local scale at the edge: one gateway, its Fieldlinks and the Assets they reach. Usually over non-IP field links (for example LoRa), but an IP Fieldlink is part of it too.
 
 **Administrative data**:
 What carries over between runs: accounts and API keys.
