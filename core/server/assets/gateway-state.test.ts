@@ -19,7 +19,7 @@ test('the owning gateway can recover outstanding requests in one read', async t 
     assert.equal((await core.commandInterface.send(path + '/settings', { name: 'pause', value })).status, 202);
   }
   assert.deepEqual(await gateway.send(path + '/state'), { status: 200, body: {
-    wantedOrder: [taskId], tasks: [{ task: { taskId, command, state: 'pending' }, requests: {} }],
+    wantedOrder: [taskId], tasks: [{ task: { assetId, taskId, command, state: 'pending' }, requests: {} }],
     settings: [{ name: 'pause', value: false }]
   } });
   assert.equal((await other.send(path + '/state')).status, 403);
