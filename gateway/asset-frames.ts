@@ -10,9 +10,8 @@ export interface AssetFrameSink {
 
 export function receiveAssetFrames(socket: WebSocket, sink: AssetFrameSink) {
   let header: { name: string; size: number; ref: string } | undefined;
-  let pending = Promise.resolve();
-  socket.on('message', (data, binary) => {
-    pending = pending.then(async () => {
+  socket.on('message', async (data, binary) => {
+    try {
       const expected = header;
       header = undefined;
       if (expected || binary) {
@@ -41,8 +40,8 @@ export function receiveAssetFrames(socket: WebSocket, sink: AssetFrameSink) {
           && Number.isSafeInteger(record.size) && record.size >= 0) {
         header = { name: record.name, size: record.size, ref: record.ref };
       } else throw new Error('Invalid frame');
-    }).catch(error => {
+    } catch (error) {
       socket.send(JSON.stringify({ kind: 'error', record: { reasons: [error instanceof Error ? error.message : 'Transfer failed'] } }));
-    });
+    }
   });
 }

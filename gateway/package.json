@@ -1,7 +1,14 @@
 {
   "name": "@atlas/gateway",
+  "version": "0.0.1",
   "private": true,
   "type": "module",
-  "scripts": { "start": "node cli.ts" },
-  "dependencies": { "@atlas/protocol": "*", "ws": "^8.23.0" }
+  "bin": { "atlas-gateway": "./dist/cli.js" },
+  "files": ["dist"],
+  "scripts": {
+    "start": "node cli.ts",
+    "prepack": "esbuild cli.ts --bundle --platform=node --target=node24 --format=esm --external:ws --outfile=dist/cli.js"
+  },
+  "dependencies": { "ws": "^8.23.0" },
+  "devDependencies": { "@atlas/protocol": "0.0.1", "esbuild": "0.28.2" }
 }

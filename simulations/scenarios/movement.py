@@ -1,5 +1,7 @@
 from scenarios._tasks import expect_state, quad, task
 
+ASSETS = "quadcopter"
+
 
 async def movement(run):
     async with quad(run) as asset:

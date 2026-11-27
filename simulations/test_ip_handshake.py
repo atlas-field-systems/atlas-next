@@ -61,9 +61,16 @@ def test_refusal_reasons(tmp_path):
             async with connect(link) as socket:
                 await socket.send(json.dumps(frame))
                 await assert_refused(socket, "description changed")
+            del record["description"]["reports"]
             del record["description"]["type"]
             async with connect(link) as socket:
                 await socket.send(json.dumps(frame))
-                await assert_refused(socket, "type")
+                refusal = json.loads(await socket.recv())
+                assert refusal["kind"] == "error"
+                reasons = refusal["record"]["reasons"]
+                assert len(reasons) == 2
+                assert any("'type'" in reason for reason in reasons)
+                assert any("'reports'" in reason for reason in reasons)
+                await socket.wait_closed()
 
     asyncio.run(asyncio.wait_for(scenario(), 30))

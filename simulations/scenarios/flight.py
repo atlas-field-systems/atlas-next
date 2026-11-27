@@ -7,6 +7,8 @@ from websockets.asyncio.client import ClientConnection, connect
 from runner import Run
 from scenario import hello
 
+ASSETS = "quadcopter"
+
 
 async def report(socket: ClientConnection, kind: str, payload: dict):
     await socket.send(

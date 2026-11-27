@@ -1,10 +1,6 @@
 import { readFileSync } from 'node:fs';
-import { isObject } from './json.ts';
+import { object } from './json.ts';
 
-function object(value: unknown): Record<string, unknown> {
-  if (!isObject(value)) throw new Error('Expected an object');
-  return value;
-}
 export function readSettings(file: string) {
   const settings = object(JSON.parse(readFileSync(file, 'utf8')));
   const { host, port, secret, toleranceMs = 10000 } = object(settings.ip);

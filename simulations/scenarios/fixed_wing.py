@@ -1,6 +1,8 @@
 from scenarios._tasks import expect_state, expect_value, task
 from scenarios.asset_types import row, vehicle
 
+ASSETS = "fixed-wing, quadcopter"
+
 
 async def fixed_wing(run):
     operator = run.operator

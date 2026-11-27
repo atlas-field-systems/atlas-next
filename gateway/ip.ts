@@ -2,11 +2,10 @@ import type { AddressInfo } from 'node:net';
 import { receiveAssetFrames, type AssetFrameSink } from './asset-frames.ts';
 import type { AssetState } from './task-sync.ts';
 import { WebSocket, WebSocketServer } from 'ws';
-import { versionMismatch } from '../core/server/http/version.ts';
 import { isObject } from './json.ts';
 
 export function startIp(host: string, port: number, secret: string, toleranceMs: number,
-  registerAsset: (identity: string, description: unknown) => Promise<void>,
+  registerAsset: (identity: string, description: unknown, version: unknown) => Promise<string[] | void>,
   reportContact: (identity: string, inContact: boolean) => Promise<void>,
   subscribe: (identity: string, deliver: (state: AssetState) => void, signal: AbortSignal) => void,
   sink: (identity: string) => AssetFrameSink, listening: (address: AddressInfo) => void) {
@@ -16,20 +15,16 @@ export function startIp(host: string, port: number, secret: string, toleranceMs:
     if (address && typeof address !== 'string') listening(address);
   });
   const active = new Map<string, WebSocket>();
-  const reports = new Map<string, Promise<void>>();
   function contact(identity: string, inContact: boolean) {
-    const report = (reports.get(identity) ?? Promise.resolve())
-      .then(() => reportContact(identity, inContact))
+    void reportContact(identity, inContact)
       .catch(error => console.error('Could not report Asset contact', identity, error));
-    reports.set(identity, report);
-    void report.then(() => { if (reports.get(identity) === report) reports.delete(identity); });
   }
   let pending = Promise.resolve();
   server.on('connection', socket => {
     socket.on('error', () => socket.terminate());
-    function refuse(message: string) {
+    function refuse(...reasons: string[]) {
       if (socket.readyState !== WebSocket.OPEN) return;
-      socket.send(JSON.stringify({ kind: 'error', record: { reasons: [message] } }));
+      socket.send(JSON.stringify({ kind: 'error', record: { reasons } }));
       socket.close();
     }
     function beforeWelcome() { refuse('Unexpected frame before welcome'); }
@@ -43,10 +38,9 @@ export function startIp(host: string, port: number, secret: string, toleranceMs:
         if (binary || frame.kind !== 'hello' || typeof record.linkIdentity !== 'string'
             || !record.linkIdentity) throw new Error('Invalid hello');
         if (secret !== '' && record.secret !== secret) throw new Error('Invalid shared secret');
-        const mismatch = versionMismatch('Asset', typeof record.protocolVersion === 'string' ? record.protocolVersion : undefined);
-        if (mismatch) throw new Error(mismatch.error);
-        const { linkIdentity, description } = record;
-        await registerAsset(linkIdentity, description);
+        const { linkIdentity, description, protocolVersion } = record;
+        const reasons = await registerAsset(linkIdentity, description, protocolVersion);
+        if (reasons?.length) return refuse(...reasons);
         if (socket.readyState !== WebSocket.OPEN) return;
         socket.off('message', beforeWelcome);
         const session = new AbortController();

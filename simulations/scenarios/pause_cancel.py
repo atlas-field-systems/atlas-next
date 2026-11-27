@@ -1,5 +1,7 @@
 from scenarios._tasks import expect_state, expect_value, quad, task
 
+ASSETS = "quadcopter"
+
 
 async def pause_cancel(run):
     operator = run.operator

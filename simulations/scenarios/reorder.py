@@ -8,6 +8,8 @@ from operator_client import FailedExpectation
 from scenario import hello
 from scenarios._tasks import expect_value, ids, new_id
 
+ASSETS = "quadcopter"
+
 
 async def reorder(run):
     before = await ids(run.operator)

@@ -1,5 +1,7 @@
 from scenarios._tasks import expect_state, expect_value, quad, task
 
+ASSETS = "quadcopter"
+
 
 async def refusal(run, reason="Scenario refused landing"):
     async with quad(run, {"land": reason}) as asset:
