@@ -93,8 +93,9 @@ export async function startCoreLink({ coreUrl, apiKey, path, assets, retryRegist
   async function createAsset(identity: string, description: unknown) {
     const attempt = attempts.get(identity) ?? { key: crypto.randomUUID(), description };
     if (!isDeepStrictEqual(attempt.description, description)) throw new Error('Asset description changed');
+    // Persist the attempt before reserving the description or sending its key to Core.
+    save(assets.entries(), new Map(attempts).set(identity, attempt).entries());
     attempts.set(identity, attempt);
-    save();
     const run = gatewayId;
     const assetId = await register('/registrations', { description }, 'assetId', attempt.key);
     if (gatewayId !== run) throw new Error('Core run changed');
@@ -172,8 +173,7 @@ export async function startCoreLink({ coreUrl, apiKey, path, assets, retryRegist
     await recover();
     for (const [identity, asset] of assets.entries()) {
       watch(identity, asset.assetId);
-      const inContact = assets.inContact(identity);
-      void enqueue((run, key) => reportContact(asset.assetId, inContact, run, key))
+      void contact(identity, assets.inContact(identity))
         .catch(error => console.error('Could not restore Asset contact', identity, error));
     }
   }
@@ -217,10 +217,13 @@ export async function startCoreLink({ coreUrl, apiKey, path, assets, retryRegist
       await once(stateAvailable, assetId, { signal: AbortSignal.any([signal, watchSignal]) });
     }
   }
-  function contact(identity: string, inContact: boolean) {
+  function boundAssetId(identity: string) {
     const asset = assets.get(identity);
     if (!asset) throw new Error('Unknown Asset');
-    return enqueue((run, key) => reportContact(asset.assetId, inContact, run, key));
+    return asset.assetId;
+  }
+  function contact(identity: string, inContact: boolean) {
+    return enqueue((run, key) => reportContact(boundAssetId(identity), inContact, run, key));
   }
   function subscribe(identity: string, deliver: (state: AssetState) => void, signal: AbortSignal) {
     receivers.set(identity, deliver);
@@ -233,12 +236,12 @@ export async function startCoreLink({ coreUrl, apiKey, path, assets, retryRegist
   const sink = (identity: string): AssetFrameSink => ({
     async report(frameKind, record) {
       if (!isObject(record) || 'assetId' in record) return ['Invalid Asset record'];
-      const asset = assets.get(identity);
-      if (!asset) return ['Unknown Asset'];
       let route: string;
       let body: unknown = record;
       let taskPath: string | undefined;
       if (frameKind === 'queue') {
+        const asset = assets.get(identity);
+        if (!asset) return ['Unknown Asset'];
         const reasons = validate('taskQueue', { ...record, assetId: asset.assetId });
         if (reasons.length) return reasons;
         route = '/queue/reports';
@@ -259,6 +262,9 @@ export async function startCoreLink({ coreUrl, apiKey, path, assets, retryRegist
         body = payload;
       } else return ['Unknown frame kind'];
       return enqueue(async (run, key) => {
+        // Recovery can replace the binding while the write waits in the outbox.
+        const asset = assets.get(identity);
+        if (!asset) return ['Unknown Asset'];
         if (taskPath) {
           const lookup = await coreFetch(new URL(taskPath, coreUrl), { headers: headers(run) });
           if (!lookup.ok || object(object(await lookup.json()).task).assetId !== asset.assetId) {
@@ -283,9 +289,8 @@ export async function startCoreLink({ coreUrl, apiKey, path, assets, retryRegist
     async observe(record) {
       const reasons = validate('observation', record);
       if (reasons.length) return reasons;
-      const asset = assets.get(identity);
-      if (!asset) throw new Error('Unknown Asset');
-      return enqueue(async (run, key) => rejection(await post('/assets/' + asset.assetId + '/reports/observation', record, run, key), 'observation'));
+      return enqueue(async (run, key) => rejection(
+        await post('/assets/' + boundAssetId(identity) + '/reports/observation', record, run, key), 'observation'));
     }
   });
   return { registerAsset, contact, subscribe, sink, close: stream.close,

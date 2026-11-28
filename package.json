@@ -12,7 +12,7 @@
   },
   "scripts": {
     "check": "npm run check:node && npm run check:python",
-    "check:node": "tsc --noEmit && eslint . && node scripts/check-text.mjs && node --test \"protocol/**/*.test.ts\" \"core/**/*.test.ts\" \"gateway/**/*.test.ts\" scripts/*.test.mjs",
+    "check:node": "tsc --noEmit && eslint . && node scripts/check-text.mjs && sh scripts/test-node.sh",
     "check:python": "sh scripts/check-python.sh"
   },
   "devDependencies": {

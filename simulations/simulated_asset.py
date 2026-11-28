@@ -28,6 +28,11 @@ type CommandOverride = Callable[
 ]
 
 
+def _has_reason_text(reason: str) -> bool:
+    # The Gateway's JavaScript validator also treats U+FEFF as whitespace.
+    return bool(reason.replace("\ufeff", "").strip())
+
+
 class SimulatedAsset:
     def __init__(
         self,
@@ -37,6 +42,11 @@ class SimulatedAsset:
         kind: AssetType,
         overrides: dict[str, CommandOverride],
     ):
+        for command, reason in refuse.items():
+            if not _has_reason_text(reason):
+                raise ValueError(
+                    f"Refusal reason for {command!r} must contain non-whitespace text"
+                )
         self.overrides = overrides
         self.orbit_origin: tuple[float, float, float] | None = None
         self.orbit_elapsed = 0.0
@@ -122,7 +132,7 @@ class SimulatedAsset:
                     await socket.send(data)
                 except ConnectionClosed:
                     self.link_closed(socket)
-            return await stored
+            return await asyncio.wait_for(stored, timeout=5)
         finally:
             self.uploads.pop(ref, None)
             stored.cancel()
@@ -283,9 +293,10 @@ class SimulatedAsset:
                 if error is None:
                     await self.finish(self.active, "done")
                 else:
-                    await self.finish(
-                        self.active, "failed", reason=str(error) or type(error).__name__
-                    )
+                    reason = str(error)
+                    if not _has_reason_text(reason):
+                        reason = type(error).__name__
+                    await self.finish(self.active, "failed", reason=reason)
                 continue
             moving = self.movement is not None and not self.paused
             circling = (

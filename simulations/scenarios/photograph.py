@@ -8,7 +8,13 @@ async def photograph(run):
     async with registered_asset(run, "quadcopter") as (asset_id, asset):
         # Binary PGM photograph larger than 64 KiB.
         photo = b"P5\n256 256\n255\n" + bytes(range(256)) * 256
-        object_id = await asset.upload("meadow.pgm", photo)
+        expectation = "Gateway acknowledges the photograph upload"
+        try:
+            object_id = await asset.upload("meadow.pgm", photo)
+        except TimeoutError:
+            operator.check(expectation, False)
+            raise
+        operator.check(expectation, True)
         seen = {"description": "Meadow", "latitude": 42, "longitude": -73}
         records = [{**seen, "objectId": object_id}, seen]
         for record in records:

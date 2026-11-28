@@ -1,4 +1,5 @@
 import type { Route } from '../http/routing.ts';
+import { versionMismatch } from '../http/version.ts';
 
 import { randomUUID } from 'node:crypto';
 import { validate } from '@atlas/protocol';
@@ -14,9 +15,11 @@ export function registrationRoutes(picture: AssetPicture, contact: GatewayContac
     }
   }, {
     gatewayWrite: 'registration', method: 'POST', path: /^\/registrations$/,
-    handle({ req, requireGateway, append, reply, versionMismatch, withJson }) {
+    checkHeaders({ req }) {
       const mismatch = versionMismatch('Asset', req.headers['atlas-asset-protocol-version']);
-      if (mismatch) return reply(409, mismatch);
+      if (mismatch) return { status: 409, body: mismatch };
+    },
+    handle({ requireGateway, append, reply, withJson }) {
       const gatewayId = requireGateway();
       return withJson(registration => {
         if (registration && typeof registration === 'object' && 'assetId' in registration) {

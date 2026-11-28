@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 // Built at runtime so this file passes its own check.
 const emDash = String.fromCharCode(0x2014);
-const email = /[\w.%+-]+@[\w-]+(?:\.[\w-]+)+/g;
+const email = /[\w.%+-]+@[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}(?![\w-])/gi;
 const allowed = address => /(^|\+|\.)noreply@|@users\.noreply\.github\.com$/.test(address);
 
 export function textProblems(name, text) {
@@ -21,8 +21,13 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const files = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' }).split('\0')
     .filter(name => name && name !== 'package-lock.json');
   const problems = files.flatMap(name => {
-    const bytes = readFileSync(name);
-    return bytes.includes(0) ? [] : textProblems(name, bytes.toString('utf8'));
+    try {
+      const bytes = readFileSync(name);
+      return bytes.includes(0) ? [] : textProblems(name, bytes.toString('utf8'));
+    } catch (error) {
+      if (error.code === 'ENOENT') return [];
+      throw error;
+    }
   });
   for (const problem of problems) console.error(problem);
   process.exitCode = problems.length ? 1 : 0;

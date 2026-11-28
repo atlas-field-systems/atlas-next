@@ -13,6 +13,13 @@ jobs:
       - name: Verify Docker is available for the Compose test
         run: docker info && docker compose version
       - run: npm run check:node
+        env:
+          ATLAS_TEST_ARTIFACT_DIR: ${{ runner.temp }}/atlas-node-tests
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: atlas-node-tests
+          path: ${{ runner.temp }}/atlas-node-tests
   check-python:
     runs-on: ubuntu-latest
     steps:
@@ -24,3 +31,10 @@ jobs:
       - uses: astral-sh/setup-uv@v7
       - run: npm ci
       - run: npm run check:python
+        env:
+          ATLAS_TEST_ARTIFACT_DIR: ${{ runner.temp }}/atlas-python-tests
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: atlas-python-tests
+          path: ${{ runner.temp }}/atlas-python-tests

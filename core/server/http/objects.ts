@@ -16,12 +16,16 @@ interface ObjectRecord {
   addedBy: string;
 }
 
-async function handleObject({ req, res, apiKey, requireKey, append, reply }: Context, dir: string, objects: Map<string, ObjectRecord>) {
+type IdentifyPlugin = (header: string | string[] | undefined) => string | undefined;
+
+async function handleObject({ req, res, apiKey, gatewayId, requireKey, append, reply, diagnostic }: Context,
+  dir: string, objects: Map<string, ObjectRecord>, identifyPlugin: IdentifyPlugin) {
   const url = new URL(req.url ?? '/', 'https://localhost');
   if (url.pathname === '/objects') {
     if (req.method !== 'POST') return reply(405, {});
     const name = url.searchParams.get('name');
     if (!name) return reply(400, undefined);
+    const pluginId = identifyPlugin(req.headers['atlas-plugin-id']);
     mkdirSync(dir, { recursive: true });
     const objectId = randomUUID();
     const path = join(dir, objectId);
@@ -39,7 +43,7 @@ async function handleObject({ req, res, apiKey, requireKey, append, reply }: Con
       renameSync(temporary, path);
       published = true;
       const record: ObjectRecord = { type: 'object', objectId, name, size, timestamp: new Date().toISOString(),
-        addedBy: fingerprint(apiKey) };
+        addedBy: gatewayId ?? pluginId ?? fingerprint(apiKey) };
       append(record);
       objects.set(objectId, record);
     } catch (error) {
@@ -62,8 +66,9 @@ async function handleObject({ req, res, apiKey, requireKey, append, reply }: Con
         throw error;
       }
       objects.delete(match[1]);
-      unlinkSync(removed);
-      return res.writeHead(204).end();
+      try { unlinkSync(removed); }
+      catch (error) { diagnostic('Could not remove deleted Object ' + match[1] + ': ' + String(error)); }
+      return reply(204, undefined);
     }
     if (req.method !== 'GET' || !match[2]) return reply(405, {});
     const file = await open(path, 'r');
@@ -83,7 +88,7 @@ interface ObjectRoutes {
   disconnect(id: string): void;
 }
 
-export function objectRoutes(dataDir: string): ObjectRoutes {
+export function objectRoutes(dataDir: string, identifyPlugin: IdentifyPlugin): ObjectRoutes {
   const dir = join(dataDir, 'objects');
   const objects = new Map<string, ObjectRecord>();
   // Open uploads and downloads, so revoking a key cuts both off at once.
@@ -92,6 +97,12 @@ export function objectRoutes(dataDir: string): ObjectRoutes {
     gatewayWrite: 'queued',
     method: 'POST',
     path: /^\/objects(?:\?|$)/,
+    checkHeaders({ req, gatewayId }) {
+      const pluginHeader = req.headers['atlas-plugin-id'];
+      if (pluginHeader === undefined) return;
+      if (gatewayId) return { status: 400, body: { error: 'Send only one program ID' } };
+      if (!identifyPlugin(pluginHeader)) return { status: 404, body: { error: 'Unknown Plugin' } };
+    },
     handle: transfer
   }, {
     path: /^\/objects(?:[/?]|$)/,
@@ -100,7 +111,7 @@ export function objectRoutes(dataDir: string): ObjectRoutes {
   async function transfer(context: Context) {
     const { res, apiKey } = context;
     transfers.set(res, fingerprint(apiKey));
-    try { await handleObject(context, dir, objects); }
+    try { await handleObject(context, dir, objects, identifyPlugin); }
     finally { transfers.delete(res); }
   }
   return { routes, objects, recheck(active) {
