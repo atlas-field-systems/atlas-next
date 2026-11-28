@@ -65,12 +65,31 @@ test('Core pings an idle live-events connection', async t => {
   } finally { socket.terminate(); }
 });
 
+test('Core negotiates event log subprotocols without accepting the retired Picture handshake', async t => {
+  const core = await startTestCore(t);
+  const options = { ca: core.cert, headers: {
+    authorization: 'Bearer ' + core.apiKey, 'atlas-protocol-version': protocolVersion
+  } };
+  const url = new URL('/events?after=0', core.url);
+  const legacy = new WebSocket(url, 'atlas-subscribe', options);
+  try {
+    await assert.rejects(once(legacy, 'open'), /Server sent no subprotocol/);
+  } finally { legacy.terminate(); }
+  const client = new WebSocket(url, 'event-reader', options);
+  try {
+    await once(client, 'open');
+    assert.equal(client.protocol, 'event-reader');
+  } finally { client.terminate(); }
+});
+
 test('a stalled reader disconnects while a peer keeps up, then replays every missed event', { timeout: 30000 }, async t => {
   const core = await startTestCore(t);
   const gateway = await core.registerGateway();
   const slow = await core.liveEvents(t);
   const stalledPicture = await core.liveEvents(t, undefined, { stream: 'picture' });
-  assert.deepEqual(await stalledPicture.next(), (await core.commandInterface.send('/picture')).body);
+  const { type: initialType, ...initialPicture } = await stalledPicture.next();
+  assert.equal(initialType, 'picture');
+  assert.deepEqual(initialPicture, (await core.commandInterface.send('/picture')).body);
   stalledPicture.socket.pause();
   const pictureClosed = once(stalledPicture.socket, 'close');
   const peer = await core.liveEvents(t);
@@ -102,7 +121,9 @@ test('a stalled reader disconnects while a peer keeps up, then replays every mis
   stalledPicture.socket.resume();
   await Promise.all([closed, pictureClosed]);
   const fresh = await core.liveEvents(t, undefined, { stream: 'picture' });
-  assert.deepEqual(await fresh.next(), (await core.commandInterface.send('/picture')).body);
+  const { type: freshType, ...freshPicture } = await fresh.next();
+  assert.equal(freshType, 'picture');
+  assert.deepEqual(freshPicture, (await core.commandInterface.send('/picture')).body);
   fresh.socket.terminate();
   const resumed = await core.liveEvents(t, first.cursor);
   const lastHistoricalCursor = expected.at(-1)?.cursor;
@@ -176,7 +197,11 @@ test('a browser redeems a session ticket for replay and live events until revoca
     const pictureSocket = connect(pictureUrl);
     try {
       const message: unknown[] = await once(pictureSocket, 'message');
-      assert.deepEqual(parseJson(String(message[0])), (await browser.send('/picture')).body);
+      const frame = parseJson(String(message[0]));
+      assert.ok(isRecord(frame));
+      const { type, ...picture } = frame;
+      assert.equal(type, 'picture');
+      assert.deepEqual(picture, (await browser.send('/picture')).body);
     } finally { pictureSocket.terminate(); }
     const unused = await ticketUrl();
     const closed = once(socket, 'close');
@@ -199,13 +224,15 @@ test('a gateway timeout publishes every derived picture change without another w
   await gateway.send('/assets/' + asset.assetId + '/reports/contact', { inContact: true });
   await core.commandInterface.send('/tasks', { assetId: asset.assetId, command: { name: 'land' } });
   const stream = await core.liveEvents(t, undefined, { stream: 'picture' });
-  const initial = await stream.next();
+  const { type, ...initial } = await stream.next();
+  assert.equal(type, 'picture');
   assert.deepEqual(initial, (await core.commandInterface.send('/picture')).body);
   assert.partialDeepStrictEqual(initial, { assets: [{ inContact: true }] });
   const frame = await stream.next();
   const { body } = await core.commandInterface.send('/picture');
   assert.ok(isRecord(body));
-  assert.deepEqual(frame, { changed: { gateways: body.gateways, assets: body.assets, tasks: body.tasks, taskQueues: body.taskQueues }, removed: {} });
+  assert.deepEqual(frame, { type: 'pictureChange',
+    changed: { gateways: body.gateways, assets: body.assets, tasks: body.tasks, taskQueues: body.taskQueues }, removed: {} });
   assert.partialDeepStrictEqual(body, { assets: [{ inContact: false }], tasks: [{ stale: true }] });
 });
 

@@ -84,7 +84,7 @@ export function taskSync(coreUrl: string, headers: () => Record<string, string>,
   let retry: NodeJS.Timeout | undefined;
   function listen() {
     const requestHeaders = headers();
-    events = new WebSocket(new URL('/events', coreUrl), 'atlas-subscribe', {
+    events = new WebSocket(new URL('/events?stream=picture', coreUrl), {
       headers: requestHeaders, maxPayload: 0, handshakeTimeout: 10000
     });
     let heartbeat: NodeJS.Timeout | undefined;
@@ -103,7 +103,6 @@ export function taskSync(coreUrl: string, headers: () => Record<string, string>,
       }
     });
     events.on('open', () => {
-      events.send('picture');
       heartbeat = setInterval(() => {
         if (!answered) return events.terminate();
         answered = false;
@@ -122,9 +121,11 @@ export function taskSync(coreUrl: string, headers: () => Record<string, string>,
     events.on('message', data => {
       try {
         const frame: unknown = JSON.parse(data.toString());
-        if (!isObject(frame)) throw new Error('Invalid Core Picture stream frame');
-        const rows = frame.changed ?? frame;
-        const removed = frame.removed ?? {};
+        if (!isObject(frame) || (frame.type !== 'picture' && frame.type !== 'pictureChange')) {
+          throw new Error('Invalid Core Picture stream frame');
+        }
+        const rows = frame.type === 'picture' ? frame : frame.changed;
+        const removed = frame.type === 'picture' ? {} : frame.removed;
         if (!isObject(rows) || !isObject(removed)) throw new Error('Invalid Core Picture stream update');
         for (const assetId of picture.apply(rows, removed)) {
           const listener = listeners.get(assetId);

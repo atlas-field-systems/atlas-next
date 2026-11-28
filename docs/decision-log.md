@@ -199,6 +199,7 @@ hold the durable results; this log points to them.
 | D189 | 2026-11-28 | Do gateways use the Picture stream, filtered to their own Assets, replacing the gateway-only Asset state frames? | Yes. D106 holds: the gateway keeps state for its own Assets only | this log |
 | D190 | 2026-11-28 | What happens to a Picture stream client that falls too far behind? | Core disconnects it, as in D82; it reconnects to a fresh picture (D181) | this log |
 | D191 | 2026-11-28 | Which tickets, in order? | Core: Picture stream, one error shape, pending settings. Gateway: Core link module on the Picture stream. Simulator: expectations and TUI on the Picture stream | this log |
+| D192 | 2026-11-28 | How do clients select the Picture stream and identify its frames? | Connect to `/events?stream=picture`. The snapshot has `type: "picture"`. Updates have `type: "pictureChange"` and contain `changed` records and `removed` IDs. | [ADR-0024](adr/0024-core-serves-the-shared-picture-as-a-live-stream.md) |
 
 ## Open questions
 

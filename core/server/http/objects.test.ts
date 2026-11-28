@@ -20,7 +20,9 @@ test('a connected program stores and reads an immutable binary Object', async t 
     });
   }
   const stream = await core.liveEvents(t, undefined, { stream: 'picture' });
-  assert.deepEqual(await stream.next(), (await core.commandInterface.send('/picture')).body);
+  const { type, ...picture } = await stream.next();
+  assert.equal(type, 'picture');
+  assert.deepEqual(picture, (await core.commandInterface.send('/picture')).body);
   const bytes = Buffer.from([0, 255, 128]);
   const uploaded = await call('POST', '/objects?name=photo.jpg', bytes);
   assert.equal(uploaded.status, 201);
@@ -34,7 +36,7 @@ test('a connected program stores and reads an immutable binary Object', async t 
   assert.deepEqual((await call('GET', path + '/file')).body, bytes);
   const event = (await core.events(() => true))[0];
   const { cursor, ...record } = event;
-  assert.deepEqual(await stream.next(), { changed: { objects: [record] }, removed: {} });
+  assert.deepEqual(await stream.next(), { type: 'pictureChange', changed: { objects: [record] }, removed: {} });
   assert.deepEqual((await core.commandInterface.send(path)).body, record);
   assert.deepEqual((await core.commandInterface.send('/objects')).body, [objectId]);
   assert.partialDeepStrictEqual((await core.commandInterface.send('/picture')).body, { objects: [record] });
@@ -44,7 +46,7 @@ test('a connected program stores and reads an immutable binary Object', async t 
   assert.ok(event.addedBy && event.addedBy !== core.apiKey);
   assert.ok(Number.isFinite(Date.parse(String(event.timestamp))));
   assert.equal((await call("DELETE", path)).status, 204);
-  assert.deepEqual(await stream.next(), { changed: {}, removed: { objects: [objectId] } });
+  assert.deepEqual(await stream.next(), { type: 'pictureChange', changed: {}, removed: { objects: [objectId] } });
   assert.equal((await call("GET", path)).status, 404);
   assert.equal((await call("DELETE", path)).status, 404);
   assert.deepEqual((await core.commandInterface.send('/objects')).body, []);

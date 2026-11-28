@@ -156,11 +156,13 @@ class Operator:
                     frame = json.loads(message)
                     if not isinstance(frame, dict):
                         raise TypeError("Invalid Picture stream frame")
-                    picture = (
-                        frame
-                        if self._latest is None
-                        else apply_change(self._latest, frame)
-                    )
+                    match frame.pop("type", None):
+                        case "picture":
+                            picture = frame
+                        case "pictureChange" if self._latest is not None:
+                            picture = apply_change(self._latest, frame)
+                        case _:
+                            raise TypeError("Unexpected Picture stream frame")
                     self._latest = picture
                     if self.on_picture:
                         self.on_picture(picture)
