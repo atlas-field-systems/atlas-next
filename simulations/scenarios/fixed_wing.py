@@ -16,23 +16,29 @@ async def fixed_wing(run):
             "longitude": 0,
             "altitude": 10,
         }
-        async with operator.events() as events:
+        async with operator.picture_updates() as updates:
             slower = await operator.send_task(quad, destination)
             faster = await operator.send_task(wing, destination)
-            for expected, name in [
-                (faster, "fixed-wing arrives first"),
-                (slower, "quadcopter arrives second"),
-            ]:
-                arrival = await operator.next_event(
-                    "arrival reported by Core",
-                    events,
-                    lambda event: (
-                        event.get("type") == "task"
-                        and event.get("taskId") in (faster["taskId"], slower["taskId"])
-                        and event.get("state") == "done"
-                    ),
-                )
-                operator.check(name, arrival["taskId"] == expected["taskId"])
+            slower_id, faster_id = slower["taskId"], faster["taskId"]
+
+            def arrivals(picture):
+                return {
+                    row["task"]["taskId"]
+                    for row in picture["tasks"]
+                    if row["task"]["state"] == "done"
+                    and row["task"]["taskId"] in (slower_id, faster_id)
+                }
+
+            first = await operator.expect(
+                "arrival reported by Core", arrivals, updates=updates, timeout=8
+            )
+            operator.check("fixed-wing arrives first", arrivals(first) == {faster_id})
+            await operator.expect(
+                "quadcopter arrives second",
+                lambda p: slower_id in arrivals(p),
+                updates=updates,
+                timeout=8,
+            )
 
         def position(picture):
             return row(picture, wing)["reports"]["position"]

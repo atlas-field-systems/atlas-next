@@ -67,6 +67,7 @@ async def execute(
             )
         if observe:
             await stack.enter_async_context(observe(operator, gateway_url))
+        await stack.enter_async_context(operator.watch_picture())
         try:
             await fn(Run(operator, gateway_url, secret), **settings)
         except ExceptionGroup as group:
