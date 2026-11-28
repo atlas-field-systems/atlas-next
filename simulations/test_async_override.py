@@ -1,7 +1,12 @@
 import asyncio
+import subprocess
+import sys
 from uuid import uuid4
 
+import pytest
+
 from runner import execute
+from scenario import ROOT
 from scenarios._tasks import expect_state, expect_value, registered_asset, task
 
 
@@ -45,10 +50,11 @@ def test_pending_override_allows_pause_and_cancellation_after_stale_report():
     asyncio.run(execute(scenario, {}))
 
 
-def test_override_with_empty_exception_reports_failure():
+@pytest.mark.parametrize("message", ["", " \t\n ", "\ufeff \u0085 \ufeff"])
+def test_override_with_blank_exception_reports_failure(message):
     async def scenario(run):
         async def fail(asset, command, builtin):
-            raise RuntimeError()
+            raise RuntimeError(message)
 
         async with registered_asset(run, "quadcopter", overrides={"takeoff": fail}) as (
             asset_id,
@@ -56,5 +62,28 @@ def test_override_with_empty_exception_reports_failure():
         ):
             path = await task(run.operator, asset_id, {"name": "takeoff"})
             await expect_state(run.operator, path, "failed")
+            await expect_value(
+                run.operator, path, lambda row: row["task"]["reason"], "RuntimeError"
+            )
 
     asyncio.run(execute(scenario, {}))
+
+
+def test_refusal_cli_rejects_blank_reason():
+    result = subprocess.run(
+        [
+            sys.executable,
+            ROOT / "simulations/runner.py",
+            "refusal",
+            "--reason",
+            " \t ",
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=20,
+    )
+    assert result.returncode == 1
+    assert "refusal: Refusal reason for 'land' must contain non-whitespace text" in (
+        result.stderr
+    )

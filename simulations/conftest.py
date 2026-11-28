@@ -1,11 +1,22 @@
+import os
 from collections.abc import Generator, Iterator
+from pathlib import Path
 
 import pytest
 
-from runner import discover
+from runner import discover, scenario_completions
 
 EXPLORATORY_SCENARIOS: set[str] = set()
 _unverified = pytest.StashKey[set[str]]()
+_completed = pytest.StashKey[set[str]]()
+
+
+def _record_coverage(message: str) -> None:
+    artifact_dir = os.getenv("ATLAS_TEST_ARTIFACT_DIR")
+    if artifact_dir:
+        directory = Path(artifact_dir)
+        directory.mkdir(parents=True, exist_ok=True)
+        (directory / "scenario-coverage.txt").write_text(message + "\n")
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
@@ -22,7 +33,9 @@ def pytest_collection_finish(session: pytest.Session) -> None:
     required = set(discover()) - EXPLORATORY_SCENARIOS
     missing = required - {name for item in session.items for name in _scenarios(item)}
     if missing:
-        raise pytest.UsageError("Unclassified Scenarios: " + ", ".join(sorted(missing)))
+        message = "Unclassified Scenarios: " + ", ".join(sorted(missing))
+        _record_coverage(message)
+        raise pytest.UsageError(message)
     if not session.config.getoption("collectonly"):
         session.config.stash[_unverified] = required
 
@@ -33,22 +46,39 @@ def _scenarios(item: pytest.Item) -> Iterator[str]:
 
 
 @pytest.hookimpl(wrapper=True)
+def pytest_runtest_call(item: pytest.Item):
+    if _unverified not in item.config.stash:
+        return (yield)
+    completed: set[str] = set()
+    item.stash[_completed] = completed
+    token = scenario_completions.set(completed)
+    try:
+        return (yield)
+    finally:
+        scenario_completions.reset(token)
+
+
+@pytest.hookimpl(wrapper=True)
 def pytest_runtest_makereport(
     item: pytest.Item,
 ) -> Generator[None, pytest.TestReport, pytest.TestReport]:
     report = yield
     if report.when == "call" and report.passed and _unverified in item.config.stash:
-        item.config.stash[_unverified].difference_update(_scenarios(item))
+        completed = item.stash.get(_completed, set())
+        item.config.stash[_unverified].difference_update(
+            completed.intersection(_scenarios(item))
+        )
     return report
 
 
 @pytest.hookimpl(wrapper=True)
 def pytest_runtestloop(session: pytest.Session) -> Generator[None, bool, bool]:
     result = yield
-    missing = session.config.stash.get(_unverified, set())
-    if missing:
-        pytest.exit(
-            "Scenarios without a passing test: " + ", ".join(sorted(missing)),
-            returncode=pytest.ExitCode.TESTS_FAILED,
-        )
+    if _unverified in session.config.stash:
+        missing = session.config.stash[_unverified]
+        if missing:
+            message = "Scenarios without a passing test: " + ", ".join(sorted(missing))
+            _record_coverage(message)
+            pytest.exit(message, returncode=pytest.ExitCode.TESTS_FAILED)
+        _record_coverage("Every required Scenario completed in a passing test.")
     return result

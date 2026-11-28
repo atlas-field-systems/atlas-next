@@ -37,6 +37,32 @@ def test_restarted_gateway_clears_contact_before_assets_return(tmp_path):
     asyncio.run(asyncio.wait_for(scenario(), 30))
 
 
+def test_failed_registration_receipt_save_leaves_description_open(tmp_path):
+    async def scenario():
+        async with core(tmp_path) as url, gateway(tmp_path, url) as link:
+            operator = Operator(
+                url, ssl.create_default_context(cafile=tmp_path / "cert.pem")
+            )
+            blocked = tmp_path / "gateway.json.state.tmp"
+            blocked.mkdir()
+            async with connect(link) as socket:
+                await socket.send(hello())
+                error = json.loads(await socket.recv())
+                assert error["kind"] == "error"
+                assert "EISDIR" in error["record"]["reasons"][0]
+            assert (await operator.picture())["assets"] == []
+            blocked.rmdir()
+            corrected = json.loads(hello())
+            description = corrected["record"]["description"]
+            description["commands"] = ["land"]
+            async with connect(link) as socket:
+                await handshake(socket, json.dumps(corrected))
+            (asset,) = (await operator.picture())["assets"]
+            assert asset["description"] == description
+
+    asyncio.run(asyncio.wait_for(scenario(), 30))
+
+
 def test_lost_registration_reply_survives_gateway_restart(tmp_path, monkeypatch):
     accepted = tmp_path / "accepted"
     hook = tmp_path / "drop-registration.mjs"
@@ -80,6 +106,121 @@ globalThis.fetch = async (url, init) => {
                     assert (
                         asset["assetId"] == json.loads(accepted.read_text())["assetId"]
                     )
+
+    asyncio.run(asyncio.wait_for(scenario(), 30))
+
+
+def test_writes_received_during_core_recovery_use_the_fresh_asset_id(
+    tmp_path, monkeypatch
+):
+    hook = tmp_path / "hold-requests.mjs"
+    hook.write_text("""
+import { existsSync, writeFileSync } from 'node:fs';
+import { setTimeout as delay } from 'node:timers/promises';
+const send = globalThis.fetch;
+async function hold(name, signal) {
+  writeFileSync(name + '.held', '');
+  while (!existsSync(name + '.release')) await delay(10, undefined, { signal });
+}
+globalThis.fetch = async (url, init) => {
+  const route = new URL(url).pathname;
+  if (route === '/registrations' && existsSync('hold-registration')) {
+    await hold('registration', init.signal);
+  }
+  const response = await send(url, init);
+  if (route.endsWith('/reports/battery') && JSON.parse(init.body).percent === 17) {
+    await hold('old-reply', init.signal);
+  }
+  return response;
+};
+""")
+    monkeypatch.setenv("NODE_OPTIONS", f"--import={hook.as_uri()}")
+
+    async def wait_until_held(name):
+        async with asyncio.timeout(5):
+            while not (tmp_path / f"{name}.held").exists():
+                await asyncio.sleep(0.01)
+
+    async def scenario():
+        async with AsyncExitStack() as clients:
+            async with core(tmp_path) as url:
+                operator = Operator(
+                    url, ssl.create_default_context(cafile=tmp_path / "cert.pem")
+                )
+                link = await clients.enter_async_context(gateway(tmp_path, url))
+                socket = await clients.enter_async_context(connect(link))
+                greeting = json.loads(hello())
+                greeting["record"]["description"]["reports"].append("observation")
+                await handshake(socket, json.dumps(greeting))
+
+                async def battery(percent):
+                    report = {"kind": "battery", "payload": {"percent": percent}}
+                    await socket.send(json.dumps({"kind": "report", "record": report}))
+
+                async def expect_error(reason):
+                    async with asyncio.timeout(5):
+                        while (frame := json.loads(await socket.recv()))[
+                            "kind"
+                        ] == "state":
+                            pass
+                    assert frame == {"kind": "error", "record": {"reasons": [reason]}}
+
+                await battery(17)
+                await wait_until_held("old-reply")
+                (old,) = (await operator.picture())["assets"]
+                assert old["reports"]["battery"] == {"percent": 17}
+                await battery(29)
+                # The validation error confirms 29 arrived while the reply is held.
+                await battery("invalid")
+                await expect_error("/percent must be number")
+                (tmp_path / "hold-registration").touch()
+
+            await clients.enter_async_context(
+                process("simulations/open-core.mjs", tmp_path, str(urlsplit(url).port))
+            )
+            await wait_until_held("registration")
+            assert (await operator.picture())["assets"] == []
+            (tmp_path / "old-reply.release").touch()
+            await expect_error("Core run changed")
+            await expect_error("Core run changed")
+
+            observation = {"description": "Meadow", "latitude": 42, "longitude": -73}
+            await battery(81)
+            await socket.send(
+                json.dumps({"kind": "observation", "record": observation})
+            )
+            await battery("invalid")
+            await expect_error("/percent must be number")
+            (tmp_path / "registration.release").touch()
+            await expect_value(
+                operator,
+                "/picture",
+                lambda picture: [a["inContact"] for a in picture["assets"]],
+                [True],
+            )
+            await battery(65)
+
+            reports = []
+
+            def through_final_battery(event):
+                if event.get("kind") in ("battery", "observation"):
+                    reports.append((event["assetId"], event["kind"], event["payload"]))
+                return event.get("kind") == "battery" and event["payload"] == {
+                    "percent": 65
+                }
+
+            async with operator.events(after="0") as events:
+                await operator.next_event(
+                    "final battery report in the new Run", events, through_final_battery
+                )
+            (fresh,) = (await operator.picture())["assets"]
+            asset_id = fresh["assetId"]
+            assert asset_id != old["assetId"]
+            assert reports == [
+                (asset_id, "battery", {"percent": 81}),
+                (asset_id, "observation", observation),
+                (asset_id, "battery", {"percent": 65}),
+            ]
 
     asyncio.run(asyncio.wait_for(scenario(), 30))
 

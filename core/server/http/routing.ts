@@ -17,7 +17,7 @@ export interface Context {
   gatewayId: GatewayId | undefined;
   append: (event: object) => void;
   reply: Reply;
-  versionMismatch: typeof versionMismatch;
+  diagnostic: (message: string) => void;
   withJson: (handle: (body: unknown) => void | Promise<void>) => Promise<void>;
 }
 
@@ -25,6 +25,7 @@ export interface Route {
   gatewayWrite?: 'registration' | 'queued';
   method?: string;
   path: RegExp;
+  checkHeaders?: (context: Pick<Context, 'req' | 'gatewayId'>) => { status: number; body: unknown } | undefined;
   handle: (context: Context, match: RegExpExecArray) => void | Promise<void>;
 }
 
@@ -59,11 +60,14 @@ async function readJson(req: IncomingMessage, reply: Reply, handle: (body: unkno
 }
 
 export function dispatch(routes: Route[], authenticate: (header?: string) => string | undefined,
-  append: Context['append'], contact: GatewayContact, diagnostic: (message: string) => void): RequestListener {
+  append: Context['append'], contact: GatewayContact, diagnostic: Context['diagnostic']): RequestListener {
   type Result = { status: number; body: unknown };
   const latest = new Map<GatewayId, { scope: string; result: Result }>();
   const registrations = new Map<string, Result>();
   const inFlight = new Map<string, Promise<Result>>();
+  function diagnose(message: string) {
+    try { diagnostic(message); } catch { /* Diagnostics are best effort. */ }
+  }
   return async (req, res) => {
     const reply: Reply = (status, body) => {
       if (status === 204) { res.writeHead(204).end(); return; }
@@ -94,7 +98,9 @@ export function dispatch(routes: Route[], authenticate: (header?: string) => str
         if (route.method && route.method !== req.method) continue;
         const match = route.path.exec(req.url ?? '');
         if (!match) continue;
-        const handle = (reply: Reply) => route.handle({ req, res, apiKey, gatewayId, requireGateway, requireKey, append, reply, versionMismatch,
+        const rejected = route.checkHeaders?.({ req, gatewayId });
+        if (rejected) return reply(rejected.status, rejected.body);
+        const handle = (reply: Reply) => route.handle({ req, res, apiKey, gatewayId, requireGateway, requireKey, append, reply, diagnostic: diagnose,
           withJson: handle => readJson(req, reply, body => { requireKey(); return handle(body); }) }, match);
         const key = req.headers['idempotency-key'];
         if (!gatewayId || !route.gatewayWrite || req.method !== 'POST') {
@@ -144,8 +150,7 @@ export function dispatch(routes: Route[], authenticate: (header?: string) => str
         if (res.headersSent) { res.destroy(); return; }
         return reply(401, { error: 'API key revoked' });
       }
-      try { diagnostic('Request failed: ' + req.method + ' ' + req.url + ': ' + String(error)); }
-      catch { /* Still answer the request when the diagnostic log is unavailable. */ }
+      diagnose('Request failed: ' + req.method + ' ' + req.url + ': ' + String(error));
       if (res.headersSent) { res.destroy(); return; }
       reply(500, { error: 'Could not process request' });
     }

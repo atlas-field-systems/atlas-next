@@ -13,12 +13,7 @@ from scenario import (
     hello,
     picture,
     registration,
-    run,
 )
-
-
-def test_quadcopter_registers():
-    asyncio.run(run(registration))
 
 
 def test_gateway_restart_keeps_identity(tmp_path):
