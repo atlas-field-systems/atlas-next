@@ -20,10 +20,11 @@ type IdentifyPlugin = (header: string | string[] | undefined) => string | undefi
 
 async function handleObject({ req, res, apiKey, gatewayId, requireKey, append, reply, diagnostic }: Context,
   dir: string, objects: Map<string, ObjectRecord>, identifyPlugin: IdentifyPlugin) {
-  const url = new URL(req.url ?? '/', 'https://localhost');
-  if (url.pathname === '/objects') {
+  // Classify the same raw path as the dispatcher before interpreting the query.
+  const [pathname, query] = (req.url ?? '/').split(/\?(.*)/s);
+  if (pathname === '/objects') {
     if (req.method !== 'POST') return reply(405, {});
-    const name = url.searchParams.get('name');
+    const name = new URLSearchParams(query).get('name');
     if (!name) return reply(400, undefined);
     const pluginId = identifyPlugin(req.headers['atlas-plugin-id']);
     mkdirSync(dir, { recursive: true });
@@ -52,7 +53,7 @@ async function handleObject({ req, res, apiKey, gatewayId, requireKey, append, r
     }
     return reply(201, { objectId });
   }
-  const match = /^\/objects\/([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})(\/file)?$/.exec(url.pathname);
+  const match = /^\/objects\/([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})(\/file)?$/.exec(pathname);
   if (!match) return reply(404, {});
   const path = join(dir, match[1]);
   try {
