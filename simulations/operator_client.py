@@ -263,7 +263,7 @@ class Operator:
                         # Missing picture resources keep the endpoint's own HTTP error.
                         value = await self._read_endpoint(path, timeout is not None)
                     passed = predicate(value)
-                    if passed or timeout is None:
+                    if passed or (select is None and timeout is None):
                         break
                     if select is None:
                         # Endpoints outside the picture can change without a stream update.

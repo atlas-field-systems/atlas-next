@@ -37,6 +37,33 @@ def test_named_failure_on_live_endpoints(tmp_path):
     asyncio.run(run())
 
 
+def test_default_expectation_waits_past_a_pre_write_picture(tmp_path):
+    import ssl
+
+    from operator_client import Operator
+
+    async def run():
+        async with core(tmp_path) as url:
+            operator = Operator(
+                url, ssl.create_default_context(cafile=tmp_path / "cert.pem")
+            )
+            async with operator.watch_picture():
+                await operator.expect("initially empty", lambda p: not p["gateways"])
+                async with operator.picture_updates() as updates:
+                    # The first buffered picture predates the acknowledged write.
+                    created = await operator.request("/gateways/registrations", {})
+                    picture = await operator.expect(
+                        "registered gateway",
+                        lambda p: bool(p["gateways"]),
+                        updates=updates,
+                    )
+                    assert isinstance(created, dict)
+                    assert isinstance(picture, dict)
+                    assert picture["gateways"][0]["gatewayId"] == created["gatewayId"]
+
+    asyncio.run(run())
+
+
 def test_bounded_expectation_reports_name_on_timeout(tmp_path):
     import ssl
 
