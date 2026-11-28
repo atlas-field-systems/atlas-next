@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import type { ClientRequest } from 'node:http';
 import { request } from 'node:https';
 import test from 'node:test';
 import { protocolVersion } from '@atlas/protocol';
@@ -20,6 +22,7 @@ test('clients and gateways share geo features and preserve each change in order'
   }
   const point = { kind: 'point', vertices: [{ latitude: 30, longitude: 50 }] };
   const line = { kind: 'line', vertices: [...point.vertices, { latitude: 31, longitude: 50 }] };
+  assert.equal((await call(client, 'POST', '/geo-features', { ...point, vertices: line.vertices })).status, 400);
   const expected: object[] = [];
   for (const [creator, editor] of [[core.apiKey, client], [client, core.apiKey]]) {
     const created = await call(creator, 'POST', '/geo-features', point);
@@ -44,4 +47,53 @@ test('clients and gateways share geo features and preserve each change in order'
   await core.registerGateway();
   const events = await core.events(event => event.type === 'gatewayRegistration');
   assert.deepEqual(events.slice(0, -1).map(({ cursor, ...event }) => event), expected);
+});
+
+test('a geo feature edit that finishes after deletion cannot restore it', { timeout: 5000 }, async t => {
+  const core = await startTestCore(t);
+  const client = core.commandInterface;
+  const point = { kind: 'point', vertices: [{ latitude: 30, longitude: 50 }] };
+  const line = { kind: 'line', vertices: [...point.vertices, { latitude: 31, longitude: 50 }] };
+  const created = await client.send('/geo-features', point);
+  assert.equal(created.status, 201);
+  assert.ok(isRecord(created.body) && typeof created.body.featureId === 'string');
+  const { featureId } = created.body;
+  const path = '/geo-features/' + featureId;
+  const stream = await core.liveEvents(t, undefined, { stream: 'picture' });
+  assert.partialDeepStrictEqual(await stream.next(), { type: 'picture', geoFeatures: [{ type: 'geoFeature', featureId, geometry: point }] });
+
+  const endpoint = new URL(path, core.url);
+  const headers = { authorization: 'Bearer ' + core.apiKey, 'atlas-protocol-version': protocolVersion };
+  function responseStatus(req: ClientRequest) {
+    return new Promise<number | undefined>((resolve, reject) => {
+      req.once('response', res => { res.resume(); resolve(res.statusCode); }).once('error', reject);
+    });
+  }
+  const encoded = JSON.stringify(line);
+  const edit = request(endpoint, { method: 'PUT', ca: core.cert, signal: t.signal,
+    headers: { ...headers, expect: '100-continue', 'content-length': Buffer.byteLength(encoded) } });
+  const edited = responseStatus(edit);
+  try {
+    // Start the PUT before the DELETE and hold its body open until deletion is visible.
+    const ready = once(edit, 'continue');
+    edit.flushHeaders();
+    await Promise.race([ready, edited.then(status => assert.fail('PUT replied before receiving its body: ' + status))]);
+    edit.write(encoded.slice(0, 5));
+    const remove = request(endpoint, { method: 'DELETE', ca: core.cert, signal: t.signal, headers });
+    const removed = responseStatus(remove);
+    remove.end();
+    assert.equal(await removed, 204);
+    assert.deepEqual(await stream.next(), { type: 'pictureChange', changed: {}, removed: { geoFeatures: [featureId] } });
+    edit.end(encoded.slice(5));
+    assert.equal(await edited, 404);
+  } finally { edit.destroy(); }
+
+  assert.equal((await client.send(path)).status, 404);
+  assert.deepEqual((await client.send('/geo-features')).body, []);
+  const marker = await core.registerGateway();
+  assert.deepEqual(await stream.next(), { type: 'pictureChange', changed: {
+    gateways: [{ gatewayId: marker.gatewayId, inContact: true }]
+  }, removed: {} });
+  const events = await core.events(event => event.type === 'gatewayRegistration' && event.gatewayId === marker.gatewayId);
+  assert.deepEqual(events.filter(event => event.featureId === featureId).map(event => event.geometry), [point, null]);
 });

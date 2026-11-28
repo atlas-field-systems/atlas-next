@@ -48,7 +48,7 @@ export class Accounts {
     const keySalt = salt();
     const hash = await derive(password, keySalt, 64);
     return this.db.prepare(`INSERT INTO accounts(username, role, salt, hash)
-      SELECT ?, 'Admin', ?, ? WHERE NOT EXISTS (SELECT 1 FROM sqlite_sequence WHERE name = 'accounts' AND seq > 0)`)
+      SELECT ?, 'Admin', ?, ? WHERE NOT EXISTS (SELECT 1 FROM accounts WHERE role = 'Admin')`)
       .run(username, keySalt, hash).changes === 1;
   }
 

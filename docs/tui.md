@@ -15,6 +15,12 @@ before starting the Plugin. The image receives ATLAS_CORE_URL, ATLAS_API_KEY
 and ATLAS_SETTINGS (JSON). Its trust certificate is mounted at /tls/cert.pem.
 Stop and start the selected service to apply its settings.
 
+Plugins register with `POST /plugins/registrations` and receive a `pluginId`.
+Send it as `Atlas-Plugin-Id` on Observation requests and on Object uploads
+to record the Plugin as the maker. Keep the API key for authorization. To
+keep the same ID when updating the registration within a Run, send the ID
+with the registration request. Register again without the old ID in a new Run.
+
 For a throwaway run, select **Set Core mode for next start**, enter `open`,
 then stop and start Core. The menu shows **OPEN** while every caller has
 Admin access without credentials. Select `closed` and restart to restore

@@ -6,26 +6,17 @@ import pytest
 from websockets.asyncio.client import connect
 
 from operator_client import Operator
-from runner import Run, execute
-from scenario import VERSION, core, gateway, hello
+from runner import execute
+from scenario import VERSION, core, gateway, handshake, hello
 from scenarios._tasks import expect_value
 from scenarios.contact import contact
 from scenarios.reconnect import reconnect
 
 
 @pytest.mark.scenario(contact.__name__)
-def test_quiet_socket_and_return(tmp_path):
-    async def scenario():
-        async with (
-            core(tmp_path) as url,
-            gateway(tmp_path, url, toleranceMs=300) as link,
-        ):
-            operator = Operator(
-                url, ssl.create_default_context(cafile=tmp_path / "cert.pem")
-            )
-            await contact(Run(operator, link, ""), timeout=4)
-
-    asyncio.run(asyncio.wait_for(scenario(), 30))
+def test_quiet_socket_and_return():
+    run = execute(contact, {"timeout": 4}, gateway_tolerance_ms=300)
+    asyncio.run(asyncio.wait_for(run, 30))
 
 
 def test_socket_replacement(tmp_path):
@@ -89,23 +80,33 @@ def test_return_sends_saved_task_after_welcome(tmp_path):
             greeting = json.loads(hello())
             greeting["record"]["description"]["commands"] = ["land"]
             async with connect(link) as first:
-                await first.send(json.dumps(greeting))
-                assert json.loads(await first.recv())["kind"] == "welcome"
-            (asset,) = (await operator.picture())["assets"]
-            task = await operator.send_task(asset["assetId"], {"name": "land"})
-            assert isinstance(task, dict)
+                await handshake(first, json.dumps(greeting))
+                (asset,) = (await operator.picture())["assets"]
+                task = await operator.send_task(asset["assetId"], {"name": "land"})
+                assert isinstance(task, dict)
+                delivered = json.loads(await first.recv())
+                assert delivered["kind"] == "state"
+                assert delivered["record"]["wantedOrder"] == [task["taskId"]]
             async with connect(link) as second:
                 await second.send(json.dumps(greeting))
                 assert json.loads(await second.recv())["kind"] == "welcome"
-                while True:
-                    frame = json.loads(await second.recv())
-                    assert frame["kind"] == "state"
-                    if frame["record"]["tasks"]:
-                        assert (
-                            frame["record"]["tasks"][0]["task"]["taskId"]
-                            == task["taskId"]
-                        )
-                        break
+                assert json.loads(await second.recv()) == {
+                    "kind": "state",
+                    "record": {
+                        "wantedOrder": [task["taskId"]],
+                        "tasks": [
+                            {
+                                "task": {
+                                    "taskId": task["taskId"],
+                                    "command": {"name": "land"},
+                                    "state": "pending",
+                                },
+                                "requests": {},
+                            }
+                        ],
+                        "settings": [],
+                    },
+                }
 
     asyncio.run(asyncio.wait_for(scenario(), 30))
 

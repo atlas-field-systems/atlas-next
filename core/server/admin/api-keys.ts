@@ -20,7 +20,8 @@ export class ApiKeys {
       CREATE TABLE IF NOT EXISTS revoked_config (id TEXT PRIMARY KEY);
       CREATE TEMP TABLE configured (id TEXT PRIMARY KEY);
       CREATE TEMP VIEW active AS SELECT id, name FROM issued UNION ALL
-      SELECT id, 'Configured key' FROM configured WHERE id NOT IN (SELECT id FROM revoked_config)`);
+      SELECT id, 'Configured key' FROM configured
+      WHERE id NOT IN (SELECT id FROM revoked_config) AND id NOT IN (SELECT id FROM issued)`);
     const insert = this.db.prepare('INSERT OR IGNORE INTO configured VALUES (?)');
     for (const key of configured) if (key) insert.run(fingerprint(key));
   }
@@ -48,12 +49,25 @@ export class ApiKeys {
     this.db.prepare('INSERT INTO issued VALUES (?, ?)').run(id, name);
     return { id, name, key };
   }
+  transaction<T>(workSync: () => T): T {
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const result = workSync();
+      this.db.exec('COMMIT');
+      return result;
+    } catch (error) {
+      if (this.db.isTransaction) this.db.exec('ROLLBACK');
+      throw error;
+    }
+  }
   // A key can be both issued and configured, so revoking removes it from both sources.
   revoke(id: string) {
-    const issued = this.db.prepare('DELETE FROM issued WHERE id = ?').run(id).changes;
-    const configured = this.db.prepare(`INSERT OR IGNORE INTO revoked_config
-      SELECT id FROM configured WHERE id = ?`).run(id).changes;
-    return Boolean(issued || configured);
+    return this.transaction(() => {
+      const issued = this.db.prepare('DELETE FROM issued WHERE id = ?').run(id).changes;
+      const configured = this.db.prepare(`INSERT OR IGNORE INTO revoked_config
+        SELECT id FROM configured WHERE id = ?`).run(id).changes;
+      return Boolean(issued || configured);
+    });
   }
   close() { this.db.close(); }
 }

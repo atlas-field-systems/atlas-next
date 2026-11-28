@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import { WebSocket } from 'ws';
 import { protocolVersion } from '@atlas/protocol';
 import { execFileSync } from 'node:child_process';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
-import { readFileSync } from 'node:fs';
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { request } from 'node:https';
 import { after, type TestContext } from 'node:test';
 import { startCore } from '../index.ts';
@@ -80,9 +80,26 @@ after(async () => {
   for (const dir of temporaryDirs) await rm(dir, { recursive: true, force: true });
 });
 
+export async function createTestDirectory(prefix: string) {
+  const dir = await mkdtemp(join(tmpdir(), prefix));
+  temporaryDirs.push(dir);
+  return dir;
+}
+
+async function retainCoreLogs(t: TestContext, eventLog: string) {
+  const destination = process.env.ATLAS_TEST_ARTIFACT_DIR;
+  if (!destination || !existsSync(eventLog)) return;
+  await mkdir(destination, { recursive: true });
+  const dir = await mkdtemp(join(destination, 'core-test-'));
+  const file = t.filePath && relative(process.cwd(), t.filePath);
+  await writeFile(join(dir, 'manifest.json'), JSON.stringify({ test: t.fullName, file }, null, 2) + '\n');
+  await copyFile(eventLog, join(dir, 'events.jsonl'));
+  const diagnostic = join(dirname(eventLog), 'diagnostic.log');
+  if (existsSync(diagnostic)) await copyFile(diagnostic, join(dir, 'diagnostic.log'));
+}
+
 export async function startTestCore(t: TestContext, existingDir?: string, additionalKeys: readonly string[] = [], gatewayContactTimeoutMs?: number) {
-  const dataDir = existingDir ?? await mkdtemp(join(tmpdir(), 'atlas-'));
-  if (!existingDir) temporaryDirs.push(dataDir);
+  const dataDir = existingDir ?? await createTestDirectory('atlas-');
   const keyFile = join(dataDir, 'key.pem');
   const certFile = join(dataDir, 'cert.pem');
   execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
@@ -94,18 +111,22 @@ export async function startTestCore(t: TestContext, existingDir?: string, additi
     host: '127.0.0.1', port: 0 });
   const close = () => !server.listening ? Promise.resolve() : new Promise<void>((resolve, reject) =>
     server.close(error => error ? reject(error) : resolve()));
-  t.after(close);
+  t.after(async () => {
+    await close();
+    await retainCoreLogs(t, server.eventLog);
+  });
   const address = server.address();
   if (!address || typeof address === 'string') throw new Error('Expected TCP address');
   const url = new URL('https://127.0.0.1:' + address.port);
-  function client(key: string | null = apiKey, { programVersion = protocolVersion, session = '', gatewayId }: {
-    programVersion?: string; session?: string; gatewayId?: string;
+  function client(key: string | null = apiKey, { programVersion = protocolVersion, session = '', gatewayId, pluginId }: {
+    programVersion?: string; session?: string; gatewayId?: string; pluginId?: string;
   } = {}) {
     function call(path: string, method: string, record?: unknown, assetVersion = protocolVersion, replayKey?: string) {
       return new Promise<{ status: number | undefined; body: unknown }>((resolve, reject) => {
         const req = request(new URL(path, url), { method, ca: cert,
           headers: { ...(replayKey && { 'idempotency-key': replayKey }), ...(key === null ? {} : { authorization: 'Bearer ' + key }),
             ...(gatewayId === undefined ? {} : { 'atlas-gateway-id': gatewayId }),
+            ...(pluginId === undefined ? {} : { 'atlas-plugin-id': pluginId }),
             ...(session ? { 'x-atlas-session': session } : {}), 'atlas-protocol-version': programVersion, 'atlas-asset-protocol-version': assetVersion } }, res => {
           let body = '';
           res.setEncoding('utf8').on('data', chunk => { body += chunk; }).on('error', reject);

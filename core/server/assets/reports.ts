@@ -1,6 +1,6 @@
 import type { GatewayContact, GatewayId } from './contact.ts';
 import type { Route } from '../http/routing.ts';
-import { randomUUID } from 'node:crypto';
+import type { Observations } from '../observations/observations.ts';
 import { validate } from '@atlas/protocol';
 
 interface Asset {
@@ -9,18 +9,14 @@ interface Asset {
   reports: { position?: unknown; battery?: unknown; settings?: Record<string, unknown> };
 }
 
-interface Observation {
-  observationId: string;
-  assetId: string;
-  payload: unknown;
-}
-
 export class AssetPicture {
-  private readonly observationRecords = new Map<string, Observation>();
-  readonly observations: ReadonlyMap<string, Observation> = this.observationRecords;
   private readonly contact: GatewayContact;
+  private readonly observations: Observations;
 
-  constructor(contact: GatewayContact) { this.contact = contact; }
+  constructor(contact: GatewayContact, observations: Observations) {
+    this.contact = contact;
+    this.observations = observations;
+  }
 
   private readonly assets = new Map<string, { asset: Asset; gatewayId: GatewayId; reportedContact: boolean | null }>();
 
@@ -83,16 +79,11 @@ export class AssetPicture {
     if (!asset.description.reports.includes(kind) || (kind !== 'setting' && kind !== 'position' && kind !== 'battery' && kind !== 'observation')) {
       return { status: 400, body: { error: 'Unsupported report kind' } };
     }
+    if (kind === 'observation') return this.observations.record({ assetId }, payload);
     const reasons = validate(kind, payload);
     if (reasons.length) return { status: 400, body: { reasons } };
     const event = { type: 'report', assetId, kind, payload };
-    if (kind === 'observation') {
-      const observationEvent = { ...event, observationId: randomUUID() };
-      append(observationEvent);
-      const { type: _type, kind: _kind, ...observation } = observationEvent;
-      this.observationRecords.set(observation.observationId, observation);
-      return { status: 201, body: { observationId: observation.observationId } };
-    } else if (kind === 'setting') {
+    if (kind === 'setting') {
       if (!payload || typeof payload !== 'object' || !('name' in payload) || typeof payload.name !== 'string' ||
           !asset.description.settings.includes(payload.name) || !('value' in payload)) {
         return { status: 400, body: { error: 'Undeclared Asset setting' } };

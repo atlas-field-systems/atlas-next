@@ -11,6 +11,10 @@ test('gateway reports update only the declared Asset capabilities', async t => {
   const path = '/assets/' + body.assetId + '/reports/';
   const position = { latitude: 45, longitude: -90, altitude: 250, heading: 180 };
   assert.equal((await gateway.call(path + 'position', 'POST', position)).status, 201);
+  for (const heading of [-0.001, 360, 360.001]) {
+    assert.equal((await gateway.call(path + 'position', 'POST', { ...position, heading })).status, 400);
+  }
+  assert.equal((await gateway.call(path + 'contact', 'POST', {})).status, 400);
   for (const value of [true, false]) {
     assert.equal((await gateway.call(path + 'setting', 'POST', { name: 'pause', value })).status, 201);
   }
