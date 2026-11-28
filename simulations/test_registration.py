@@ -126,10 +126,14 @@ def test_live_gateway_rejoins_restarted_core(tmp_path):
                     ssl=ssl.create_default_context(cafile=tmp_path / "cert.pem"),
                     additional_headers={"atlas-protocol-version": VERSION},
                 ) as events:
+                    registrations = []
                     async for message in events:
                         event = json.loads(message)
+                        if event.get("type") == "registration":
+                            registrations.append(event["assetId"])
                         if event.get("kind") == "battery":
                             assert event["payload"] == {"percent": 34}
+                            assert registrations == [returned["assetId"]]
                             break
                     else:
                         raise AssertionError("Missing fresh-run report")
