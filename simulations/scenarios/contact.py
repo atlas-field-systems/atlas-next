@@ -35,8 +35,8 @@ async def contact(run, timeout=30):
         )
         await expect_value(
             operator,
-            path,
-            lambda rows: rows[0]["task"]["state"],
+            f"/tasks/{task_id}",
+            lambda row: row["task"]["state"],
             "running",
             name="task starts running",
         )

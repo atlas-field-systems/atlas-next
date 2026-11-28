@@ -19,16 +19,15 @@ async def new_id(operator, before, report_battery):
     # a distinctive report from this socket before sending any Commands.
     deadline = asyncio.timeout(8)
     try:
-        async with operator.events() as events, deadline:
+        async with deadline, operator.picture_updates() as next_picture:
             percent = await report_battery()
-            async for message in events:
-                event = json.loads(message)
-                if (
-                    event.get("kind") == "battery"
-                    and event.get("payload") == {"percent": percent}
-                    and event.get("assetId") in created
-                ):
-                    return event["assetId"]
+            while True:
+                picture = await next_picture()
+                for asset in picture["assets"]:
+                    if asset["assetId"] in created and asset["reports"].get(
+                        "battery"
+                    ) == {"percent": percent}:
+                        return asset["assetId"]
     except TimeoutError:
         if not deadline.expired():
             raise
