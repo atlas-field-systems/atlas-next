@@ -40,6 +40,35 @@ def test_gateway_shows_live_fieldlink_and_asset(tmp_path):
                     await socket.send(json.dumps(frame))
                     assert json.loads(await socket.recv())["kind"] == "welcome"
                     assert json.loads(await socket.recv())["kind"] == "state"
+                    file.write_text("{")
+                    child.stdin.write(b"3\n")
+                    await child.stdout.readuntil(b"Cannot read saved settings")
+                    child.stdin.write(b"1\n")
+                    await child.stdout.readuntil(f"in contact {url}".encode())
+                    await child.stdout.readuntil(
+                        f"IP: listening on 127.0.0.1:{port}".encode()
+                    )
+                    await socket.send(
+                        json.dumps(
+                            {
+                                "kind": "report",
+                                "record": {
+                                    "kind": "battery",
+                                    "payload": {"percent": 71},
+                                },
+                            }
+                        )
+                    )
+                    operator = Operator(
+                        url, ssl.create_default_context(cafile=tmp_path / "cert.pem")
+                    )
+                    await operator.expect(
+                        "connected Asset can still report",
+                        lambda p: (
+                            p["assets"][0]["reports"].get("battery") == {"percent": 71}
+                        ),
+                        timeout=5,
+                    )
                     child.stdin.write(b"2\n")
                     await child.stdout.readuntil(
                         b"quad-1 | IP | quadcopter | in contact"
@@ -47,9 +76,6 @@ def test_gateway_shows_live_fieldlink_and_asset(tmp_path):
                     await child.stdout.readuntil(b"Tasks (last known): none")
                 await child.stdout.readuntil(
                     b"quad-1 | IP | quadcopter | out of contact"
-                )
-                operator = Operator(
-                    url, ssl.create_default_context(cafile=tmp_path / "cert.pem")
                 )
                 asset = (await operator.picture())["assets"][0]["assetId"]
                 task = await operator.send_task(asset, {"name": "land"})

@@ -106,3 +106,42 @@ def test_live_registration(tmp_path):
             )
 
     asyncio.run(check())
+
+
+def test_picture_refresh_keeps_selected_asset_visible():
+    from tui import ScenarioScreen
+
+    async def check():
+        async with Simulator().run_test(size=(90, 32)) as pilot:
+            screen = ScenarioScreen("registration", {})
+            await pilot.app.push_screen(screen)
+            screen.show_board(True)
+            assets = [
+                {
+                    "assetId": f"asset-{i}",
+                    "description": {"type": "sensor"},
+                    "inContact": True,
+                    "reports": {},
+                }
+                for i in range(40)
+            ]
+            screen.picture({"assets": assets})
+            table = screen.query_one("#assets", DataTable)
+            table.focus()
+            table.move_cursor(row=39)
+            await pilot.pause()
+            assert table.get_row_at(table.cursor_row)[0] == "asset-39"
+            scroll_y = table.scroll_y
+            assert scroll_y > 0
+            assets[-1]["reports"] = {"battery": {"percent": 80}}
+            screen.picture({"assets": assets})
+            await pilot.pause()
+            selected = table.get_row_at(table.cursor_row)
+            assert table.scroll_y == scroll_y
+            assert selected[0] == "asset-39"
+            assert selected[3] == '{"battery": {"percent": 80}}'
+            assert (
+                table.scroll_y <= table.cursor_row < table.scroll_y + table.size.height
+            )
+
+    asyncio.run(check())

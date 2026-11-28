@@ -2,6 +2,7 @@ import { readSettings } from './settings.ts';
 import { terminal } from './terminal.ts';
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
+import { once } from 'node:events';
 import { coreFetch, outbox, unavailable, UnknownGateway } from './outbox.ts';
 import { taskSync, type AssetState } from './task-sync.ts';
 import { startIp } from './ip.ts';
@@ -72,6 +73,7 @@ export async function runGateway(file: string, interactive: boolean) {
     return id;
   }
   const contacts = new Set<string>();
+  const stateAvailable = new EventTarget();
   const cached = new Map<string, AssetState>();
   const receivers = new Map<string, (value: AssetState) => void>();
   const watches = new Map<string, AbortController>();
@@ -119,8 +121,11 @@ export async function runGateway(file: string, interactive: boolean) {
       for (const controller of watches.values()) controller.abort();
       watches.clear();
       cached.clear();
+      attempts.clear();
       for (const [identity, asset] of assets) {
-        attempts.set(identity, { key: crypto.randomUUID(), description: asset.description });
+        // An out-of-contact Asset supplies its current description when it first joins this run.
+        if (contacts.has(identity)) attempts.set(identity, { key: crypto.randomUUID(), description: asset.description });
+        else assets.delete(identity);
       }
       save();
     }
@@ -174,17 +179,20 @@ export async function runGateway(file: string, interactive: boolean) {
     }
   }
   function watch(identity: string, assetId: string) {
-    if (watches.has(identity)) return;
+    const existing = watches.get(identity);
+    if (existing) return existing.signal;
     const controller = new AbortController();
     watches.set(identity, controller);
     subscribe(assetId, next => {
       cached.set(identity, next);
+      stateAvailable.dispatchEvent(new Event(assetId));
       receivers.get(identity)?.(next);
       event(identity + ' state synchronized');
     }, controller.signal);
+    return controller.signal;
   }
   for (const [identity, asset] of assets) watch(identity, asset.assetId);
-  startIp(host, port, secret, toleranceMs, async (linkIdentity, description, version) => {
+  startIp(host, port, secret, toleranceMs, async (linkIdentity, description, version, signal) => {
     if (version !== protocolVersion) {
       return [`Asset Protocol version mismatch: expected ${protocolVersion}, received ${typeof version === 'string' ? version : '(missing)'}`];
     }
@@ -205,7 +213,10 @@ export async function runGateway(file: string, interactive: boolean) {
       throw new Error('Core run changed');
     }
     if (state.gatewayId !== run) throw new Error('Core run changed');
-    watch(linkIdentity, assetId);
+    const watchSignal = watch(linkIdentity, assetId);
+    if (!cached.has(linkIdentity)) {
+      await once(stateAvailable, assetId, { signal: AbortSignal.any([signal, watchSignal]) });
+    }
   }, async (identity, inContact) => {
     const asset = assets.get(identity);
     if (!asset) throw new Error('Unknown Asset');

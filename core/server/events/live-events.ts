@@ -4,7 +4,7 @@ import type { Server } from 'node:https';
 import { STATUS_CODES } from 'node:http';
 import { WebSocket, WebSocketServer } from 'ws';
 import { versionMismatch } from '../http/version.ts';
-import type { GatewayContact } from '../assets/contact.ts';
+import type { GatewayContact, GatewayId } from '../assets/contact.ts';
 
 import type { createEventTickets } from './event-tickets.ts';
 const maxBacklogBytes = 2 * 1024 * 1024;
@@ -17,11 +17,15 @@ export function createEventLog(path: string, active: (id: string) => boolean | u
   // The one-based line number is stable for the lifetime of this run's log.
   const eventLogEntries: string[] = [];
   const sockets = new WebSocketServer({ noServer: true });
+  const stateStreams = new Map<WebSocket, { send: Map<string, () => void>; writing: Set<{ bytes: number }> }>();
   const identities = new WeakMap<WebSocket, { id: string; sessionActive?: () => boolean }>();
   // During replay, new live frames wait in the shared log behind the saved cursor.
   const replays = new WeakMap<WebSocket, { liveBytes: number }>();
   function enforceBacklogLimit(client: WebSocket) {
-    if (client.bufferedAmount + (replays.get(client)?.liveBytes ?? 0) > maxBacklogBytes) client.terminate();
+    // A full Asset state can exceed the backlog limit by itself.
+    const firstState = stateStreams.get(client)?.writing.values().next().value;
+    const backlog = Math.max(0, client.bufferedAmount - (firstState?.bytes ?? 0));
+    if (backlog + (replays.get(client)?.liveBytes ?? 0) > maxBacklogBytes) client.terminate();
   }
   function authorized(client: WebSocket, delivery = false) {
     const identity = identities.get(client);
@@ -36,6 +40,9 @@ export function createEventLog(path: string, active: (id: string) => boolean | u
     return JSON.stringify({ ...JSON.parse(line), cursor: runId + "." + cursor });
   }
   return {
+    stateChanged(assetId: string) {
+      for (const stream of stateStreams.values()) stream.send.get(assetId)?.();
+    },
     append(...events: object[]) {
       const lines = events.map(event => JSON.stringify(event));
       if (failed) throw new Error('Event log is closed');
@@ -74,7 +81,7 @@ export function createEventLog(path: string, active: (id: string) => boolean | u
         if (identities.get(client)?.id === id) client.terminate();
       }
     },
-    attach(server: Server, timeoutMs: number, consumeTicket: ReturnType<typeof createEventTickets>['consume'], authenticate: (header?: string) => string | undefined, contact: GatewayContact, recheckDownloads: () => void) {
+    attach(server: Server, timeoutMs: number, consumeTicket: ReturnType<typeof createEventTickets>['consume'], authenticate: (header?: string) => string | undefined, contact: GatewayContact, recheckDownloads: () => void, readState: (assetId: string, gatewayId: GatewayId) => object | undefined) {
       const timer = setInterval(() => {
         recheckDownloads();
         for (const client of sockets.clients) {
@@ -136,6 +143,29 @@ export function createEventLog(path: string, active: (id: string) => boolean | u
             catch { client.terminate(); }
           };
           client.on('ping', heartbeat).on('pong', heartbeat);
+          if (gatewayId) {
+            const stream = { send: new Map<string, () => void>(), writing: new Set<{ bytes: number }>() };
+            stateStreams.set(client, stream);
+            client.once('close', () => stateStreams.delete(client));
+            client.on('message', data => {
+              const assetId = data.toString();
+              const sendState = () => {
+                if (client.readyState !== WebSocket.OPEN || !authorized(client, true)) return;
+                const state = readState(assetId, gatewayId) ?? null;
+                const frame = JSON.stringify({ type: 'assetState', assetId, state });
+                enforceBacklogLimit(client);
+                if (client.readyState !== WebSocket.OPEN) return;
+                const write = { bytes: Buffer.byteLength(frame) };
+                stream.writing.add(write);
+                client.send(frame, error => {
+                  stream.writing.delete(write);
+                  if (error) client.terminate();
+                });
+                if (state) stream.send.set(assetId, sendState);
+              };
+              sendState();
+            });
+          }
           const snapshot = eventLogEntries.length;
           if (cursor === snapshot) return;
           const replay = { liveBytes: 0 };

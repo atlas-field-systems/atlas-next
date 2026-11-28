@@ -4,7 +4,6 @@ import random
 from contextlib import asynccontextmanager
 from uuid import uuid4
 
-from operator_client import FailedExpectation
 from simulated_asset import simulated_asset
 
 
@@ -19,17 +18,22 @@ async def new_id(operator, before, send_report):
     # Concurrent registrations hide which ID belongs to this socket. Match a
     # distinctive simulated reading in Core's log before sending any Commands.
     percent = random.uniform(50, 100)
-    async with operator.events() as events, asyncio.timeout(8):
-        await send_report({"kind": "battery", "payload": {"percent": percent}})
-        async for message in events:
-            event = json.loads(message)
-            if (
-                event.get("kind") == "battery"
-                and event.get("payload") == {"percent": percent}
-                and event.get("assetId") in created
-            ):
-                return event["assetId"]
-    raise FailedExpectation("Core did not identify the newly registered Asset")
+    deadline = asyncio.timeout(8)
+    try:
+        async with operator.events() as events, deadline:
+            await send_report({"kind": "battery", "payload": {"percent": percent}})
+            async for message in events:
+                event = json.loads(message)
+                if (
+                    event.get("kind") == "battery"
+                    and event.get("payload") == {"percent": percent}
+                    and event.get("assetId") in created
+                ):
+                    return event["assetId"]
+    except TimeoutError:
+        if not deadline.expired():
+            raise
+    operator.check("Core did not identify the newly registered Asset", False)
 
 
 async def socket_asset_id(operator, before, socket):

@@ -5,7 +5,16 @@ from contextlib import AsyncExitStack
 
 from websockets.asyncio.client import connect
 
-from scenario import VERSION, core, gateway, hello, picture, registration, run
+from scenario import (
+    VERSION,
+    core,
+    gateway,
+    handshake,
+    hello,
+    picture,
+    registration,
+    run,
+)
 
 
 def test_quadcopter_registers():
@@ -46,18 +55,25 @@ def test_version_refused_without_core(tmp_path):
     asyncio.run(asyncio.wait_for(scenario(), 30))
 
 
-def test_headless_registers_saved_assets_in_fresh_run(tmp_path):
+def test_returning_asset_can_change_its_description_between_runs(tmp_path):
     async def scenario():
         async with core(tmp_path) as url, gateway(tmp_path, url) as link:
             await registration(url, link, tmp_path)
             (original,) = picture(url, tmp_path)["assets"]
         async with core(tmp_path) as url, gateway(tmp_path, url) as link:
+            updated = json.loads(hello())
+            updated["record"]["description"]["commands"] = ["land"]
+            async with connect(link) as returning:
+                await handshake(returning, json.dumps(updated))
             (fresh,) = picture(url, tmp_path)["assets"]
             assert fresh["assetId"] != original["assetId"]
-            assert fresh["description"] == original["description"]
-            await registration(url, link, tmp_path)
-            (returned,) = picture(url, tmp_path)["assets"]
-            assert returned["assetId"] == fresh["assetId"]
+            assert fresh["description"] == updated["record"]["description"]
+            async with connect(link) as changed_again:
+                await changed_again.send(hello())
+                assert json.loads(await changed_again.recv()) == {
+                    "kind": "error",
+                    "record": {"reasons": ["Asset description changed"]},
+                }
 
     asyncio.run(asyncio.wait_for(scenario(), 30))
 
@@ -91,10 +107,10 @@ def test_live_gateway_rejoins_restarted_core(tmp_path):
             async with process("simulations/open-core.mjs", tmp_path, str(port)):
                 while True:
                     assets = picture(url, tmp_path)["assets"]
-                    if {a["inContact"] for a in assets} == {True, False}:
+                    if [a["inContact"] for a in assets] == [True]:
                         break
                     await asyncio.sleep(0.05)
-                returned = next(asset for asset in assets if asset["inContact"])
+                (returned,) = assets
                 assert returned["assetId"] != original["assetId"]
                 assert returned["description"] == original["description"]
                 await socket.send(
@@ -110,10 +126,14 @@ def test_live_gateway_rejoins_restarted_core(tmp_path):
                     ssl=ssl.create_default_context(cafile=tmp_path / "cert.pem"),
                     additional_headers={"atlas-protocol-version": VERSION},
                 ) as events:
+                    registrations = []
                     async for message in events:
                         event = json.loads(message)
+                        if event.get("type") == "registration":
+                            registrations.append(event["assetId"])
                         if event.get("kind") == "battery":
                             assert event["payload"] == {"percent": 34}
+                            assert registrations == [returned["assetId"]]
                             break
                     else:
                         raise AssertionError("Missing fresh-run report")
