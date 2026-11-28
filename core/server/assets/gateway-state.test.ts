@@ -39,15 +39,16 @@ test('a gateway receives only its own picture and requested setting changes', { 
   const asset = (await gateway.send(assetPath)).body;
   assert.ok(isRecord(asset));
   assert.deepEqual(await stream.next(), {
-    gateways: [], assets: [asset], tasks: [], taskQueues: [(await gateway.send('/task-queues/' + own.assetId)).body],
+    type: 'picture', gateways: [], assets: [asset], tasks: [], taskQueues: [(await gateway.send('/task-queues/' + own.assetId)).body],
     observations: [], geoFeatures: [], objects: []
   });
   const setting = { name: 'pause', value: true };
   for (const record of [foreign, own]) {
     assert.equal((await core.commandInterface.send('/assets/' + record.assetId + '/settings', setting)).status, 202);
   }
-  assert.deepEqual(await stream.next(), { changed: { assets: [{ ...asset, requestedSettings: [{ ...setting, awaitingAsset: true }] }] }, removed: {} });
+  assert.deepEqual(await stream.next(), { type: 'pictureChange',
+    changed: { assets: [{ ...asset, requestedSettings: [{ ...setting, awaitingAsset: true }] }] }, removed: {} });
   await gateway.send(assetPath + '/reports/setting', setting);
-  assert.deepEqual(await stream.next(), { changed: { assets: [{ ...asset, reports: { settings: { pause: true } },
+  assert.deepEqual(await stream.next(), { type: 'pictureChange', changed: { assets: [{ ...asset, reports: { settings: { pause: true } },
     requestedSettings: [{ ...setting, awaitingAsset: false }] }] }, removed: {} });
 });
