@@ -19,7 +19,7 @@ test('gateway reports update only the declared Asset capabilities', async t => {
   const picture = (await gateway.call('/picture', 'GET')).body as {gateways: {gatewayId: string}[]};
   const gatewayId = picture.gateways[0].gatewayId;
   const gatewayRecord = { gatewayId, inContact: true };
-  const assetRecord = { gatewayId, inContact: null, assetId: body.assetId, description,
+  const assetRecord = { requestedSettings: [], gatewayId, inContact: null, assetId: body.assetId, description,
     reports: { position, settings: { pause: false } } };
   assert.partialDeepStrictEqual(picture, { gateways: [gatewayRecord], assets: [assetRecord] });
   for (const [path, id, expected] of [
