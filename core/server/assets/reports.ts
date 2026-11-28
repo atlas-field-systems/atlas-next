@@ -59,7 +59,11 @@ export class AssetPicture {
   }
 
   private view({ asset, gatewayId }: { asset: Asset; gatewayId: GatewayId }) {
-    return { ...asset, gatewayId, inContact: this.inContact(asset.assetId) };
+    const pause = this.requestedPause.get(asset.assetId);
+    const requestedSettings = pause === undefined ? [] : [
+      { name: 'pause', value: pause, awaitingAsset: asset.reports.settings?.pause !== pause }
+    ];
+    return { ...asset, gatewayId, inContact: this.inContact(asset.assetId), requestedSettings };
   }
 
   report(assetId: string, gatewayId: GatewayId, kind: string, payload: unknown, append: (event: object) => void) {

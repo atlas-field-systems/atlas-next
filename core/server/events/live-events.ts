@@ -1,13 +1,20 @@
 import { randomUUID } from 'node:crypto';
 import { appendFileSync, openSync, closeSync, fsyncSync, ftruncateSync } from 'node:fs';
 import type { Server } from 'node:https';
+import type { Duplex } from 'node:stream';
 import { STATUS_CODES } from 'node:http';
 import { WebSocket, WebSocketServer } from 'ws';
 import { versionMismatch } from '../http/version.ts';
+import { pictureChanges, type PictureReader } from './picture.ts';
 import type { GatewayContact, GatewayId } from '../assets/contact.ts';
 
 import type { createEventTickets } from './event-tickets.ts';
 const maxBacklogBytes = 2 * 1024 * 1024;
+
+function rejectUpgrade(socket: Duplex, status: number, error = STATUS_CODES[status], headers = '') {
+  socket.end('HTTP/1.1 ' + status + ' ' + STATUS_CODES[status] +
+    '\r\nConnection: close\r\nContent-Type: application/json\r\n' + headers + '\r\n' + JSON.stringify({ error }));
+}
 
 export function createEventLog(path: string, active: (id: string) => boolean | undefined, stop: () => void) {
   const file = openSync(path, 'a');
@@ -17,14 +24,21 @@ export function createEventLog(path: string, active: (id: string) => boolean | u
   // The one-based line number is stable for the lifetime of this run's log.
   const eventLogEntries: string[] = [];
   const sockets = new WebSocketServer({ noServer: true });
+  sockets.on('wsClientError', (error, socket, request) => {
+    const version = request.headers['sec-websocket-version'];
+    const headers = version === '13' || version === '8' ? '' : 'Sec-WebSocket-Version: 13, 8\r\n';
+    rejectUpgrade(socket, request.method === 'GET' ? 400 : 405, error.message, headers);
+  });
   const stateStreams = new Map<WebSocket, { send: Map<string, () => void>; writing: Set<{ bytes: number }> }>();
+  const pictureStreams = new Map<WebSocket, () => void>();
+  const firstPictureBytes = new WeakMap<WebSocket, number>();
   const identities = new WeakMap<WebSocket, { id: string; sessionActive?: () => boolean }>();
   // During replay, new live frames wait in the shared log behind the saved cursor.
   const replays = new WeakMap<WebSocket, { liveBytes: number }>();
   function enforceBacklogLimit(client: WebSocket) {
-    // A full Asset state can exceed the backlog limit by itself.
+    // A fresh snapshot may itself exceed the backlog budget.
     const firstState = stateStreams.get(client)?.writing.values().next().value;
-    const backlog = Math.max(0, client.bufferedAmount - (firstState?.bytes ?? 0));
+    const backlog = Math.max(0, client.bufferedAmount - (firstPictureBytes.get(client) ?? firstState?.bytes ?? 0));
     if (backlog + (replays.get(client)?.liveBytes ?? 0) > maxBacklogBytes) client.terminate();
   }
   function authorized(client: WebSocket, delivery = false) {
@@ -61,12 +75,17 @@ export function createEventLog(path: string, active: (id: string) => boolean | u
         }
         throw error;
       }
+      // Writes append before updating their in-memory views. Read the committed views
+      // once the synchronous mutation (including a contact timeout) has finished.
+      if (pictureStreams.size) queueMicrotask(() => {
+        for (const update of pictureStreams.values()) update();
+      });
       for (const line of lines) {
         const frame = message(line, eventLogEntries.length + 1);
         eventLogEntries.push(frame);
         const size = Buffer.byteLength(frame);
         for (const client of sockets.clients) {
-          if (client.readyState !== WebSocket.OPEN || !authorized(client, true)) continue;
+          if (pictureStreams.has(client) || client.readyState !== WebSocket.OPEN || !authorized(client, true)) continue;
           const replay = replays.get(client);
           if (replay) replay.liveBytes += size;
           else client.send(frame);
@@ -81,7 +100,7 @@ export function createEventLog(path: string, active: (id: string) => boolean | u
         if (identities.get(client)?.id === id) client.terminate();
       }
     },
-    attach(server: Server, timeoutMs: number, consumeTicket: ReturnType<typeof createEventTickets>['consume'], authenticate: (header?: string) => string | undefined, contact: GatewayContact, recheckDownloads: () => void, readState: (assetId: string, gatewayId: GatewayId) => object | undefined) {
+    attach(server: Server, timeoutMs: number, consumeTicket: ReturnType<typeof createEventTickets>['consume'], authenticate: (header?: string) => string | undefined, contact: GatewayContact, recheckDownloads: () => void, readPicture: PictureReader, readState: (assetId: string, gatewayId: GatewayId) => object | undefined) {
       const timer = setInterval(() => {
         recheckDownloads();
         for (const client of sockets.clients) {
@@ -97,9 +116,7 @@ export function createEventLog(path: string, active: (id: string) => boolean | u
         return close(callback);
       };
       server.on('upgrade', (req, socket, head) => {
-        const reject = (status: number, error = STATUS_CODES[status]) =>
-          socket.end('HTTP/1.1 ' + status + ' ' + STATUS_CODES[status] +
-            '\r\nConnection: close\r\nContent-Type: application/json\r\n\r\n' + JSON.stringify({ error }));
+        const reject = (status: number, error?: string) => rejectUpgrade(socket, status, error);
         if (!server.listening) return reject(503);
         const [path, query] = (req.url ?? '').split(/\?(.*)/s);
         const params = new URLSearchParams(query);
@@ -129,7 +146,10 @@ export function createEventLog(path: string, active: (id: string) => boolean | u
         const header = req.headers['atlas-gateway-id'];
         const gatewayId = contact.identify(header);
         if (header !== undefined && !gatewayId) return reject(404, 'Unknown gateway');
+        const stream = params.get('stream') ?? 'events';
+        if (stream !== 'picture' && stream !== 'events') return reject(400, 'Unknown stream');
         const after = params.get('after');
+        if (stream === 'picture' && after !== null) return reject(400, 'Picture streams have no cursor');
         const saved = after?.match(/^([a-f0-9-]+)\.(\d+)$/);
         if (after && after !== '0' && saved?.[1] !== runId) return reject(409, 'Cursor is invalid for this run. Replay with after=0.');
         const cursor = after === null ? eventLogEntries.length : Number(saved?.[2] ?? after);
@@ -143,6 +163,25 @@ export function createEventLog(path: string, active: (id: string) => boolean | u
             catch { client.terminate(); }
           };
           client.on('ping', heartbeat).on('pong', heartbeat);
+          if (stream === 'picture') {
+            const changes = pictureChanges();
+            const initial = readPicture(gatewayId);
+            changes(initial);
+            const frame = JSON.stringify(initial);
+            firstPictureBytes.set(client, Buffer.byteLength(frame));
+            client.send(frame, error => {
+              firstPictureBytes.delete(client);
+              if (error) client.terminate();
+            });
+            pictureStreams.set(client, () => {
+              if (client.readyState !== WebSocket.OPEN || !authorized(client, true)) return;
+              const delta = changes(readPicture(gatewayId));
+              if (delta) client.send(JSON.stringify(delta));
+              enforceBacklogLimit(client);
+            });
+            client.once('close', () => pictureStreams.delete(client));
+            return;
+          }
           if (gatewayId) {
             const stream = { send: new Map<string, () => void>(), writing: new Set<{ bytes: number }>() };
             stateStreams.set(client, stream);

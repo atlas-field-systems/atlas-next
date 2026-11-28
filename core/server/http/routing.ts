@@ -1,3 +1,4 @@
+import { STATUS_CODES } from 'node:http';
 import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http';
 import type { GatewayContact, GatewayId } from '../assets/contact.ts';
 import { versionMismatch } from './version.ts';
@@ -66,6 +67,11 @@ export function dispatch(routes: Route[], authenticate: (header?: string) => str
   return async (req, res) => {
     const reply: Reply = (status, body) => {
       if (status === 204) { res.writeHead(204).end(); return; }
+      if (status >= 300) {
+        const details = typeof body === 'object' && body !== null ? body : {};
+        const error = 'error' in details && typeof details.error === 'string' ? details.error : STATUS_CODES[status] ?? 'Request failed';
+        body = 'reasons' in details ? { error, reasons: details.reasons } : { error };
+      }
       res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
     };
     try {

@@ -25,6 +25,33 @@ test('the owning gateway can recover outstanding requests in one read', async t 
   assert.equal((await other.send(path + '/state')).status, 403);
 });
 
+test('a gateway receives only its own picture and requested setting changes', { timeout: 5000 }, async t => {
+  const core = await startTestCore(t);
+  const gateway = await core.registerGateway();
+  const other = await core.registerGateway();
+  const description = { type: 'rover', reports: ['setting'], settings: ['pause'], commands: [] };
+  const own = (await gateway.register({ description })).body;
+  const foreign = (await other.register({ description })).body;
+  assert.ok(isRecord(own) && typeof own.assetId === 'string');
+  assert.ok(isRecord(foreign) && typeof foreign.assetId === 'string');
+  const stream = await core.liveEvents(t, undefined, { ...gateway, stream: 'picture' });
+  const assetPath = '/assets/' + own.assetId;
+  const asset = (await gateway.send(assetPath)).body;
+  assert.ok(isRecord(asset));
+  assert.deepEqual(await stream.next(), {
+    gateways: [], assets: [asset], tasks: [], taskQueues: [(await gateway.send('/task-queues/' + own.assetId)).body],
+    observations: [], geoFeatures: [], objects: []
+  });
+  const setting = { name: 'pause', value: true };
+  for (const record of [foreign, own]) {
+    assert.equal((await core.commandInterface.send('/assets/' + record.assetId + '/settings', setting)).status, 202);
+  }
+  assert.deepEqual(await stream.next(), { changed: { assets: [{ ...asset, requestedSettings: [{ ...setting, awaitingAsset: true }] }] }, removed: {} });
+  await gateway.send(assetPath + '/reports/setting', setting);
+  assert.deepEqual(await stream.next(), { changed: { assets: [{ ...asset, reports: { settings: { pause: true } },
+    requestedSettings: [{ ...setting, awaitingAsset: false }] }] }, removed: {} });
+});
+
 test('a gateway can subscribe only to its own full Asset states', { timeout: 5000 }, async t => {
   const core = await startTestCore(t);
   const gateway = await core.registerGateway();

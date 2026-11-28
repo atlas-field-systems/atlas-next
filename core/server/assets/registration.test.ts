@@ -98,7 +98,7 @@ test('registration returns the validator reasons for missing and unknown Asset t
     const registration = { description: invalid };
     const reasons = validate('registration', registration);
     assert.ok(reasons.length);
-    assert.deepEqual(await gateway.register(registration), { status: 400, body: { reasons } });
+    assert.deepEqual(await gateway.register(registration), { status: 400, body: { error: 'Bad Request', reasons } });
   }
   assert.partialDeepStrictEqual((await core.commandInterface.send('/picture')).body, { assets: [] });
 });
