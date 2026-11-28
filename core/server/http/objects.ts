@@ -21,10 +21,11 @@ type IdentifyPlugin = (header: string | string[] | undefined) => string | undefi
 async function handleObject({ req, res, apiKey, gatewayId, requireKey, append, reply, diagnostic }: Context,
   dir: string, objects: Map<string, ObjectRecord>, identifyPlugin: IdentifyPlugin) {
   // Classify the same raw path as the dispatcher before interpreting the query.
-  const [pathname, query] = (req.url ?? '/').split(/\?(.*)/s);
+  const target = req.url ?? '/';
+  const [pathname] = target.split('?', 1);
   if (pathname === '/objects') {
     if (req.method !== 'POST') return reply(405, {});
-    const name = new URLSearchParams(query).get('name');
+    const name = new URL(target, 'https://localhost').searchParams.get('name');
     if (!name) return reply(400, undefined);
     const pluginId = identifyPlugin(req.headers['atlas-plugin-id']);
     mkdirSync(dir, { recursive: true });
