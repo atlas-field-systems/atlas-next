@@ -15,3 +15,6 @@ dev = ["ruff", "pytest", "pyright"]
 [tool.pyright]
 venvPath = "."
 venv = ".venv"
+
+[tool.pytest.ini_options]
+markers = ["scenario(name): identifies the Scenario exercised by this test"]

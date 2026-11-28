@@ -6,21 +6,27 @@ import pytest
 from websockets.asyncio.client import connect
 
 from operator_client import FailedExpectation
-from runner import execute, load
+from runner import execute
 from scenario import handshake, hello
 from scenarios._tasks import ids, socket_asset_id
+from scenarios.asset_types import asset_types
+from scenarios.command_overrides import command_overrides
+from scenarios.fixed_wing import fixed_wing
 
 
+@pytest.mark.scenario(asset_types.__name__)
 def test_asset_types():
-    asyncio.run(execute(load("asset_types"), {}))
+    asyncio.run(execute(asset_types, {}))
 
 
+@pytest.mark.scenario(fixed_wing.__name__)
 def test_fixed_wing():
-    asyncio.run(execute(load("fixed_wing"), {}))
+    asyncio.run(execute(fixed_wing, {}))
 
 
+@pytest.mark.scenario(command_overrides.__name__)
 def test_command_overrides():
-    asyncio.run(execute(load("command_overrides"), {}))
+    asyncio.run(execute(command_overrides, {}))
 
 
 def test_concurrent_registrations_identify_each_socket():

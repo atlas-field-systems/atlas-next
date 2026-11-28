@@ -14,7 +14,10 @@ test('Core serves authenticated HTTPS from Compose and stops on request', async 
   try {
     execFileSync('docker', ['info'], { stdio: 'ignore' });
     execFileSync('docker', ['compose', 'version'], { stdio: 'ignore' });
-  } catch { return t.skip('Requires a reachable Docker daemon and Docker Compose v2'); }
+  } catch (error) {
+    if (process.env.CI) throw error;
+    return t.skip('Requires a reachable Docker daemon and Docker Compose v2');
+  }
   const dir = mkdtempSync(join(tmpdir(), 'atlas-tui-'));
   const atlas = new Installation(dir, 0);
   t.after(() => { try { atlas.down(); } finally { rmSync(dir, { recursive: true, force: true }); } });
