@@ -37,6 +37,33 @@ def test_named_failure_on_live_endpoints(tmp_path):
     asyncio.run(run())
 
 
+def test_default_expectation_waits_past_a_pre_write_picture(tmp_path):
+    import ssl
+
+    from operator_client import Operator
+
+    async def run():
+        async with core(tmp_path) as url:
+            operator = Operator(
+                url, ssl.create_default_context(cafile=tmp_path / "cert.pem")
+            )
+            async with operator.watch_picture():
+                await operator.expect("initially empty", lambda p: not p["gateways"])
+                async with operator.picture_updates() as updates:
+                    # The first buffered picture predates the acknowledged write.
+                    created = await operator.request("/gateways/registrations", {})
+                    picture = await operator.expect(
+                        "registered gateway",
+                        lambda p: bool(p["gateways"]),
+                        updates=updates,
+                    )
+                    assert isinstance(created, dict)
+                    assert isinstance(picture, dict)
+                    assert picture["gateways"][0]["gatewayId"] == created["gatewayId"]
+
+    asyncio.run(run())
+
+
 def test_bounded_expectation_reports_name_on_timeout(tmp_path):
     import ssl
 
@@ -63,6 +90,73 @@ def test_bounded_expectation_reports_name_on_timeout(tmp_path):
     asyncio.run(run())
 
 
+def test_scenario_switches_to_event_evidence_then_resumes_with_fresh_picture(tmp_path):
+    from contextlib import asynccontextmanager
+
+    from runner import execute
+
+    async def run():
+        pictures = asyncio.Queue()
+
+        @asynccontextmanager
+        async def observe(operator, gateway_url):
+            operator.on_picture = pictures.put_nowait
+            yield
+
+        async def scenario(run):
+            assert (await pictures.get())["gateways"] == []
+            async with run.operator.events() as events:
+                created = await run.operator.request("/gateways/registrations", {})
+                registered = await run.operator.next_event(
+                    "gateway registration logged",
+                    events,
+                    lambda e: e["type"] == "gatewayRegistration",
+                )
+                assert registered["gatewayId"] == created["gatewayId"]
+                assert pictures.empty()
+            fresh = await pictures.get()
+            assert [g["gatewayId"] for g in fresh["gateways"]] == [created["gatewayId"]]
+
+        async with asyncio.timeout(8), core(tmp_path) as url:
+            await execute(
+                scenario,
+                {},
+                url,
+                "ws://unused",
+                str(tmp_path / "cert.pem"),
+                observe=observe,
+            )
+
+    asyncio.run(run())
+
+
+def test_bounded_expectation_observes_endpoint_changes_outside_picture(tmp_path):
+    import ssl
+
+    from operator_client import Operator
+
+    async def run():
+        async with core(tmp_path) as url:
+            operator = Operator(
+                url, ssl.create_default_context(cafile=tmp_path / "cert.pem")
+            )
+            observed_empty = asyncio.Event()
+
+            def has_key(keys):
+                if not keys:
+                    observed_empty.set()
+                return any(key["name"] == "Scenario" for key in keys)
+
+            async with asyncio.timeout(5), asyncio.TaskGroup() as group:
+                group.create_task(
+                    operator.expect("key created", has_key, path="/api-keys", timeout=3)
+                )
+                await observed_empty.wait()
+                await operator.request("/api-keys", {"name": "Scenario"})
+
+    asyncio.run(run())
+
+
 def test_expect_propagates_permanent_read_and_predicate_errors(tmp_path):
     import ssl
     from urllib.error import HTTPError
@@ -76,11 +170,17 @@ def test_expect_propagates_permanent_read_and_predicate_errors(tmp_path):
             operator = Operator(
                 url, ssl.create_default_context(cafile=tmp_path / "cert.pem")
             )
-            with pytest.raises(HTTPError) as error:
-                await operator.expect(
-                    "missing resource", bool, path="/unknown", timeout=2
-                )
-            assert error.value.code == 404
+            for path in (
+                "/unknown",
+                "/tasks/missing",
+                "/assets/missing/queue",
+                "/assets/missing/tasks",
+            ):
+                with pytest.raises(HTTPError) as error:
+                    await operator.expect(
+                        "missing resource", lambda _: True, path=path, timeout=2
+                    )
+                assert error.value.code == 404
 
             calls = []
 
@@ -95,27 +195,48 @@ def test_expect_propagates_permanent_read_and_predicate_errors(tmp_path):
     asyncio.run(run())
 
 
-def test_expect_retries_truncated_picture():
+def test_expect_reconnects_to_fresh_picture(tmp_path):
     import ssl
+    from urllib.parse import urlsplit
 
     from operator_client import Operator
+    from scenario import process
 
     async def run():
-        bodies = iter([b"{", b"{}"])
-
-        async def reply(reader, writer):
-            await reader.readuntil(b"\r\n\r\n")
-            writer.write(b"HTTP/1.0 200 OK\r\nContent-Length: 2\r\n\r\n" + next(bodies))
-            await writer.drain()
-            writer.close()
-            await writer.wait_closed()
-
-        async with await asyncio.start_server(reply, "127.0.0.1", 0) as server:
-            port = server.sockets[0].getsockname()[1]
-            operator = Operator(
-                f"http://127.0.0.1:{port}", ssl.create_default_context()
-            )
-            await operator.expect("complete picture", lambda p: p == {}, timeout=2)
+        snapshots = asyncio.Queue()
+        async with asyncio.timeout(10), asyncio.TaskGroup() as checks:
+            async with core(tmp_path) as url:
+                operator = Operator(
+                    url, ssl.create_default_context(cafile=tmp_path / "cert.pem")
+                )
+                old = await operator.request("/gateways/registrations", {})
+                assert isinstance(old, dict)
+                operator.on_picture = snapshots.put_nowait
+                waiting = checks.create_task(
+                    operator.expect(
+                        "only the new gateway appears",
+                        lambda p: (
+                            len(p["gateways"]) == 1
+                            and p["gateways"][0]["gatewayId"] != old["gatewayId"]
+                        ),
+                        timeout=8,
+                    )
+                )
+                initial = await snapshots.get()
+                assert [g["gatewayId"] for g in initial["gateways"]] == [
+                    old["gatewayId"]
+                ]
+            async with process(
+                "simulations/open-core.mjs", tmp_path, str(urlsplit(url).port)
+            ):
+                assert (await snapshots.get())["gateways"] == []
+                fresh = await operator.request("/gateways/registrations", {})
+                assert isinstance(fresh, dict)
+                await waiting
+                updated = await snapshots.get()
+                assert [g["gatewayId"] for g in updated["gateways"]] == [
+                    fresh["gatewayId"]
+                ]
 
     asyncio.run(run())
 
@@ -215,7 +336,7 @@ def test_cli_names_asset_identification_deadline(tmp_path):
                     await upstream.send(greeting)
                     await client.send(await upstream.recv())  # welcome
                     await client.send(await upstream.recv())  # full state
-                    # Consume the identifying report while leaving Core's event stream open.
+                    # Consume the identifying report while leaving the Picture stream open.
                     reports.append(json.loads(await client.recv()))
                     await client.wait_closed()
 
