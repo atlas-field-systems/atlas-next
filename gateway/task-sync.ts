@@ -10,6 +10,8 @@ export interface AssetState {
   settings: unknown[];
 }
 
+const heartbeatMs = 5000;
+
 function assetState(assetId: string, record: unknown): AssetState {
   if (!isObject(record) || !Array.isArray(record.wantedOrder) || !Array.isArray(record.tasks)
       || !Array.isArray(record.settings)) throw new Error('Invalid Core Asset state');
@@ -42,7 +44,11 @@ export function taskSync(coreUrl: string, headers: () => Record<string, string>,
   }
   function listen() {
     const requestHeaders = headers();
-    events = new WebSocket(new URL('/events', coreUrl), { headers: requestHeaders, maxPayload: 0 });
+    events = new WebSocket(new URL('/events', coreUrl), {
+      headers: requestHeaders, maxPayload: 0, handshakeTimeout: 10000
+    });
+    let heartbeat: NodeJS.Timeout | undefined;
+    let answered = true;
     events.on('unexpected-response', async (_request, response) => {
       try {
         const registeredGatewayId = requestHeaders['atlas-gateway-id'];
@@ -57,12 +63,19 @@ export function taskSync(coreUrl: string, headers: () => Record<string, string>,
       }
     });
     events.on('open', () => {
+      heartbeat = setInterval(() => {
+        if (!answered) return events.terminate();
+        answered = false;
+        events.ping();
+      }, heartbeatMs).unref();
       contact(true);
       for (const assetId of listeners.keys()) pending.add(assetId);
       subscribeNext();
     });
+    events.on('pong', () => { answered = true; });
     events.on('error', () => events.terminate());
     events.on('close', () => {
+      clearInterval(heartbeat);
       subscribing = undefined;
       pending.clear();
       contact(false);
