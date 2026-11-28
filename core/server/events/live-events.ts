@@ -23,13 +23,16 @@ export function createEventLog(path: string, active: (id: string) => boolean | u
   const runId = randomUUID();
   // The one-based line number is stable for the lifetime of this run's log.
   const eventLogEntries: string[] = [];
-  const sockets = new WebSocketServer({ noServer: true });
+  const sockets = new WebSocketServer({ noServer: true, handleProtocols(protocols) {
+    const first = protocols.values().next().value;
+    return first === 'atlas-subscribe' ? false : first ?? false;
+  } });
   sockets.on('wsClientError', (error, socket, request) => {
     const version = request.headers['sec-websocket-version'];
     const headers = version === '13' || version === '8' ? '' : 'Sec-WebSocket-Version: 13, 8\r\n';
     rejectUpgrade(socket, request.method === 'GET' ? 400 : 405, error.message, headers);
   });
-  const pictureStreams = new Map<WebSocket, (() => void) | undefined>();
+  const pictureStreams = new Map<WebSocket, () => void>();
   const firstPictureBytes = new WeakMap<WebSocket, number>();
   const identities = new WeakMap<WebSocket, { id: string; sessionActive?: () => boolean }>();
   // During replay, new live frames wait in the shared log behind the saved cursor.
@@ -73,7 +76,7 @@ export function createEventLog(path: string, active: (id: string) => boolean | u
       // Writes append before updating their in-memory views. Read the committed views
       // once the synchronous mutation (including a contact timeout) has finished.
       if (pictureStreams.size) queueMicrotask(() => {
-        for (const update of pictureStreams.values()) update?.();
+        for (const update of pictureStreams.values()) update();
       });
       for (const line of lines) {
         const frame = message(line, eventLogEntries.length + 1);
@@ -141,8 +144,6 @@ export function createEventLog(path: string, active: (id: string) => boolean | u
         const header = req.headers['atlas-gateway-id'];
         const gatewayId = contact.identify(header);
         if (header !== undefined && !gatewayId) return reject(404, 'Unknown gateway');
-        const subscribe = req.headers['sec-websocket-protocol'] === 'atlas-subscribe';
-        if (subscribe && (params.has('stream') || params.has('after'))) return reject(400, 'Choose the stream once');
         const stream = params.get('stream') ?? 'events';
         if (stream !== 'picture' && stream !== 'events') return reject(400, 'Unknown stream');
         const after = params.get('after');
@@ -160,12 +161,12 @@ export function createEventLog(path: string, active: (id: string) => boolean | u
             catch { client.terminate(); }
           };
           client.on('ping', heartbeat).on('pong', heartbeat);
-          function startPicture() {
+          if (stream === 'picture') {
             if (!authorized(client, true)) return;
             const changes = pictureChanges();
             const initial = readPicture(gatewayId);
             changes(initial);
-            const frame = JSON.stringify(initial);
+            const frame = JSON.stringify({ type: 'picture', ...initial });
             firstPictureBytes.set(client, Buffer.byteLength(frame));
             client.send(frame, error => {
               firstPictureBytes.delete(client);
@@ -174,20 +175,10 @@ export function createEventLog(path: string, active: (id: string) => boolean | u
             pictureStreams.set(client, () => {
               if (client.readyState !== WebSocket.OPEN || !authorized(client, true)) return;
               const delta = changes(readPicture(gatewayId));
-              if (delta) client.send(JSON.stringify(delta));
+              if (delta) client.send(JSON.stringify({ type: 'pictureChange', ...delta }));
               enforceBacklogLimit(client);
             });
-          }
-          if (stream === 'picture' || subscribe) {
             client.once('close', () => pictureStreams.delete(client));
-            if (subscribe) {
-              // Exclude this socket from event delivery while it selects its stream.
-              pictureStreams.set(client, undefined);
-              client.once('message', (data, binary) => {
-                if (binary || data.toString() !== 'picture') return client.close(1008, 'Expected picture');
-                startPicture();
-              });
-            } else startPicture();
             return;
           }
           const snapshot = eventLogEntries.length;
