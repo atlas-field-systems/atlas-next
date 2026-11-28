@@ -132,6 +132,11 @@ def hello(version: str = VERSION, *, identity: str = "quad-1", secret: str = "")
     )
 
 
+def connect_asset(link: str):
+    # The Gateway sends the entire Task history in one state message.
+    return connect(link, max_size=None)
+
+
 async def handshake(socket, greeting: str):
     await socket.send(greeting)
     async with asyncio.timeout(10):
@@ -145,7 +150,7 @@ async def handshake(socket, greeting: str):
 
 
 async def registration(url: str, link: str, directory: Path):
-    async with connect(link) as socket:
+    async with connect_asset(link) as socket:
         assert await handshake(socket, hello()) == {
             "wantedOrder": [],
             "tasks": [],

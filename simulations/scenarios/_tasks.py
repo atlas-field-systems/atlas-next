@@ -11,17 +11,16 @@ async def ids(operator):
     return {asset["assetId"] for asset in (await operator.picture())["assets"]}
 
 
-async def new_id(operator, before, send_report):
+async def new_id(operator, before, report_battery):
     created = await ids(operator) - before
-    if len(created) == 1:
-        return created.pop()
-    # Concurrent registrations hide which ID belongs to this socket. Match a
-    # distinctive simulated reading in Core's log before sending any Commands.
-    percent = random.uniform(50, 100)
+    if not created:
+        operator.check("Core did not identify the newly registered Asset", False)
+    # Even a single new ID can belong to another Asset. Confirm it through
+    # a distinctive report from this socket before sending any Commands.
     deadline = asyncio.timeout(8)
     try:
         async with operator.events() as events, deadline:
-            await send_report({"kind": "battery", "payload": {"percent": percent}})
+            percent = await report_battery()
             async for message in events:
                 event = json.loads(message)
                 if (
@@ -36,11 +35,24 @@ async def new_id(operator, before, send_report):
     operator.check("Core did not identify the newly registered Asset", False)
 
 
-async def socket_asset_id(operator, before, socket):
-    async def report(record):
-        await socket.send(json.dumps({"kind": "report", "record": record}))
+def initial_charge():
+    return random.uniform(99.9, 100)
 
-    return await new_id(operator, before, report)
+
+async def socket_asset_id(operator, before, socket, *, percent=None):
+    async def report_battery():
+        charge = initial_charge() if percent is None else percent
+        await socket.send(
+            json.dumps(
+                {
+                    "kind": "report",
+                    "record": {"kind": "battery", "payload": {"percent": charge}},
+                }
+            )
+        )
+        return charge
+
+    return await new_id(operator, before, report_battery)
 
 
 @asynccontextmanager
@@ -54,10 +66,14 @@ async def registered_asset(run, kind, **options):
         **options,
     ) as client:
 
-        async def report(record):
-            await client.send("report", record)
+        async def report_battery():
+            charge = client.battery_percent()
+            await client.send(
+                "report", {"kind": "battery", "payload": {"percent": charge}}
+            )
+            return charge
 
-        yield await new_id(run.operator, before, report), client
+        yield await new_id(run.operator, before, report_battery), client
 
 
 @asynccontextmanager

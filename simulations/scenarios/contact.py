@@ -1,9 +1,7 @@
 import json
 from uuid import uuid4
 
-from websockets.asyncio.client import connect
-
-from scenario import hello
+from scenario import connect_asset, handshake, hello
 from scenarios._tasks import expect_value, ids, socket_asset_id
 
 ASSETS = "quadcopter"
@@ -20,9 +18,8 @@ async def contact(run, timeout=30):
     greeting["record"].update(secret=run.secret, linkIdentity=str(uuid4()))
     greeting["record"]["description"]["commands"] = ["land"]
 
-    async with connect(run.gateway) as first:
-        await first.send(json.dumps(greeting))
-        await first.recv()
+    async with connect_asset(run.gateway) as first:
+        await handshake(first, json.dumps(greeting))
         asset_id = await socket_asset_id(operator, before, first)
         path = f"/assets/{asset_id}/tasks"
         task = await operator.send_task(asset_id, {"name": "land"})
@@ -61,9 +58,8 @@ async def contact(run, timeout=30):
         finally:
             first.transport.resume_reading()
 
-    async with connect(run.gateway) as second:
-        await second.send(json.dumps(greeting))
-        await second.recv()
+    async with connect_asset(run.gateway) as second:
+        await handshake(second, json.dumps(greeting))
         await expect_value(
             operator,
             "/picture",
