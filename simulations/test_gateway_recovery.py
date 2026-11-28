@@ -199,7 +199,7 @@ def test_gateway_resumes_task_delivery_after_silent_disconnect(tmp_path):
 
                 try:
                     request = await reader.readuntil(b"\r\n\r\n")
-                    if request.startswith(b"GET /events "):
+                    if request.startswith(b"GET /events?stream=picture "):
                         event_links.append(writer)
                         if len(event_links) == 2:
                             await allow_reconnect.wait()

@@ -55,8 +55,8 @@ the gateway. In Settings, enter `e` to edit a copy of the settings file in
 `$VISUAL`, `$EDITOR` or `vi`. Valid changes take effect the next time the
 gateway starts. Add `--headless` after the settings path for unattended runs.
 
-The gateway connects to `/events` with the `atlas-subscribe` WebSocket subprotocol
-and sends the text message `picture` to start the Picture stream. Core sends the gateway its Assets, their Tasks,
-and their Task queues. The first frame on every connection contains the whole
-filtered picture, including requested Asset settings. Later frames carry
+The gateway opens the Picture stream at `/events?stream=picture`. Core sends
+the gateway its Assets, their Tasks, and their Task queues. On each connection,
+a frame with `type: "picture"` contains the whole filtered picture, including
+requested Asset settings. Later frames have `type: "pictureChange"` and carry
 changed and removed records.

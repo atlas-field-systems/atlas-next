@@ -88,20 +88,21 @@ def test_connected_asset_receives_overlapping_pause_changes_in_order(tmp_path):
     asyncio.run(scenario())
 
 
-def test_asset_waits_for_initial_subscription_before_welcome(tmp_path, monkeypatch):
-    held = tmp_path / "subscription"
-    hook = tmp_path / "hold-subscription.mjs"
+def test_asset_waits_for_initial_picture_before_welcome(tmp_path, monkeypatch):
+    held = tmp_path / "picture"
+    hook = tmp_path / "hold-picture.mjs"
     hook.write_text("""
 import { createRequire } from 'node:module';
 import { writeFileSync } from 'node:fs';
 const { WebSocket } = createRequire(process.argv[1])('ws');
-const send = WebSocket.prototype.send;
-WebSocket.prototype.send = function(data, ...args) {
-  if (this.url && new URL(this.url).pathname === '/events') {
-    writeFileSync(process.env.HELD, '');
-    return;
+const emit = WebSocket.prototype.emit;
+WebSocket.prototype.emit = function(event, ...args) {
+  if (event === 'message' && this.url && new URL(this.url).searchParams.get('stream') === 'picture') {
+    const frame = JSON.parse(args[0].toString());
+    if (frame.assets?.length || frame.changed?.assets?.length) writeFileSync(process.env.HELD, '');
+    return false;
   }
-  return send.call(this, data, ...args);
+  return emit.call(this, event, ...args);
 };
 """)
 
@@ -113,8 +114,7 @@ WebSocket.prototype.send = function(data, ...args) {
                 await asset.send(hello())
                 while not held.exists():
                     await asyncio.sleep(0.01)
-                # A premature frame must still be refused while the initial
-                # subscription is pending, even though Core registered the Asset.
+                # Core registered the Asset, but the gateway has yet to receive its state.
                 await asset.send(json.dumps({"kind": "queue", "record": {"queue": []}}))
                 assert json.loads(await asset.recv()) == {
                     "kind": "error",
