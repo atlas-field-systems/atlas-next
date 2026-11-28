@@ -46,7 +46,7 @@ def pytest_runtest_makereport(
 def pytest_runtestloop(session: pytest.Session) -> Generator[None, bool, bool]:
     result = yield
     missing = session.config.stash.get(_unverified, set())
-    if missing and not session.testsfailed:
+    if missing:
         pytest.exit(
             "Scenarios without a passing test: " + ", ".join(sorted(missing)),
             returncode=pytest.ExitCode.TESTS_FAILED,
