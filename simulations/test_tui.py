@@ -7,6 +7,8 @@ from textual.widgets import DataTable, Input, Log, Static
 from scenario import core, gateway
 from tui import Simulator
 
+REGISTRATION_SCENARIO = "registration"
+
 
 def test_scenario_catalog():
     async def check():
@@ -77,7 +79,7 @@ def test_stop_closes_throwaway_endpoints():
     asyncio.run(check())
 
 
-@mark.scenario("registration")
+@mark.scenario(REGISTRATION_SCENARIO)
 def test_live_registration(tmp_path):
 
     async def check():
@@ -87,7 +89,7 @@ def test_live_registration(tmp_path):
             Simulator().run_test(size=(100, 40)) as pilot,
         ):
             table = pilot.app.screen.query_one(DataTable)
-            table.move_cursor(row=table.get_row_index("registration"))
+            table.move_cursor(row=table.get_row_index(REGISTRATION_SCENARIO))
             await pilot.press("enter")
             await pilot.click("#live")
             screen = pilot.app.screen

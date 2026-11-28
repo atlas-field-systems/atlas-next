@@ -9,7 +9,7 @@ from scenario import hello, run
 from scenarios.photograph import photograph
 
 
-@pytest.mark.scenario("photograph")
+@pytest.mark.scenario(photograph.__name__)
 def test_quadcopter_photographs_meadow():
     asyncio.run(execute(photograph, {}))
 

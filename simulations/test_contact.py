@@ -13,7 +13,7 @@ from scenarios.contact import contact
 from scenarios.reconnect import reconnect
 
 
-@pytest.mark.scenario("contact")
+@pytest.mark.scenario(contact.__name__)
 def test_quiet_socket_and_return(tmp_path):
     async def scenario():
         async with (
@@ -75,7 +75,7 @@ def test_socket_replacement(tmp_path):
     asyncio.run(asyncio.wait_for(scenario(), 30))
 
 
-@pytest.mark.scenario("reconnect")
+@pytest.mark.scenario(reconnect.__name__)
 def test_offline_progress_and_reconnect():
     asyncio.run(asyncio.wait_for(execute(reconnect, {}), 30))
 
