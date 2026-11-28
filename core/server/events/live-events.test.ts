@@ -1,3 +1,5 @@
+import { get } from 'node:https';
+import { text } from 'node:stream/consumers';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { once, on } from 'node:events';
@@ -67,6 +69,10 @@ test('a stalled reader disconnects while a peer keeps up, then replays every mis
   const core = await startTestCore(t);
   const gateway = await core.registerGateway();
   const slow = await core.liveEvents(t);
+  const stalledPicture = await core.liveEvents(t, undefined, { stream: 'picture' });
+  assert.deepEqual(await stalledPicture.next(), (await core.commandInterface.send('/picture')).body);
+  stalledPicture.socket.pause();
+  const pictureClosed = once(stalledPicture.socket, 'close');
   const peer = await core.liveEvents(t);
   const registration = await gateway.register({ description: { type: 'quadcopter', reports: ['observation'], commands: [], settings: [] } });
   assert.ok(isRecord(registration.body));
@@ -93,7 +99,11 @@ test('a stalled reader disconnects while a peer keeps up, then replays every mis
   }
   for (let i = 0; i < 32; i++) await publish(i);
   slow.socket.resume();
-  await closed;
+  stalledPicture.socket.resume();
+  await Promise.all([closed, pictureClosed]);
+  const fresh = await core.liveEvents(t, undefined, { stream: 'picture' });
+  assert.deepEqual(await fresh.next(), (await core.commandInterface.send('/picture')).body);
+  fresh.socket.terminate();
   const resumed = await core.liveEvents(t, first.cursor);
   const lastHistoricalCursor = expected.at(-1)?.cursor;
   let receivedHistory = false;
@@ -160,6 +170,14 @@ test('a browser redeems a session ticket for replay and live events until revoca
         break;
       }
     }
+    const pictureUrl = await ticketUrl();
+    pictureUrl.searchParams.delete('after');
+    pictureUrl.searchParams.set('stream', 'picture');
+    const pictureSocket = connect(pictureUrl);
+    try {
+      const message: unknown[] = await once(pictureSocket, 'message');
+      assert.deepEqual(parseJson(String(message[0])), (await browser.send('/picture')).body);
+    } finally { pictureSocket.terminate(); }
     const unused = await ticketUrl();
     const closed = once(socket, 'close');
     assert.equal((await admin.call('/api-keys/' + key.id, 'DELETE')).status, 200);
@@ -169,4 +187,39 @@ test('a browser redeems a session ticket for replay and live events until revoca
   const beforePasswordChange = await ticketUrl(admin);
   assert.equal((await admin.send('/accounts/password', { password: 'new-password' })).status, 200);
   await assert.rejects(once(connect(beforePasswordChange), 'open'), /401/);
+});
+
+test('a gateway timeout publishes every derived picture change without another write', { timeout: 5000 }, async t => {
+  const core = await startTestCore(t, undefined, [], 500);
+  const gateway = await core.registerGateway();
+  const { body: asset } = await gateway.register({
+    description: { type: 'quadcopter', reports: [], commands: ['land'], settings: [] }
+  });
+  assert.ok(isRecord(asset) && typeof asset.assetId === 'string');
+  await gateway.send('/assets/' + asset.assetId + '/reports/contact', { inContact: true });
+  await core.commandInterface.send('/tasks', { assetId: asset.assetId, command: { name: 'land' } });
+  const stream = await core.liveEvents(t, undefined, { stream: 'picture' });
+  const initial = await stream.next();
+  assert.deepEqual(initial, (await core.commandInterface.send('/picture')).body);
+  assert.partialDeepStrictEqual(initial, { assets: [{ inContact: true }] });
+  const frame = await stream.next();
+  const { body } = await core.commandInterface.send('/picture');
+  assert.ok(isRecord(body));
+  assert.deepEqual(frame, { changed: { gateways: body.gateways, assets: body.assets, tasks: body.tasks, taskQueues: body.taskQueues }, removed: {} });
+  assert.partialDeepStrictEqual(body, { assets: [{ inContact: false }], tasks: [{ stale: true }] });
+});
+
+test('an unsupported WebSocket version gets a JSON Core API error', async t => {
+  const core = await startTestCore(t);
+  const response = await new Promise<import('node:http').IncomingMessage>((resolve, reject) => {
+    get(new URL('/events?stream=picture', core.url), { ca: core.cert, headers: {
+      authorization: 'Bearer ' + core.apiKey, 'atlas-protocol-version': protocolVersion,
+      connection: 'Upgrade', upgrade: 'websocket', 'sec-websocket-version': '12',
+      'sec-websocket-key': Buffer.alloc(16).toString('base64')
+    } }, resolve).on('error', reject);
+  });
+  assert.equal(response.statusCode, 400);
+  assert.equal(response.headers['content-type'], 'application/json');
+  const body = parseJson(await text(response));
+  assert.ok(isRecord(body) && typeof body.error === 'string');
 });

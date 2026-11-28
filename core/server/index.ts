@@ -1,3 +1,4 @@
+import { pictureReader } from './events/picture.ts';
 import { pluginRoutes } from './plugins/plugins.ts';
 import { createEventTickets } from './events/event-tickets.ts';
 import { createEventLog } from './events/live-events.ts';
@@ -50,16 +51,9 @@ export async function startCore(config: Config) {
   const authenticate = (header?: string) => open ? 'open-run' : keys.authenticate(header);
   const objects = objectRoutes(run.directory);
   const features = geoFeatureRoutes(append);
+  const readPicture = pictureReader(contact, picture, tasks, features, objects);
   const routes: Route[] = [
-    { method: 'GET', path: /^\/picture$/, handle: ({ reply }) => reply(200, {
-      gateways: contact.snapshot(),
-      assets: picture.assetViews(),
-      tasks: tasks.list(),
-      taskQueues: tasks.listQueues(),
-      observations: Array.from(picture.observations.values()),
-      geoFeatures: Array.from(features.geoFeatures.values()),
-      objects: Array.from(objects.objects.values())
-    }) },
+    { method: 'GET', path: /^\/picture$/, handle: ({ reply }) => reply(200, readPicture()) },
     ...readRoutes('/assets', () => picture.assetIds(), id => picture.assetView(id)),
     ...readRoutes('/gateways', () => contact.ids(), id => contact.get(id)),
     ...readRoutes('/observations', () => picture.observations.keys(), id => picture.observations.get(id)),
@@ -91,7 +85,7 @@ export async function startCore(config: Config) {
   log.attach(server, timeoutMs, tickets.consume, header => {
     const key = authenticate(header);
     return key && fingerprint(key);
-  }, contact, () => objects.recheck(active), (assetId, gatewayId) =>
+  }, contact, () => objects.recheck(active), readPicture, (assetId, gatewayId) =>
     picture.gatewayFor(assetId) === gatewayId ? tasks.fullState(assetId) : undefined);
   try {
     if (open) {

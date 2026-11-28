@@ -186,6 +186,19 @@ hold the durable results; this log points to them.
 | D176 | 2026-11-27 | How do we distinguish specs from tickets in GitHub? | Label specification issues `spec` and concrete work items `ticket`, including existing open issues | [Issue tracker](agents/issue-tracker.md) |
 | D177 | 2026-11-27 | What can a gateway replay after losing a Core reply? | Within a run, Core returns the original result for the latest accepted queued write per gateway and retains each Asset registration receipt for the run. | [ADR-0023](adr/0023-bounded-gateway-write-replay.md) |
 | D178 | 2026-11-27 | What are the layers called? | (Owner) The operational layer is Atlas at deployment scale: Command Interface, Core, gateways, Plugins and the IP links between them. Strategic is the scale above Atlas. Tactical is unchanged. Replaces the name "strategic layer" from D21 | `GLOSSARY.md` |
+| D179 | 2026-11-28 | Does Core ship a shared TypeScript client for the Core API? | (Owner) No. D81 stands: clients call the Core API directly. Open to reevaluating later | this log |
+| D180 | 2026-11-28 | Can a caller choose, on its one WebSocket, between the shared picture as live records and the raw event log? | Yes. The Picture stream for watching; the event log stream, with its cursor (D63), for evidence and replay | `GLOSSARY.md`, [ADR-0024](adr/0024-core-serves-the-shared-picture-as-a-live-stream.md) |
+| D181 | 2026-11-28 | How does a Picture stream client catch up after reconnecting? | It gets a fresh whole picture as the first frame of every connection, then changes. No cursor | this log |
+| D182 | 2026-11-28 | Does the Picture stream always match what `/picture` would show? | Yes. A change from a derived cause, such as a gateway going out of contact, pushes every record it changes | this log |
+| D183 | 2026-11-28 | Who gets the whole picture? | Operators, Plugins and Operator Scenarios. Gateways need only their own Assets; extra data to gateways is acceptable | this log |
+| D184 | 2026-11-28 | Does every Core API error reply share one shape? | Yes: `{ error, reasons? }` for every non-2xx reply | this log |
+| D185 | 2026-11-28 | Do Simulator expectations wait on the Picture stream instead of polling `/picture`? | Yes. D156 holds: they check only what Core shows | this log |
+| D186 | 2026-11-28 | Inside the gateway, what does its Core link own? | Gateway ID, run recovery, write replay, re-registering Assets and their state from Core. The gateway keeps the link identity map and contact. The Fieldlink seam is unchanged for now | this log |
+| D187 | 2026-11-28 | How does this work ship? | One spec issue, then tickets landed in order as PRs | this log |
+| D188 | 2026-11-28 | Does the shared picture show a requested Asset setting the Asset has not confirmed? | Yes. It shows the requested value, marked awaiting Asset until the Asset reports it, as with the wanted order (ADR-0006) | `GLOSSARY.md` |
+| D189 | 2026-11-28 | Do gateways use the Picture stream, filtered to their own Assets, replacing the gateway-only Asset state frames? | Yes. D106 holds: the gateway keeps state for its own Assets only | this log |
+| D190 | 2026-11-28 | What happens to a Picture stream client that falls too far behind? | Core disconnects it, as in D82; it reconnects to a fresh picture (D181) | this log |
+| D191 | 2026-11-28 | Which tickets, in order? | Core: Picture stream, one error shape, pending settings. Gateway: Core link module on the Picture stream. Simulator: expectations and TUI on the Picture stream | this log |
 
 ## Open questions
 

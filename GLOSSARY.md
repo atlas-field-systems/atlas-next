@@ -34,6 +34,10 @@ _Avoid_: session, mission
 **Open run**:
 A run with the `open` Core setting on: no API keys or logins, and every caller acts as an Admin. For testing only.
 
+**Picture stream**:
+The shared picture as Core serves it live: the whole picture when a program connects, then every changed record.
+_Avoid_: feed, subscription, live picture
+
 **Diagnostic log**:
 A program's own log for debugging. Not a shared record and not part of the event log.
 _Avoid_: debug log, trace
@@ -157,7 +161,7 @@ A file Core stores, such as a photo or imagery. Never edited, only added or dele
 _Avoid_: file, attachment, blob
 
 **Asset setting**:
-A value on an Asset that an operator can change, defined in Protocol, such as pause.
+A value on an Asset that an operator can change, defined in Protocol, such as pause. A requested change shows as awaiting Asset until the Asset reports it.
 _Avoid_: config, parameter, option
 
 **Pause**:
