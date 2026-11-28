@@ -13,7 +13,7 @@ import { promisify } from 'node:util';
 import { protocolVersion } from '@atlas/protocol';
 import { startCore } from '../server/index.ts';
 import { ApiKeys } from '../server/admin/api-keys.ts';
-import { eventLogEntries, isRecord, parseJson, setupAdmin, startTestCore } from '../server/testing/harness.ts';
+import { createTestDirectory, eventLogEntries, isRecord, parseJson, setupAdmin, startTestCore } from '../server/testing/harness.ts';
 import { Installation } from './lifecycle.ts';
 
 test('Core serves authenticated HTTPS from Compose and stops on request', async t => {
@@ -114,10 +114,9 @@ test('Core serves authenticated HTTPS from Compose and stops on request', async 
 });
 
 test('Core applies the saved gateway timeout on its next Run', async t => {
-  const dir = mkdtempSync(join(tmpdir(), 'atlas-settings-'));
+  const dir = await createTestDirectory('atlas-settings-');
   const data = join(dir, 'data');
   mkdirSync(data);
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
   const atlas = new Installation(dir);
   const first = await startTestCore(t, data);
   atlas.setCoreTimeout(30);
@@ -253,7 +252,7 @@ exit 1
 });
 
 test('Failed Plugin installation leaves no key and keeps other manifests', async t => {
-  for (const scenario of ['collision', 'busy commit', 'busy commit after replacement']) {
+  for (const scenario of ['collision', 'busy commit', 'busy commit after replacement', 'busy commit during settings edit']) {
     await t.test(scenario, t => {
       const dir = mkdtempSync(join(tmpdir(), 'atlas-plugin-rollback-'));
       const data = join(dir, 'data');
@@ -281,6 +280,9 @@ test('Failed Plugin installation leaves no key and keeps other manifests', async
             writeFileSync(edited, replacement);
             fs.renameSync(edited, manifest);
           }
+          if (scenario === 'busy commit during settings edit') {
+            assert.throws(() => new Installation(dir).setPluginSettings('sensor', { changed: true }), /Plugin key is not active/);
+          }
           lock.exec('BEGIN; SELECT id FROM issued');
         }
       };
@@ -302,18 +304,18 @@ test('Failed Plugin installation leaves no key and keeps other manifests', async
         return true;
       });
       assert.equal(published.mock.callCount(), 1);
+      const keepReplacement = scenario === 'collision' || scenario === 'busy commit after replacement';
       const manifests = readdirSync(dir).filter(file => file.startsWith('plugin-'));
-      assert.deepEqual(manifests, scenario === 'busy commit' ? [] : ['plugin-sensor.json']);
-      if (scenario !== 'busy commit') assert.equal(readFileSync(manifest, 'utf8'), replacement);
+      assert.deepEqual(manifests, keepReplacement ? ['plugin-sensor.json'] : []);
+      if (keepReplacement) assert.equal(readFileSync(manifest, 'utf8'), replacement);
     });
   }
 });
 
 test('Concurrent installation of one Plugin leaves only the published credential', async t => {
-  const dir = mkdtempSync(join(tmpdir(), 'atlas-plugin-race-'));
+  const dir = await createTestDirectory('atlas-plugin-race-');
   const data = join(dir, 'data');
   mkdirSync(data);
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
   const run = tuiProcess(dir, `
 if [ "$1:$2" = image:inspect ]; then
   touch "$ATLAS_TEST_DIR/inspect-$$"

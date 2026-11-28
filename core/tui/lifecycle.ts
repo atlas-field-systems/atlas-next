@@ -211,6 +211,13 @@ export class Installation {
     const id = this.plugin(name);
     const path = join(this.dir, id + '.json');
     const { config, environment } = readPlugin(path, id);
+    const key = environment.ATLAS_API_KEY;
+    if (typeof key !== 'string') throw new Error('Plugin has no API key: ' + path);
+    const keys = new ApiKeys(join(this.dir, 'data'), []);
+    try {
+      // A pending install has published the file but its key is still uncommitted.
+      if (!keys.active(fingerprint(key))) throw new Error('Plugin key is not active');
+    } finally { keys.close(); }
     environment.ATLAS_SETTINGS = JSON.stringify(settings).replaceAll('$', '$$$$');
     save(path, config);
   }

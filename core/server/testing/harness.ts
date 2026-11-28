@@ -80,6 +80,12 @@ after(async () => {
   for (const dir of temporaryDirs) await rm(dir, { recursive: true, force: true });
 });
 
+export async function createTestDirectory(prefix: string) {
+  const dir = await mkdtemp(join(tmpdir(), prefix));
+  temporaryDirs.push(dir);
+  return dir;
+}
+
 async function retainCoreLogs(t: TestContext, eventLog: string) {
   const destination = process.env.ATLAS_TEST_ARTIFACT_DIR;
   if (!destination || !existsSync(eventLog)) return;
@@ -93,8 +99,7 @@ async function retainCoreLogs(t: TestContext, eventLog: string) {
 }
 
 export async function startTestCore(t: TestContext, existingDir?: string, additionalKeys: readonly string[] = [], gatewayContactTimeoutMs?: number) {
-  const dataDir = existingDir ?? await mkdtemp(join(tmpdir(), 'atlas-'));
-  if (!existingDir) temporaryDirs.push(dataDir);
+  const dataDir = existingDir ?? await createTestDirectory('atlas-');
   const keyFile = join(dataDir, 'key.pem');
   const certFile = join(dataDir, 'cert.pem');
   execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
