@@ -11,14 +11,17 @@ from scenario import handshake, hello
 from scenarios._tasks import ids, socket_asset_id
 
 
+@pytest.mark.scenario("asset_types")
 def test_asset_types():
     asyncio.run(execute(load("asset_types"), {}))
 
 
+@pytest.mark.scenario("fixed_wing")
 def test_fixed_wing():
     asyncio.run(execute(load("fixed_wing"), {}))
 
 
+@pytest.mark.scenario("command_overrides")
 def test_command_overrides():
     asyncio.run(execute(load("command_overrides"), {}))
 

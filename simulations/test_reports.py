@@ -1,6 +1,7 @@
 import asyncio
 import json
 
+import pytest
 from websockets.asyncio.client import connect
 
 from scenario import hello, run
@@ -33,6 +34,7 @@ def test_invalid_report_keeps_socket_open_and_valid_report_is_silent():
     asyncio.run(run(scenario))
 
 
+@pytest.mark.scenario("flight")
 def test_flight_changes_core_picture():
     from runner import execute, load
 
