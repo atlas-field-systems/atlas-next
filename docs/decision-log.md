@@ -139,7 +139,7 @@ hold the durable results; this log points to them.
 | D129 | 2026-11-27 | Shared understanding reached on the IP Fieldlink wire (issue #38)? | Yes | Issue #38 |
 | D130 | 2026-11-27 | Adopt the Python stack from the issue #40 research: uv with a committed lockfile, Textual for the Simulator TUI, `jsonschema` with an explicit `Draft7Validator` read from `protocol/definitions/`, and ruff, pyright and pytest for checks? | Yes | `docs/research/python-in-the-repo.md` |
 | D131 | 2026-11-27 | Python 3.14 or 3.15? | 3.14. Move to 3.15 once Textual supports it | `docs/research/python-in-the-repo.md` |
-| D132 | 2026-11-27 | Do Python checks run inside `npm run check` or as a separate CI job? | Inside `npm run check`, through one script | `docs/research/python-in-the-repo.md` |
+| D132 | 2026-11-27 | Do Python checks run inside `npm run check` or as a separate CI job? | Originally one combined command in CI. Superseded by D193 | `docs/research/python-in-the-repo.md` |
 | D133 | 2026-11-27 | Does a missing uv skip or fail `npm run check`? | Skips locally, like the Compose test without Docker. CI verifies uv and never skips | `docs/research/python-in-the-repo.md` |
 | D134 | 2026-11-27 | Is the Python formatter check (`ruff format --check`) on? | Yes | `docs/research/python-in-the-repo.md` |
 | D135 | 2026-11-27 | Snapshot tests for the Simulator TUI now? | No. Pilot tests only for now | `docs/research/python-in-the-repo.md` |
@@ -177,7 +177,7 @@ hold the durable results; this log points to them.
 | D167 | 2026-11-27 | Does an Asset's type limit its Asset description? | No. The type is a label; the description still says which Commands and reports the Asset has | this log |
 | D168 | 2026-11-27 | How do the simulated fixed wing and sensor behave? | A fixed wing flies faster, cannot hover, and circles at its destination and while paused. A sensor never moves, takes no Commands, and reports position, battery and Observations | this log |
 | D169 | 2026-11-27 | Is Asset type its own issue, outside #35? | Yes. It changes Protocol and existing Core; the Simulator uses it | this log |
-| D170 | 2026-11-27 | Which Scenarios run in CI? | Not fixed. Whichever ones are picked, kept short (D153) | this log |
+| D170 | 2026-11-27 | Which Scenarios run in CI? | Originally selected case by case. Superseded by D194 | this log |
 | D171 | 2026-11-27 | What is the gateway's npm package called, and how is it published? | Not decided now. Settled when the package is built | this log |
 | D172 | 2026-11-27 | Which Simulator TUI direction (issue #42)? | C, live board: Scenarios as a table, and a running Scenario leads with an Asset table of what Core shows, then expectations and the log | this log |
 | D173 | 2026-11-27 | How is the gateway spec cut? | Thin end-to-end slices, as in issue #1: open Core setting, walking skeleton (headless gateway, IP Fieldlink, one Python quadcopter), reports, contact, Tasks, Observations and Objects, refusals, Scenario runner, Simulated Asset types, Gateway TUI, Simulator TUI. Issues #46 and #48 come before the skeleton | this log |
@@ -200,6 +200,8 @@ hold the durable results; this log points to them.
 | D190 | 2026-11-28 | What happens to a Picture stream client that falls too far behind? | Core disconnects it, as in D82; it reconnects to a fresh picture (D181) | this log |
 | D191 | 2026-11-28 | Which tickets, in order? | Core: Picture stream, one error shape, pending settings. Gateway: Core link module on the Picture stream. Simulator: expectations and TUI on the Picture stream | this log |
 | D192 | 2026-11-28 | How do clients select the Picture stream and identify its frames? | Connect to `/events?stream=picture`. The snapshot has `type: "picture"`. Updates have `type: "pictureChange"` and contain `changed` records and `removed` IDs. | [ADR-0024](adr/0024-core-serves-the-shared-picture-as-a-live-stream.md) |
+| D193 | 2026-11-28 | How do the full checks run? | Every push and PR runs the Node and Python jobs in parallel. Locally, `npm run check` runs both. Aim for a normal PR run under three minutes. Five minutes is a signal to investigate. Keep full coverage | [#88](https://github.com/atlas-field-systems/atlas-next/issues/88) |
+| D194 | 2026-11-28 | How does CI account for new Scenarios? | Each Scenario has an automated test or an explicit exploratory designation. Keep automated Scenarios short (D153) | [#88](https://github.com/atlas-field-systems/atlas-next/issues/88) |
 
 ## Open questions
 
