@@ -1,12 +1,14 @@
 import asyncio
 import json
 import os
+import shlex
 import ssl
 import subprocess
 from collections.abc import Awaitable, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
-from tempfile import TemporaryDirectory
+from shutil import copyfile
+from tempfile import TemporaryDirectory, mkdtemp
 from urllib.request import Request, urlopen
 
 from jsonschema import Draft7Validator
@@ -18,8 +20,28 @@ ROOT = Path(__file__).resolve().parents[1]
 VERSION = json.loads((ROOT / "protocol/package.json").read_text())["version"]
 
 
+def copy_core_logs(runs, destination: Path) -> None:
+    for run in runs:
+        for name in ("events.jsonl", "diagnostic.log"):
+            source = run / name
+            if source.is_file():
+                target = destination / "runs" / run.name / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                copyfile(source, target)
+
+
 @asynccontextmanager
-async def process(script: str, directory: Path, *args: str):
+async def process(script: str, directory: Path, *args: str, retain_artifact=True):
+    artifact_dir = os.getenv("ATLAS_TEST_ARTIFACT_DIR")
+    test = os.getenv("PYTEST_CURRENT_TEST", "").rsplit(" (", 1)[0]
+    retain = (
+        retain_artifact
+        and script == "simulations/open-core.mjs"
+        and test
+        and artifact_dir
+    )
+    runs = directory / "runs"
+    prior_runs = set(runs.glob("*")) if retain else set()
     child = await asyncio.create_subprocess_exec(
         "node",
         ROOT / script,
@@ -36,10 +58,22 @@ async def process(script: str, directory: Path, *args: str):
         if child.returncode is None:
             child.terminate()
         await child.wait()
+        if retain and artifact_dir:
+            created = set(runs.glob("*")) - prior_runs
+            if created:
+                destination = Path(artifact_dir)
+                destination.mkdir(parents=True, exist_ok=True)
+                artifact = Path(mkdtemp(prefix="core-test-", dir=destination))
+                command = shlex.join(["uv", "run", "--no-sync", "pytest", "-q", test])
+                manifest = {"test": test, "cwd": "simulations", "rerun": command}
+                (artifact / "manifest.json").write_text(
+                    json.dumps(manifest, indent=2) + "\n"
+                )
+                copy_core_logs(sorted(created), artifact)
 
 
 @asynccontextmanager
-async def core(directory: Path):
+async def core(directory: Path, *, retain_artifact=True):
     await asyncio.to_thread(
         subprocess.run,
         [
@@ -65,7 +99,9 @@ async def core(directory: Path):
         stderr=subprocess.DEVNULL,
     )
     (directory / "settings.json").write_text('{"open":true}')
-    async with process("simulations/open-core.mjs", directory) as port:
+    async with process(
+        "simulations/open-core.mjs", directory, retain_artifact=retain_artifact
+    ) as port:
         yield f"https://127.0.0.1:{port}"
 
 
@@ -81,7 +117,9 @@ async def gateway(directory: Path, url: str, secret: str = "", **ip_settings):
             }
         )
     )
-    async with process("gateway/headless.ts", directory, str(settings)) as port:
+    async with process(
+        "gateway/cli.ts", directory, str(settings), "--headless"
+    ) as port:
         yield f"ws://127.0.0.1:{port}"
 
 
@@ -166,7 +204,3 @@ async def run(scenario: Callable[[str, str, Path], Awaitable[None]]):
         async with core(directory) as url, gateway(directory, url) as link:
             async with asyncio.timeout(15):
                 await scenario(url, link, directory)
-
-
-if __name__ == "__main__":
-    asyncio.run(run(registration))

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { startTestCore } from '../testing/harness.ts';
+import { isRecord, startTestCore } from '../testing/harness.ts';
 
 test('gateway receipts survive failures and registrations until the next queued write', async t => {
   const core = await startTestCore(t);
@@ -13,6 +13,10 @@ test('gateway receipts survive failures and registrations until the next queued 
   const [original, duplicate] = await Promise.all([upload(), upload()]);
   assert.equal(original.status, 201);
   assert.deepEqual(duplicate, original);
+  const mixed = core.client(gateway.key, { gatewayId: gateway.gatewayId, pluginId: 'unknown-plugin' });
+  for (const key of ['one', 'new']) {
+    assert.equal((await mixed.call('/objects?name=image', 'POST', 'image', undefined, key)).status, 400);
+  }
   const first = await register('first');
   const second = await register('second');
   assert.equal(first.status, 201);
@@ -33,4 +37,16 @@ test('gateway receipts survive failures and registrations until the next queued 
   assert.notDeepEqual(repeated, original);
   assert.deepEqual(await register('first'), first);
   assert.deepEqual(await register('second'), second);
+
+  assert.ok(isRecord(original.body) && isRecord(other.body) && isRecord(repeated.body));
+  const markerId = repeated.body.objectId;
+  const events = await core.events(event => event.type === 'object' && event.objectId === markerId);
+  const attribution = [
+    { objectId: original.body.objectId, addedBy: gateway.gatewayId },
+    { objectId: other.body.objectId, addedBy: peer.gatewayId },
+    { objectId: markerId, addedBy: gateway.gatewayId }
+  ];
+  assert.deepEqual(events.filter(event => event.type === 'object').map(({ objectId, addedBy }) => ({ objectId, addedBy })),
+    attribution);
+  assert.partialDeepStrictEqual((await core.commandInterface.send('/picture')).body, { objects: attribution });
 });

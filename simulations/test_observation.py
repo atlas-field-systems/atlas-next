@@ -1,9 +1,14 @@
 import asyncio
 import json
+from contextlib import asynccontextmanager
+from dataclasses import replace
+from urllib.parse import urlsplit
 
 import pytest
 from websockets.asyncio.client import connect
+from websockets.asyncio.server import serve
 
+from operator_client import FailedExpectation
 from runner import execute
 from scenario import hello, run
 from scenarios.photograph import photograph
@@ -12,6 +17,62 @@ from scenarios.photograph import photograph
 @pytest.mark.scenario(photograph.__name__)
 def test_quadcopter_photographs_meadow():
     asyncio.run(execute(photograph, {}))
+
+
+def test_photograph_fails_and_cleans_up_when_gateway_receipt_is_withheld():
+    async def exercise():
+        receipts = []
+        service_ports = []
+        relay_link = ""
+
+        @asynccontextmanager
+        async def relay_gateway(operator, link):
+            nonlocal relay_link
+            service_ports.extend((urlsplit(operator.url).port, urlsplit(link).port))
+
+            async def relay(client):
+                async with connect(link) as upstream, asyncio.TaskGroup() as group:
+
+                    async def receive():
+                        async for message in upstream:
+                            frame = json.loads(message)
+                            if frame["kind"] == "objectStored":
+                                receipts.append(frame["record"])
+                            else:
+                                await client.send(message)
+
+                    incoming = group.create_task(receive())
+                    try:
+                        async for message in client:
+                            await upstream.send(message)
+                    finally:
+                        incoming.cancel()
+
+            try:
+                async with serve(relay, "127.0.0.1", 0) as server:
+                    relay_link = f"ws://127.0.0.1:{server.sockets[0].getsockname()[1]}"
+                    yield
+            finally:
+                picture = await operator.picture()
+                assert not picture["observations"]
+                assert len(receipts) == 1
+                assert [
+                    (obj["objectId"], obj["name"]) for obj in picture["objects"]
+                ] == [(receipts[0]["objectId"], "meadow.pgm")]
+
+        async def scenario(run):
+            await photograph(replace(run, gateway=relay_link))
+
+        async with asyncio.timeout(12):
+            with pytest.raises(
+                FailedExpectation, match="Gateway acknowledges the photograph upload"
+            ):
+                await execute(scenario, {}, observe=relay_gateway)
+            for port in service_ports:
+                with pytest.raises(ConnectionRefusedError):
+                    await asyncio.open_connection("127.0.0.1", port)
+
+    asyncio.run(exercise())
 
 
 def test_invalid_observation_returns_each_reason():

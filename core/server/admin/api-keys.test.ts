@@ -3,6 +3,8 @@ import { get } from 'node:https';
 import { once } from 'node:events';
 import { DatabaseSync } from 'node:sqlite';
 import { createHash } from 'node:crypto';
+import fs from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import test from 'node:test';
 import { WebSocket } from 'ws';
 import { protocolVersion } from '@atlas/protocol';
@@ -70,7 +72,26 @@ test('revoking a key that is both issued and configured stops it everywhere', as
   assert.ok(created && typeof created === 'object' && 'key' in created && typeof created.key === 'string' && 'id' in created);
   await core.close();
   core = await startTestCore(t, core.dataDir, [created.key]);
-  assert.equal((await (await login()).call('/api-keys/' + created.id, 'DELETE')).status, 200);
+  const admin = await login();
+  const readKey = async () => {
+    const { status, body } = await admin.send('/api-keys');
+    assert.equal(status, 200);
+    assert.ok(Array.isArray(body));
+    const rows: unknown[] = body;
+    return rows.filter(isRecord).filter(row => row.id === created.id);
+  };
+  const path = '/api-keys/' + created.id;
+  assert.deepEqual(await readKey(), [{ id: created.id, name: 'gateway' }]);
+
+  const db = new DatabaseSync(core.dataDir + '/api-keys.sqlite');
+  try {
+    db.exec(`CREATE TRIGGER fail_config_revoke BEFORE INSERT ON revoked_config
+      BEGIN SELECT raise(ABORT, 'test revoke failure'); END`);
+    assert.equal((await admin.call(path, 'DELETE')).status, 500);
+    assert.deepEqual(await readKey(), [{ id: created.id, name: 'gateway' }]);
+    db.exec('DROP TRIGGER fail_config_revoke');
+  } finally { db.close(); }
+  assert.equal((await admin.call(path, 'DELETE')).status, 200);
   assert.equal((await core.client(created.key).send('/picture')).status, 401);
 });
 
@@ -102,8 +123,13 @@ test('authentication lock contention returns an error and Core recovers', async 
   assert.equal((await core.commandInterface.send('/picture')).status, 200);
 });
 
-test('heartbeat disconnects a silent revoked subscriber before sending a ping', async t => {
-  const core = await startTestCore(t, undefined, [], 200);
+test('heartbeat disconnects a silent revoked subscriber before sending a ping', { timeout: 5000 }, async t => {
+  const watcher = t.mock.method(fs, 'watch', () => { throw new Error('watch unavailable'); });
+  syncBuiltinESMExports();
+  const core = await startTestCore(t, undefined, [], 200).finally(() => {
+    watcher.mock.restore();
+    syncBuiltinESMExports();
+  });
   const socket = new WebSocket(new URL('/events', core.url), { autoPong: false, ca: core.cert, headers: {
     authorization: 'Bearer ' + core.apiKey, 'atlas-protocol-version': protocolVersion
   } });

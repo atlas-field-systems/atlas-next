@@ -4,16 +4,23 @@ import importlib
 import inspect
 import json
 import os
+import shlex
 import ssl
 from contextlib import AsyncExitStack, asynccontextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from operator_client import FailedExpectation, Operator
 from scenario import core, gateway
+from scenario_artifact import redact, safe_settings, scenario_artifact
 
 SCENARIOS = Path(__file__).parent / "scenarios"
+CONNECTION_OPTIONS = ("core", "gateway", "ca", "secret")
+scenario_completions: ContextVar[set[str] | None] = ContextVar(
+    "scenario_completions", default=None
+)
 
 
 @dataclass
@@ -44,29 +51,95 @@ def load(name: str):
 
 
 async def execute(
-    fn, settings, core_url=None, gateway_url=None, ca=None, secret="", *, observe=None
+    fn,
+    settings,
+    core_url=None,
+    gateway_url=None,
+    ca=None,
+    secret="",
+    *,
+    observe=None,
+    gateway_tolerance_ms: int | None = None,
 ):
     if bool(core_url) != bool(gateway_url):
         raise ValueError("--core and --gateway must be supplied together")
+    if gateway_tolerance_ms is not None and gateway_url:
+        raise ValueError("Gateway tolerance applies only to the temporary Gateway")
+    completed = scenario_completions.get()
+    artifact_dir = os.getenv("ATLAS_TEST_ARTIFACT_DIR")
+    name = getattr(fn, "__name__", "")
+    module = f"scenarios.{name}"
+    named = (
+        (completed is not None or bool(artifact_dir))
+        and getattr(fn, "__module__", "") == module
+        and name in discover()
+        and fn is getattr(importlib.import_module(module), name, None)
+    )
     async with AsyncExitStack() as stack:
+        directory = None
+        key = session = ""
         if core_url and gateway_url:
-            tls = ssl.create_default_context(cafile=ca)
-            operator = Operator(
-                core_url,
-                tls,
-                os.getenv("ATLAS_API_KEY", ""),
-                os.getenv("ATLAS_SESSION", ""),
-            )
+            key = os.getenv("ATLAS_API_KEY", "")
+            session = os.getenv("ATLAS_SESSION", "")
         else:
             secret = ""
             directory = Path(stack.enter_context(TemporaryDirectory()))
-            core_url = await stack.enter_async_context(core(directory))
-            gateway_url = await stack.enter_async_context(gateway(directory, core_url))
-            operator = Operator(
-                core_url, ssl.create_default_context(cafile=directory / "cert.pem")
+        record_expectation = None
+        if named and artifact_dir:
+            secrets = tuple(
+                sorted(
+                    filter(None, (key, session, secret, core_url, gateway_url, ca)),
+                    key=len,
+                    reverse=True,
+                )
             )
+            defaults = setting_defaults(fn)
+            effective = safe_settings({**defaults, **settings}, secrets)
+            rerun = rerun_command(
+                name,
+                effective,
+                defaults,
+                live=directory is None,
+                ca=bool(ca),
+                secrets=secrets,
+            )
+            record_expectation = stack.enter_context(
+                scenario_artifact(
+                    Path(artifact_dir),
+                    name,
+                    effective,
+                    rerun,
+                    directory=directory,
+                    gateway_tolerance_ms=gateway_tolerance_ms,
+                    secrets=secrets,
+                )
+            )
+        if directory is not None:
+            core_url = await stack.enter_async_context(
+                core(directory, retain_artifact=record_expectation is None)
+            )
+            start_gateway = (
+                gateway(directory, core_url)
+                if gateway_tolerance_ms is None
+                else gateway(directory, core_url, toleranceMs=gateway_tolerance_ms)
+            )
+            gateway_url = await stack.enter_async_context(start_gateway)
+            ca = str(directory / "cert.pem")
+        assert core_url and gateway_url
+        operator = Operator(
+            core_url, ssl.create_default_context(cafile=ca), key, session
+        )
         if observe:
             await stack.enter_async_context(observe(operator, gateway_url))
+        if record_expectation is not None:
+            on_expect = operator.on_expect
+
+            def report(name, passed):
+                record_expectation(name, passed)
+                if on_expect is not None:
+                    on_expect(name, passed)
+
+            operator.on_expect = report
         await stack.enter_async_context(operator.watch_picture())
         try:
             await fn(Run(operator, gateway_url, secret), **settings)
@@ -77,12 +150,40 @@ async def execute(
             if isinstance(cause, FailedExpectation):
                 raise cause from None
             raise
+    if named and completed is not None:
+        completed.add(name)
 
 
 def setting_defaults(fn):
     return {
         p.name: p.default for p in list(inspect.signature(fn).parameters.values())[1:]
     }
+
+
+def setting_flag(key):
+    flag = key.replace("_", "-")
+    return "--setting." + flag if flag in (*CONNECTION_OPTIONS, "help") else "--" + flag
+
+
+def rerun_command(
+    name, settings, defaults, *, live: bool, ca: bool, secrets: tuple[str, ...]
+):
+    test = os.getenv("PYTEST_CURRENT_TEST", "").removesuffix(" (call)")
+    if test:
+        return shlex.join(
+            ["uv", "run", "--no-sync", "pytest", "-q", redact(test, secrets)]
+        )
+    arguments = ["uv", "run", "--no-sync", "python", "runner.py", name]
+    arguments.extend(
+        f"{setting_flag(key)}={value if isinstance(defaults.get(key), str) else json.dumps(value)}"
+        for key, value in settings.items()
+    )
+    command = shlex.join(arguments)
+    if live:
+        command += ' --core "${ATLAS_CORE_URL:?}" --gateway "${ATLAS_GATEWAY_URL:?}"'
+        if ca:
+            command += ' --ca "${ATLAS_CA:?}"'
+    return command
 
 
 def parse_value(default):
@@ -114,7 +215,6 @@ async def cli_observer(operator, gateway_url):
 
 def main():
     parser = argparse.ArgumentParser()
-    connections = ("core", "gateway", "ca", "secret")
     commands = parser.add_subparsers(dest="name", required=True)
     for name in discover():
         fn = load(name)
@@ -124,11 +224,8 @@ def main():
         command.add_argument("--ca")
         command.add_argument("--secret", default=os.getenv("ATLAS_GATEWAY_SECRET", ""))
         for key, default in setting_defaults(fn).items():
-            flag = key.replace("_", "-")
-            if flag in connections or flag == "help":
-                flag = "setting." + flag
             command.add_argument(
-                "--" + flag,
+                setting_flag(key),
                 dest="setting." + key,
                 metavar=key.upper(),
                 default=default,
@@ -136,7 +233,7 @@ def main():
             )
     args = vars(parser.parse_args())
     fn = load(args["name"])
-    connection = [args[option] for option in connections]
+    connection = [args[option] for option in CONNECTION_OPTIONS]
     settings = {key: args["setting." + key] for key in setting_defaults(fn)}
     try:
         asyncio.run(execute(fn, settings, *connection, observe=cli_observer))

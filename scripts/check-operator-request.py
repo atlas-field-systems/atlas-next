@@ -6,20 +6,40 @@ from pathlib import Path
 
 
 class Check(ast.NodeVisitor):
-    def __init__(self, constructors):
-        self.constructors = constructors
+    def __init__(self):
+        self.constructors = set()
         self.instances = set()
         self.lines = []
 
+    def visit_Module(self, node):
+        # Pytest calls functions after the module has finished importing.
+        for statement in node.body:
+            if isinstance(statement, ast.ImportFrom):
+                self.visit_ImportFrom(statement)
+        self.generic_visit(node)
+
     def visit_FunctionDef(self, node):
-        outer = self.instances
-        self.instances = outer.copy()
+        outer_instances = self.instances
+        outer_constructors = self.constructors
+        self.instances = outer_instances.copy()
+        self.constructors = outer_constructors.copy()
         for arg in (*node.args.posonlyargs, *node.args.args, *node.args.kwonlyargs):
             self.instances.discard(arg.arg)
+            self.constructors.discard(arg.arg)
         self.generic_visit(node)
-        self.instances = outer
+        self.instances = outer_instances
+        self.constructors = outer_constructors
 
     visit_AsyncFunctionDef = visit_FunctionDef
+
+    def visit_ImportFrom(self, node):
+        for name in node.names:
+            alias = name.asname or name.name
+            self.instances.discard(alias)
+            if node.module == "operator_client" and name.name == "Operator":
+                self.constructors.add(alias)
+            else:
+                self.constructors.discard(alias)
 
     def assignment(self, targets, value):
         creates_operator = (
@@ -51,14 +71,7 @@ class Check(ast.NodeVisitor):
 
 def check(path):
     tree = ast.parse(path.read_text(), filename=str(path))
-    constructors = {
-        name.asname or name.name
-        for node in ast.walk(tree)
-        if isinstance(node, ast.ImportFrom) and node.module == "operator_client"
-        for name in node.names
-        if name.name == "Operator"
-    }
-    visitor = Check(constructors)
+    visitor = Check()
     visitor.visit(tree)
     for line in visitor.lines:
         print(

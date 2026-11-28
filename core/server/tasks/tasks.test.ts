@@ -39,21 +39,35 @@ test('Operator sends a supported Task and the gateway reports its progress', asy
   assert.deepEqual(events.filter(event => event.type === 'task').map(event => event.state), ['pending', 'queued', 'running', 'done']);
 });
 
-test('Asset refusal ends a pending Task and logs the reason', async t => {
+test('Asset refusal ends a pending Task and preserves its original reason', async t => {
   const core = await startTestCore(t);
   const gateway = await core.registerGateway();
-  const { body } = await gateway.register({ description: { type: 'quadcopter', commands: ['land'], reports: [], settings: [] } });
-  assert.ok(body && typeof body === 'object' && 'assetId' in body);
-  const { body: task } = await core.commandInterface.send('/tasks', { assetId: body.assetId, command: { name: 'land' } });
-  assert.ok(task && typeof task === 'object' && 'taskId' in task);
-  const route = '/tasks/' + task.taskId + '/reports';
+  const operator = core.commandInterface;
+  const { body: asset } = await gateway.register({ description: { type: 'quadcopter', commands: ['land'], reports: [], settings: [] } });
+  assert.ok(asset && typeof asset === 'object' && 'assetId' in asset && typeof asset.assetId === 'string');
+  const { assetId } = asset;
+  const command = { name: 'land' };
+  const { body: task } = await operator.send('/tasks', { assetId, command });
+  assert.ok(task && typeof task === 'object' && 'taskId' in task && typeof task.taskId === 'string');
+  const { taskId } = task;
+  const path = '/tasks/' + taskId;
+  const route = path + '/reports';
+  const report = (reason: string, key: string) => gateway.call(route, 'POST', { state: 'failed', reason }, undefined, key);
+  const reason = 'Landing area obstructed';
+  const failed = { taskId, assetId, command, state: 'failed', reason };
   assert.equal((await gateway.send(route, { state: 'failed' })).status, 400);
-  assert.equal((await gateway.send(route, { state: 'failed', reason: 'Landing area obstructed' })).status, 200);
+  assert.deepEqual(await report(reason, 'refusal'), { status: 200, body: failed });
+  assert.deepEqual(await report(reason, 'refusal'), { status: 200, body: failed });
+  assert.deepEqual(await report(reason, 'same-refusal'), { status: 200, body: failed });
+  assert.equal((await report('Obstacle was a vehicle', 'different-refusal')).status, 409);
   assert.equal((await gateway.send(route, { state: 'running' })).status, 409);
-  const last = (await core.events(event => event.type === 'task' && event.state === 'failed')).findLast(event => event.type === 'task');
-  assert.ok(last);
-  assert.equal(last.state, 'failed');
-  assert.equal(last.reason, 'Landing area obstructed');
+  assert.deepEqual(await operator.send(path), { status: 200, body: { task: failed, requests: {} } });
+  assert.equal((await gateway.send('/assets/' + assetId + '/reports/contact', { inContact: true })).status, 201);
+  const events = await core.events(event => event.assetId === assetId && event.kind === 'contact');
+  assert.deepEqual(events.filter(event => event.taskId === taskId).map(({ cursor, ...event }) => event), [
+    { type: 'task', taskId, assetId, command, state: 'pending' },
+    { type: 'task', ...failed }
+  ]);
 });
 
 test('Asset progress may skip states and cannot go backward', async t => {

@@ -1,6 +1,8 @@
 import { protocolVersion } from '@atlas/protocol';
 import assert from 'node:assert/strict';
 import { request } from 'node:https';
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { isRecord, parseJson, setupAdmin, startTestCore } from '../testing/harness.ts';
 
@@ -44,4 +46,25 @@ test('local setup creates one Admin who can log in through a Command Interface',
   assert.ok(promoted);
   assert.equal((await call('/accounts/remove', { username: 'root' }, promoted)).status, 200);
   assert.equal((await login('root', 'first password')).status, 401);
+});
+
+test('local setup can create the first Admin when an open run saved an Operator', async t => {
+  const initial = await startTestCore(t);
+  await initial.close();
+  const settings = join(initial.dataDir, 'settings.json');
+  await writeFile(settings, JSON.stringify({ open: true }));
+  const open = await startTestCore(t, initial.dataDir);
+  const operator = { username: 'crew', password: 'example', role: 'Operator' };
+  assert.equal((await open.client(null).send('/accounts/create', operator)).status, 201);
+  await open.close();
+  await writeFile(settings, JSON.stringify({ open: false }));
+  const closed = await startTestCore(t, initial.dataDir);
+  setupAdmin(closed.dataDir, 'root', 'first password');
+  assert.throws(() => setupAdmin(closed.dataDir, 'second', 'another password'), /Accounts already configured/);
+
+  for (const [username, password, role] of [['root', 'first password', 'Admin'], ['crew', 'example', 'Operator']]) {
+    const { status, body } = await closed.commandInterface.send('/login', { username, password });
+    assert.equal(status, 200);
+    assert.partialDeepStrictEqual(body, { role });
+  }
 });

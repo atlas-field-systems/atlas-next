@@ -223,11 +223,13 @@ export class Tasks {
     if (!body || typeof body !== 'object' || 'taskId' in body ||
         validate('taskStateReport', { taskId: id, ...body }).length || !('state' in body) || !isState(body.state)) return reply(400, {});
     const { state } = body;
+    const reason = 'reason' in body && typeof body.reason === 'string' ? body.reason : undefined;
+    if (finished(task.state) && (state !== task.state || reason !== task.reason)) return reply(409, { error: 'Invalid Task transition' });
     if (state === task.state) return reply(200, listing(task).task);
-    if (finished(task.state)) return reply(409, { error: 'Invalid Task transition' });
-    const reason = 'reason' in body && typeof body.reason === 'string' ? { reason: body.reason } : {};
     const { cancelRequested, reason: previousReason, ...rest } = task;
-    const next: Task = { ...rest, state, ...(!finished(state) && cancelRequested && { cancelRequested }), ...reason };
+    const next: Task = {
+      ...rest, state, ...(!finished(state) && cancelRequested && { cancelRequested }), ...(reason !== undefined && { reason })
+    };
     this.commit(task.assetId, [next], { wanted: this.queueOf(task.assetId).wanted.filter(item => item !== id) });
     reply(200, listing(next).task);
   }

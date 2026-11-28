@@ -2,20 +2,59 @@ import { get } from 'node:https';
 import { protocolVersion } from '@atlas/protocol';
 import { execFileSync } from 'node:child_process';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, linkSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { ApiKeys, fingerprint } from '../server/admin/api-keys.ts';
 
 const dockerfile = 'core/server/Dockerfile';
 
-function save(path: string, value: unknown) {
-  const temp = path + '.' + randomUUID();
-  writeFileSync(temp, JSON.stringify(value), { mode: 0o600 });
-  renameSync(temp, path);
+function discardTemp(temp: string) {
+  try { rmSync(temp, { force: true }); }
+  catch { /* Best-effort cleanup of a private temporary file. */ }
 }
+
+function writeTemp(path: string, value: unknown) {
+  const temp = path + '.' + randomUUID();
+  try {
+    writeFileSync(temp, JSON.stringify(value), { mode: 0o600, flag: 'wx' });
+  } catch (error) {
+    if (!isRecord(error) || error.code !== 'EEXIST') discardTemp(temp);
+    throw error;
+  }
+  return temp;
+}
+
+function save(path: string, value: unknown) {
+  const temp = writeTemp(path, value);
+  try { renameSync(temp, path); }
+  finally { discardTemp(temp); }
+}
+
+function bind(file: string, target: string, readOnly = false) {
+  // Install creates the sources. This keeps Compose from using colon-delimited bind strings.
+  return { type: 'bind', source: './' + file, target, read_only: readOnly, bind: { create_host_path: false } };
+}
+
+const certificateMount = bind('cert.pem', '/tls/cert.pem', true);
+const coreMounts = [bind('data', '/data'), bind('bootstrap.key', '/tls/bootstrap.key', true),
+  bind('key.pem', '/tls/key.pem', true), certificateMount];
+const pluginMounts = [certificateMount];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function migrateMounts(service: Record<string, unknown>, dir: string, mounts: readonly ReturnType<typeof bind>[]) {
+  if (!Array.isArray(service.volumes)) return false;
+  const legacy = new Map(mounts.map(mount => [join(dir, mount.source) + ':' + mount.target + (mount.read_only ? ':ro' : ''), mount]));
+  let changed = false;
+  const volumes = service.volumes.map((volume: unknown) => {
+    const mount = typeof volume === 'string' ? legacy.get(volume) : undefined;
+    if (mount) changed = true;
+    return mount ?? volume;
+  });
+  if (changed) service.volumes = volumes;
+  return changed;
 }
 
 // Reads the Compose file the TUI wrote for a Plugin, and its service's environment.
@@ -37,6 +76,9 @@ export class Installation {
   }
   private compose(args: string[], input?: string) {
     const files = ['core.json', ...readdirSync(this.dir).filter(f => f.startsWith('plugin-') && f.endsWith('.json'))];
+    if (args[0] === 'build' || args[0] === 'up') {
+      for (const file of files) this.migrateComposeFile(file);
+    }
     return execFileSync('docker', ['compose', ...files.flatMap(f => ['-f', join(this.dir, f)]), ...args],
       { encoding: 'utf8', input, maxBuffer: 16 * 1024 * 1024 });
   }
@@ -54,27 +96,32 @@ export class Installation {
           "const s=require('net').connect(8443,'127.0.0.1',()=>s.end());s.on('error',()=>process.exit(1))"],
           interval: '2s', timeout: '3s', retries: 10 },
         user: process.getuid!() + ':' + process.getgid!(), ports: [this.port + ':8443'],
-        volumes: [file('data') + ':/data', ...['bootstrap.key', 'key.pem', 'cert.pem'].map(f => file(f) + ':/tls/' + f + ':ro')] } } });
+        volumes: coreMounts } } });
     this.compose(['build', 'core']);
   }
-  private migrateCoreDockerfile() {
-    const path = join(this.dir, 'core.json');
+  private migrateComposeFile(file: string) {
+    const path = join(this.dir, file);
+    const id = file.slice(0, -'.json'.length);
     const config: unknown = JSON.parse(readFileSync(path, 'utf8'));
-    if (!isRecord(config) || !isRecord(config.services) || !isRecord(config.services.core)) return;
-    const build = config.services.core.build;
-    if (!isRecord(build) || build.dockerfile !== 'tui/Dockerfile' || typeof build.context !== 'string') return;
+    const services = isRecord(config) ? config.services : undefined;
+    const service = isRecord(services) ? services[id] : undefined;
+    if (!isRecord(service)) return;
+    const mountsChanged = migrateMounts(service, this.dir, id === 'core' ? coreMounts : pluginMounts);
+    const dockerfileChanged = id === 'core' && this.migrateCoreDockerfile(service.build);
+    if (mountsChanged || dockerfileChanged) save(path, config);
+  }
+  private migrateCoreDockerfile(build: unknown) {
+    if (!isRecord(build) || build.dockerfile !== 'tui/Dockerfile' || typeof build.context !== 'string') return false;
     const context = resolve(this.dir, build.context);
-    if (existsSync(join(context, build.dockerfile)) || !existsSync(join(context, dockerfile))) return;
+    if (existsSync(join(context, build.dockerfile)) || !existsSync(join(context, dockerfile))) return false;
     build.dockerfile = dockerfile;
-    save(path, config);
+    return true;
   }
   start() {
-    this.migrateCoreDockerfile();
     this.compose(['up', '-d', '--wait', 'core']);
   }
   stop() { this.compose(['stop', 'core']); }
   update() {
-    this.migrateCoreDockerfile();
     this.compose(['build', 'core']);
     this.compose(['up', '-d', '--wait', '--force-recreate', 'core']);
   }
@@ -85,7 +132,8 @@ export class Installation {
   }
   async runMode(url: URL, ca: Buffer): Promise<string> {
     return new Promise((resolve, reject) => {
-      const req = get(new URL('/gateways', url), { ca, headers: { 'atlas-protocol-version': protocolVersion } }, res => {
+      // The loopback port serves the same certificate as the Compose service.
+      const req = get(new URL('/gateways', url), { ca, servername: 'core', headers: { 'atlas-protocol-version': protocolVersion } }, res => {
         res.resume();
         resolve(res.statusCode === 200 ? 'OPEN' : res.statusCode === 401 ? 'Closed' : 'Unknown');
       });
@@ -121,14 +169,32 @@ export class Installation {
     try { execFileSync('docker', ['image', 'inspect', image], { stdio: 'ignore' }); }
     catch { execFileSync('docker', ['pull', image]); }
     const keys = new ApiKeys(join(this.dir, 'data'), []);
+    let temp: string | undefined;
+    let published = false;
     try {
-      const credential = keys.create(id);
-      try {
-        save(path, { services: { [id]: { image, environment: { ATLAS_API_KEY: credential.key,
+      keys.transaction(() => {
+        const credential = keys.create(id);
+        temp = writeTemp(path, { services: { [id]: { image, environment: { ATLAS_API_KEY: credential.key,
           ATLAS_CORE_URL: 'https://core:8443', NODE_EXTRA_CA_CERTS: '/tls/cert.pem', ATLAS_SETTINGS: '{}' },
-          volumes: [join(this.dir, 'cert.pem') + ':/tls/cert.pem:ro'] } } });
-      } catch (error) { keys.revoke(credential.id); throw error; }
-    } finally { keys.close(); }
+          volumes: pluginMounts } } });
+        linkSync(temp, path);
+        published = true;
+      });
+    } catch (error) {
+      if (published && temp) {
+        // The temporary link keeps the inode alive through the commit and any rollback.
+        const attempted = lstatSync(temp, { bigint: true });
+        const current = lstatSync(path, { bigint: true, throwIfNoEntry: false });
+        if (current?.dev === attempted.dev && current.ino === attempted.ino) rmSync(path, { force: true });
+      }
+      if (temp && !published && isRecord(error) && error.code === 'EEXIST') {
+        throw new Error('Plugin already installed', { cause: error });
+      }
+      throw error;
+    } finally {
+      if (temp) discardTemp(temp);
+      keys.close();
+    }
   }
   removePlugin(name: string) {
     const id = this.plugin(name);
