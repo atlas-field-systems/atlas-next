@@ -30,7 +30,7 @@ test('a connected program stores and reads an immutable binary Object', async t 
   assert.equal(type, 'picture');
   assert.deepEqual(picture, (await core.commandInterface.send('/picture')).body);
   const bytes = Buffer.from([0, 255, 128]);
-  const uploaded = await callObject(core, 'POST', '/objects?name=photo.jpg', bytes);
+  const uploaded = await callObject(core, 'POST', '/objects??name=ignored.jpg&name=photo.jpg', bytes);
   assert.equal(uploaded.status, 201);
   const created = parseJson(uploaded.body);
   assert.ok(isRecord(created) && typeof created.objectId === 'string');
