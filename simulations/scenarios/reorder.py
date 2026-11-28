@@ -2,9 +2,7 @@ import asyncio
 import json
 from uuid import uuid4
 
-from websockets.asyncio.client import connect
-
-from scenario import hello
+from scenario import connect_asset, handshake, hello
 from scenarios._tasks import expect_value, ids, socket_asset_id
 
 ASSETS = "quadcopter"
@@ -15,10 +13,8 @@ async def reorder(run):
     frame = json.loads(hello())
     frame["record"].update(linkIdentity=str(uuid4()), secret=run.secret)
     frame["record"]["description"]["commands"] = ["land"]
-    async with connect(run.gateway) as socket:
-        await socket.send(json.dumps(frame))
-        if json.loads(await socket.recv())["kind"] != "welcome":
-            raise ValueError("Expected gateway welcome")
+    async with connect_asset(run.gateway) as socket:
+        await handshake(socket, json.dumps(frame))
         asset = await socket_asset_id(run.operator, before, socket)
         path = f"/assets/{asset}/queue"
         order = [

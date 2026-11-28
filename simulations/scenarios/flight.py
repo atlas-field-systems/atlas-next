@@ -2,11 +2,11 @@ import asyncio
 import json
 from uuid import uuid4
 
-from websockets.asyncio.client import ClientConnection, connect
+from websockets.asyncio.client import ClientConnection
 
 from runner import Run
-from scenario import hello
-from scenarios._tasks import ids, socket_asset_id
+from scenario import connect_asset, handshake, hello
+from scenarios._tasks import ids, initial_charge, socket_asset_id
 
 ASSETS = "quadcopter"
 
@@ -17,7 +17,7 @@ async def report(socket: ClientConnection, kind: str, payload: dict):
     )
 
 
-async def fly(socket: ClientConnection):
+async def fly(socket: ClientConnection, charge: float):
     await report(socket, "setting", {"name": "pause", "value": False})
     clock = asyncio.get_running_loop()
     start = clock.time()
@@ -33,7 +33,7 @@ async def fly(socket: ClientConnection):
                 "heading": 90,
             },
         )
-        await report(socket, "battery", {"percent": max(0, 100 - seconds * 0.1)})
+        await report(socket, "battery", {"percent": max(0, charge - seconds * 0.1)})
         await asyncio.sleep(0.1)
 
 
@@ -41,20 +41,17 @@ async def flight(run: Run):
     before = await ids(run.operator)
     frame = json.loads(hello())
     frame["record"].update(linkIdentity=str(uuid4()), secret=run.secret)
-    async with connect(run.gateway) as socket:
-        await socket.send(json.dumps(frame))
-        for kind in ("welcome", "state"):
-            frame = json.loads(await socket.recv())
-            if frame["kind"] != kind:
-                raise ValueError(f"Expected gateway {kind}, received {frame!r}")
-        asset_id = await socket_asset_id(run.operator, before, socket)
+    async with connect_asset(run.gateway) as socket:
+        await handshake(socket, json.dumps(frame))
+        charge = initial_charge()
+        asset_id = await socket_asset_id(run.operator, before, socket, percent=charge)
 
         def reports(picture):
             return next(
                 a["reports"] for a in picture["assets"] if a["assetId"] == asset_id
             )
 
-        flying = asyncio.create_task(fly(socket))
+        flying = asyncio.create_task(fly(socket, charge))
         try:
             await run.operator.expect(
                 "flight reports position, battery and pause setting",

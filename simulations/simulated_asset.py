@@ -7,11 +7,11 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from uuid import uuid4
 
-from websockets.asyncio.client import ClientConnection, connect
+from websockets.asyncio.client import ClientConnection
 from websockets.exceptions import ConnectionClosed
 
 from asset_types import TYPES, AssetType
-from scenario import VERSION
+from scenario import VERSION, connect_asset
 
 
 @dataclass
@@ -50,6 +50,7 @@ class SimulatedAsset:
         self.refuse = refuse
         self.position = (0.0, 0.0, 0.0)
         self.heading = 0.0
+        self.started = asyncio.get_running_loop().time()
         self.paused = False
         self.queue: list[str] = []
         self.commands: dict[str, dict] = {}
@@ -139,7 +140,7 @@ class SimulatedAsset:
         if self.socket is not None:
             return
         # Full states include finished Tasks and grow throughout a run.
-        socket = await connect(self.link, max_size=None)
+        socket = await connect_asset(self.link)
         try:
             await socket.send(json.dumps({"kind": "hello", "record": self.greeting}))
             welcome = json.loads(await socket.recv())
@@ -247,10 +248,13 @@ class SimulatedAsset:
             self.queue = order
             await self.send("queue", {"queue": order})
 
+    def battery_percent(self):
+        elapsed = asyncio.get_running_loop().time() - self.started
+        return max(0, 100 - elapsed * 0.1)
+
     async def run(self):
         loop = asyncio.get_running_loop()
         last = loop.time()
-        started = last
         last_battery = last - 1
         last_report = last
         while True:
@@ -343,7 +347,7 @@ class SimulatedAsset:
                     "report",
                     {
                         "kind": "battery",
-                        "payload": {"percent": max(0, 100 - (now - started) * 0.1)},
+                        "payload": {"percent": self.battery_percent()},
                     },
                 )
                 last_battery = now
