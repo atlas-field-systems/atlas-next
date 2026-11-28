@@ -55,9 +55,8 @@ the gateway. In Settings, enter `e` to edit a copy of the settings file in
 `$VISUAL`, `$EDITOR` or `vi`. Valid changes take effect the next time the
 gateway starts. Add `--headless` after the settings path for unattended runs.
 
-The gateway uses its authenticated Core `/events` WebSocket for state updates.
-It sends an Asset ID as a text message to subscribe. For an Asset owned by that
-gateway, Core replies with `{ type: "assetState", assetId, state }` and sends
-the same frame after each change. Other IDs receive a single frame with
-`state: null`. The state matches `GET /assets/:id/state`.
-On reconnect the gateway subscribes again to receive each Asset's current state.
+The gateway connects to `/events` with the `atlas-subscribe` WebSocket subprotocol
+and sends the text message `picture` to start the Picture stream. Core sends the gateway its Assets, their Tasks,
+and their Task queues. The first frame on every connection contains the whole
+filtered picture, including requested Asset settings. Later frames carry
+changed and removed records.
