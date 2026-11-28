@@ -2,12 +2,13 @@ import asyncio
 import json
 import ssl
 from contextlib import AsyncExitStack
+from urllib.parse import urlsplit
 
 import pytest
 from websockets.asyncio.client import connect
 
 from operator_client import Operator
-from scenario import core, gateway, hello, process
+from scenario import core, gateway, handshake, hello, process
 from scenarios._tasks import expect_value
 
 
@@ -171,3 +172,89 @@ globalThis.fetch = (input, options) => {
                 )
 
     asyncio.run(asyncio.wait_for(scenario(), 30))
+
+
+def test_gateway_resumes_task_delivery_after_silent_disconnect(tmp_path):
+    async def scenario():
+        async with core(tmp_path) as url:
+            tls = ssl.create_default_context(cafile=tmp_path / "cert.pem")
+            operator = Operator(url, tls)
+            relay_tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            relay_tls.load_cert_chain(tmp_path / "cert.pem", tmp_path / "key.pem")
+            event_links = []
+            allow_reconnect = asyncio.Event()
+            reconnected = asyncio.Event()
+            silenced = set()
+
+            async def proxy(reader, writer):
+                upstream, peer = await asyncio.open_connection(
+                    "127.0.0.1", urlsplit(url).port, ssl=tls
+                )
+
+                async def copy(source, destination):
+                    while data := await source.read(65536):
+                        if writer not in silenced:
+                            destination.write(data)
+                            await destination.drain()
+
+                try:
+                    request = await reader.readuntil(b"\r\n\r\n")
+                    if request.startswith(b"GET /events "):
+                        event_links.append(writer)
+                        if len(event_links) == 2:
+                            await allow_reconnect.wait()
+                            reconnected.set()
+                    peer.write(request)
+                    await peer.drain()
+                    async with asyncio.TaskGroup() as group:
+                        first = group.create_task(copy(reader, peer))
+                        second = group.create_task(copy(upstream, writer))
+                        await asyncio.wait(
+                            (first, second), return_when=asyncio.FIRST_COMPLETED
+                        )
+                        first.cancel()
+                        second.cancel()
+                except* ConnectionError, asyncio.IncompleteReadError:
+                    pass
+                finally:
+                    writer.close()
+                    peer.close()
+
+            async with await asyncio.start_server(
+                proxy, "127.0.0.1", 0, ssl=relay_tls
+            ) as relay:
+                port = relay.sockets[0].getsockname()[1]
+                async with (
+                    gateway(tmp_path, f"https://127.0.0.1:{port}") as link,
+                    connect(link) as socket,
+                ):
+                    greeting = json.loads(hello())
+                    greeting["record"]["description"]["commands"] = ["land"]
+                    await handshake(socket, json.dumps(greeting))
+                    (asset,) = (await operator.picture())["assets"]
+
+                    async def receive_task(task_id):
+                        while True:
+                            frame = json.loads(await socket.recv())
+                            if (
+                                frame["kind"] == "state"
+                                and task_id in frame["record"]["wantedOrder"]
+                            ):
+                                return
+
+                    before = await operator.send_task(
+                        asset["assetId"], {"name": "land"}
+                    )
+                    assert isinstance(before, dict)
+                    await receive_task(before["taskId"])
+                    assert len(event_links) == 1
+                    # Stall only the event socket. HTTP reads remain healthy.
+                    silenced.add(event_links[0])
+                    after = await operator.send_task(asset["assetId"], {"name": "land"})
+                    assert isinstance(after, dict)
+                    assert not reconnected.is_set()
+                    allow_reconnect.set()
+                    await reconnected.wait()
+                    await receive_task(after["taskId"])
+
+    asyncio.run(asyncio.wait_for(scenario(), 25))

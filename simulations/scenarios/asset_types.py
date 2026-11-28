@@ -41,14 +41,11 @@ async def asset_types(run):
             True,
             name="Core receives sensor observation",
         )
-        await expect_value(
-            operator,
-            "/picture",
-            lambda p: (
-                row(p, sensor)["reports"].get("battery", {}).get("percent", 100) < 100
-            ),
-            True,
-            name="sensor battery drains",
+        initial = row(await operator.picture(), sensor)["reports"]["battery"]["percent"]
+        await operator.expect(
+            "sensor battery drains",
+            lambda p: row(p, sensor)["reports"]["battery"]["percent"] < initial,
+            timeout=8,
         )
         position = row(await operator.picture(), sensor)["reports"]["position"]
         operator.check(
