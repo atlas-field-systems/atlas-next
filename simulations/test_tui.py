@@ -1,7 +1,7 @@
 import asyncio
 from urllib.parse import urlsplit
 
-from pytest import raises
+from pytest import mark, raises
 from textual.widgets import DataTable, Input, Log, Static
 
 from scenario import core, gateway
@@ -77,6 +77,7 @@ def test_stop_closes_throwaway_endpoints():
     asyncio.run(check())
 
 
+@mark.scenario("registration")
 def test_live_registration(tmp_path):
 
     async def check():

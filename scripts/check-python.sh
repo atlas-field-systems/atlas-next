@@ -11,5 +11,5 @@ uv run --no-sync ruff check .
 uv run --no-sync ruff format --check .
 uv run --no-sync python ../scripts/check-operator-request.py
 uv run --no-sync pyright
-uv run --no-sync pytest -q
+uv run --no-sync pytest -q --check-scenario-coverage
 uv run --no-sync python runner.py registration
