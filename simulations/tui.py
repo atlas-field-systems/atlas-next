@@ -2,7 +2,6 @@ import asyncio
 import json
 import os
 from contextlib import asynccontextmanager
-from http.client import IncompleteRead
 
 from textual.app import App, ComposeResult
 from textual.containers import VerticalScroll
@@ -136,20 +135,7 @@ class ScenarioScreen(Screen):
         operator.on_picture = self.picture
         operator.on_expect = self.expect
 
-        async def refresh():
-            while True:
-                await asyncio.sleep(0.5)
-                try:
-                    await operator.picture()
-                except (OSError, IncompleteRead) as error:
-                    self.query_one(Log).write_line(f"Core picture unavailable: {error}")
-
-        polling = asyncio.create_task(refresh())
-        try:
-            yield
-        finally:
-            polling.cancel()
-            await asyncio.gather(polling, return_exceptions=True)
+        yield
 
     def picture(self, picture):
         table = self.query_one(DataTable)
