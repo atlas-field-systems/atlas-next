@@ -19,8 +19,9 @@ export function setupAdmin(dataDir: string, username: string, password: string) 
 
 type ReplayEnd = (event: Record<string, unknown>) => boolean;
 
-async function openEventStream(url: URL, cert: Buffer, key: string | null, after?: string, signal?: AbortSignal, gatewayId?: string) {
+async function openEventStream(url: URL, cert: Buffer, key: string | null, after?: string, signal?: AbortSignal, gatewayId?: string, stream?: 'picture') {
   const endpoint = new URL('/events', url);
+  if (stream) endpoint.searchParams.set('stream', stream);
   if (after !== undefined) endpoint.searchParams.set('after', after);
   const socket = new WebSocket(endpoint, { ca: cert, headers: {
     ...(key === null ? {} : { authorization: 'Bearer ' + key }), 'atlas-protocol-version': protocolVersion,
@@ -133,8 +134,8 @@ export async function startTestCore(t: TestContext, existingDir?: string, additi
     const { gatewayId } = body;
     return { key, gatewayId, ...client(key, { gatewayId }) };
   }
-  async function liveEvents(t: TestContext, after?: string, { key = apiKey, gatewayId }: { key?: string | null; gatewayId?: string } = {}) {
-    const stream = await openEventStream(url, cert, key, after, undefined, gatewayId);
+  async function liveEvents(t: TestContext, after?: string, { key = apiKey, gatewayId, stream: selection }: { key?: string | null; gatewayId?: string; stream?: 'picture' } = {}) {
+    const stream = await openEventStream(url, cert, key, after, undefined, gatewayId, selection);
     t.after(() => stream.socket.terminate());
     return stream;
   }

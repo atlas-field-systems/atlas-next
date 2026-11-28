@@ -19,7 +19,7 @@ interface ObjectRecord {
 async function handleObject({ req, res, apiKey, requireKey, append, reply }: Context, dir: string, objects: Map<string, ObjectRecord>) {
   const url = new URL(req.url ?? '/', 'https://localhost');
   if (url.pathname === '/objects') {
-    if (req.method !== 'POST') return res.writeHead(405).end();
+    if (req.method !== 'POST') return reply(405, {});
     const name = url.searchParams.get('name');
     if (!name) return reply(400, undefined);
     mkdirSync(dir, { recursive: true });
@@ -49,7 +49,7 @@ async function handleObject({ req, res, apiKey, requireKey, append, reply }: Con
     return reply(201, { objectId });
   }
   const match = /^\/objects\/([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})(\/file)?$/.exec(url.pathname);
-  if (!match) return res.writeHead(404).end();
+  if (!match) return reply(404, {});
   const path = join(dir, match[1]);
   try {
     if (req.method === 'DELETE' && !match[2]) {
@@ -65,13 +65,13 @@ async function handleObject({ req, res, apiKey, requireKey, append, reply }: Con
       unlinkSync(removed);
       return res.writeHead(204).end();
     }
-    if (req.method !== 'GET' || !match[2]) return res.writeHead(405).end();
+    if (req.method !== 'GET' || !match[2]) return reply(405, {});
     const file = await open(path, 'r');
     try { requireKey(); } catch (error) { await file.close(); throw error; }
     res.writeHead(200, { 'content-type': 'application/octet-stream' });
     await pipeline(file.createReadStream(), res);
   } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return res.writeHead(404).end();
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return reply(404, {});
     throw error;
   }
 }
