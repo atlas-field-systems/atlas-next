@@ -24,3 +24,27 @@ test('the owning gateway can recover outstanding requests in one read', async t 
   } });
   assert.equal((await other.send(path + '/state')).status, 403);
 });
+
+test('a gateway can subscribe only to its own full Asset states', { timeout: 5000 }, async t => {
+  const core = await startTestCore(t);
+  const gateway = await core.registerGateway();
+  const other = await core.registerGateway();
+  const description = { type: 'rover', reports: ['setting'], settings: ['pause'], commands: [] };
+  const own = (await gateway.register({ description })).body;
+  const foreign = (await other.register({ description })).body;
+  assert.ok(isRecord(own) && typeof own.assetId === 'string');
+  assert.ok(isRecord(foreign) && typeof foreign.assetId === 'string');
+  const stream = await core.liveEvents(t, undefined, gateway);
+  stream.socket.send(foreign.assetId);
+  stream.socket.send(own.assetId);
+  assert.deepEqual(await stream.next(), { type: 'assetState', assetId: foreign.assetId, state: null });
+  const empty = { wantedOrder: [], tasks: [], settings: [] };
+  assert.deepEqual(await stream.next(), { type: 'assetState', assetId: own.assetId, state: empty });
+  const setting = { name: 'pause', value: true };
+  for (const asset of [foreign, own]) {
+    assert.equal((await core.commandInterface.send('/assets/' + asset.assetId + '/settings', setting)).status, 202);
+  }
+  let event = await stream.next();
+  while (event.type !== 'assetState') event = await stream.next();
+  assert.deepEqual(event, { type: 'assetState', assetId: own.assetId, state: { ...empty, settings: [setting] } });
+});
