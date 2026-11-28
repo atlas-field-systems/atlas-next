@@ -6,7 +6,7 @@ import { STATUS_CODES } from 'node:http';
 import { WebSocket, WebSocketServer } from 'ws';
 import { versionMismatch } from '../http/version.ts';
 import { pictureChanges, type PictureReader } from './picture.ts';
-import type { GatewayContact, GatewayId } from '../assets/contact.ts';
+import type { GatewayContact } from '../assets/contact.ts';
 
 import type { createEventTickets } from './event-tickets.ts';
 const maxBacklogBytes = 2 * 1024 * 1024;
@@ -29,16 +29,14 @@ export function createEventLog(path: string, active: (id: string) => boolean | u
     const headers = version === '13' || version === '8' ? '' : 'Sec-WebSocket-Version: 13, 8\r\n';
     rejectUpgrade(socket, request.method === 'GET' ? 400 : 405, error.message, headers);
   });
-  const stateStreams = new Map<WebSocket, { send: Map<string, () => void>; writing: Set<{ bytes: number }> }>();
-  const pictureStreams = new Map<WebSocket, () => void>();
+  const pictureStreams = new Map<WebSocket, (() => void) | undefined>();
   const firstPictureBytes = new WeakMap<WebSocket, number>();
   const identities = new WeakMap<WebSocket, { id: string; sessionActive?: () => boolean }>();
   // During replay, new live frames wait in the shared log behind the saved cursor.
   const replays = new WeakMap<WebSocket, { liveBytes: number }>();
   function enforceBacklogLimit(client: WebSocket) {
     // A fresh snapshot may itself exceed the backlog budget.
-    const firstState = stateStreams.get(client)?.writing.values().next().value;
-    const backlog = Math.max(0, client.bufferedAmount - (firstPictureBytes.get(client) ?? firstState?.bytes ?? 0));
+    const backlog = Math.max(0, client.bufferedAmount - (firstPictureBytes.get(client) ?? 0));
     if (backlog + (replays.get(client)?.liveBytes ?? 0) > maxBacklogBytes) client.terminate();
   }
   function authorized(client: WebSocket, delivery = false) {
@@ -54,9 +52,6 @@ export function createEventLog(path: string, active: (id: string) => boolean | u
     return JSON.stringify({ ...JSON.parse(line), cursor: runId + "." + cursor });
   }
   return {
-    stateChanged(assetId: string) {
-      for (const stream of stateStreams.values()) stream.send.get(assetId)?.();
-    },
     append(...events: object[]) {
       const lines = events.map(event => JSON.stringify(event));
       if (failed) throw new Error('Event log is closed');
@@ -78,7 +73,7 @@ export function createEventLog(path: string, active: (id: string) => boolean | u
       // Writes append before updating their in-memory views. Read the committed views
       // once the synchronous mutation (including a contact timeout) has finished.
       if (pictureStreams.size) queueMicrotask(() => {
-        for (const update of pictureStreams.values()) update();
+        for (const update of pictureStreams.values()) update?.();
       });
       for (const line of lines) {
         const frame = message(line, eventLogEntries.length + 1);
@@ -100,7 +95,7 @@ export function createEventLog(path: string, active: (id: string) => boolean | u
         if (identities.get(client)?.id === id) client.terminate();
       }
     },
-    attach(server: Server, timeoutMs: number, consumeTicket: ReturnType<typeof createEventTickets>['consume'], authenticate: (header?: string) => string | undefined, contact: GatewayContact, recheckDownloads: () => void, readPicture: PictureReader, readState: (assetId: string, gatewayId: GatewayId) => object | undefined) {
+    attach(server: Server, timeoutMs: number, consumeTicket: ReturnType<typeof createEventTickets>['consume'], authenticate: (header?: string) => string | undefined, contact: GatewayContact, recheckDownloads: () => void, readPicture: PictureReader) {
       const timer = setInterval(() => {
         recheckDownloads();
         for (const client of sockets.clients) {
@@ -146,6 +141,8 @@ export function createEventLog(path: string, active: (id: string) => boolean | u
         const header = req.headers['atlas-gateway-id'];
         const gatewayId = contact.identify(header);
         if (header !== undefined && !gatewayId) return reject(404, 'Unknown gateway');
+        const subscribe = req.headers['sec-websocket-protocol'] === 'atlas-subscribe';
+        if (subscribe && (params.has('stream') || params.has('after'))) return reject(400, 'Choose the stream once');
         const stream = params.get('stream') ?? 'events';
         if (stream !== 'picture' && stream !== 'events') return reject(400, 'Unknown stream');
         const after = params.get('after');
@@ -163,7 +160,8 @@ export function createEventLog(path: string, active: (id: string) => boolean | u
             catch { client.terminate(); }
           };
           client.on('ping', heartbeat).on('pong', heartbeat);
-          if (stream === 'picture') {
+          function startPicture() {
+            if (!authorized(client, true)) return;
             const changes = pictureChanges();
             const initial = readPicture(gatewayId);
             changes(initial);
@@ -179,31 +177,18 @@ export function createEventLog(path: string, active: (id: string) => boolean | u
               if (delta) client.send(JSON.stringify(delta));
               enforceBacklogLimit(client);
             });
-            client.once('close', () => pictureStreams.delete(client));
-            return;
           }
-          if (gatewayId) {
-            const stream = { send: new Map<string, () => void>(), writing: new Set<{ bytes: number }>() };
-            stateStreams.set(client, stream);
-            client.once('close', () => stateStreams.delete(client));
-            client.on('message', data => {
-              const assetId = data.toString();
-              const sendState = () => {
-                if (client.readyState !== WebSocket.OPEN || !authorized(client, true)) return;
-                const state = readState(assetId, gatewayId) ?? null;
-                const frame = JSON.stringify({ type: 'assetState', assetId, state });
-                enforceBacklogLimit(client);
-                if (client.readyState !== WebSocket.OPEN) return;
-                const write = { bytes: Buffer.byteLength(frame) };
-                stream.writing.add(write);
-                client.send(frame, error => {
-                  stream.writing.delete(write);
-                  if (error) client.terminate();
-                });
-                if (state) stream.send.set(assetId, sendState);
-              };
-              sendState();
-            });
+          if (stream === 'picture' || subscribe) {
+            client.once('close', () => pictureStreams.delete(client));
+            if (subscribe) {
+              // Exclude this socket from event delivery while it selects its stream.
+              pictureStreams.set(client, undefined);
+              client.once('message', (data, binary) => {
+                if (binary || data.toString() !== 'picture') return client.close(1008, 'Expected picture');
+                startPicture();
+              });
+            } else startPicture();
+            return;
           }
           const snapshot = eventLogEntries.length;
           if (cursor === snapshot) return;
