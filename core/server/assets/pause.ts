@@ -2,7 +2,7 @@ import { validate } from '@atlas/protocol';
 import type { AssetPicture } from './reports.ts';
 import type { Route } from '../http/routing.ts';
 
-export function pauseRoutes(picture: AssetPicture, stateChanged: (assetId: string) => void): Route[] {
+export function pauseRoutes(picture: AssetPicture): Route[] {
   return [{ method: 'POST', path: /^\/assets\/([^/]+)\/settings$/,
     handle: ({ append, reply, withJson }, [, assetId]) => withJson(payload => {
       const asset = picture.get(assetId);
@@ -15,10 +15,7 @@ export function pauseRoutes(picture: AssetPicture, stateChanged: (assetId: strin
         return reply(400, { error: 'Unsupported Asset setting' });
       }
       append({ type: 'settingRequested', assetId, payload });
-      if (picture.requestedPause.get(assetId) !== payload.value) {
-        picture.requestedPause.set(assetId, payload.value);
-        stateChanged(assetId);
-      }
+      picture.requestedPause.set(assetId, payload.value);
       reply(202, {});
     }) }];
 }

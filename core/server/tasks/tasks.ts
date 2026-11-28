@@ -49,10 +49,7 @@ export class Tasks {
 
   private readonly picture: AssetPicture;
 
-  private readonly stateChanged: (assetId: string) => void;
-
-  constructor(append: (...events: object[]) => void, picture: AssetPicture, stateChanged: (assetId: string) => void) {
-    this.stateChanged = stateChanged;
+  constructor(append: (...events: object[]) => void, picture: AssetPicture) {
     this.picture = picture;
     this.append = append;
   }
@@ -78,12 +75,10 @@ export class Tasks {
       }
     }
     if (!same(next.wanted, queue.wanted)) events.push({ type: 'wantedOrder', assetId, queue: next.wanted });
-    const stateChanged = events.length > 0;
     if (orders.reported) events.push({ type: 'taskQueue', assetId, queue: orders.reported });
     if (events.length) this.append(...events);
     for (const task of tasks) this.tasks.set(task.taskId, task);
     this.queues.set(assetId, next);
-    if (stateChanged) this.stateChanged(assetId);
   }
 
   private isWaiting(id: string) {
