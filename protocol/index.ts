@@ -19,6 +19,10 @@ import task from './definitions/tasks/task.json' with { type: 'json' };
 import cancel from './definitions/tasks/cancel.json' with { type: 'json' };
 
 const ajv = new Ajv({ allErrors: true });
+ajv.addFormat("utc-milliseconds", value => {
+  const time = Date.parse(value);
+  return Number.isFinite(time) && new Date(time).toISOString() === value;
+});
 const validators = {
   openRun: ajv.compile(openRun),
   observation: ajv.compile(observation),
