@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { elevationGeometry, measurementGeometry } from '../src/observation-geometry.ts';
+import { areaCenter, elevationGeometry, measurementGeometry } from '../src/observation-geometry.ts';
 
 const observer = {
   longitude: -72.995, latitude: 42.0004,
@@ -35,4 +35,12 @@ test('descending bearing guides terminate at the surface without continuing unde
   const points = elevationGeometry(measurement, { altitude: 480, metresPerPixel: 3, key: 'sighting', terrain });
   assert.equal(points.filter(point => point.properties.altitude === 400.25).length, 3);
   assert.ok(points.every(point => point.properties.altitude >= 400));
+});
+
+test('a schema-valid self-crossing Area still has a bounded marker', () => {
+  const corners = [[-73, 42], [-72.99, 42.01], [-73, 42.01], [-72.9899999, 42]]
+    .map(([longitude, latitude]) => ({ longitude, latitude }));
+  const { longitude, latitude } = areaCenter(corners);
+  assert.ok(longitude >= -73 && longitude <= -72.9899999);
+  assert.ok(latitude >= 42 && latitude <= 42.01);
 });

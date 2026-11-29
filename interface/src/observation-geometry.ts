@@ -1,4 +1,5 @@
 import { geographicDestination } from '@ridgeline/map';
+import { LngLat } from 'maplibre-gl';
 import type { Feature, Geometry, Point, Position } from 'geojson';
 import type { Observation } from './picture';
 
@@ -7,6 +8,52 @@ type DirectionalMeasurement = Extract<Measurement, { type: 'bearing' | 'bearing-
 type ElevationFeature = Feature<Point, {
   type: 'elevation-guide'; observationKey: string; altitude: number; opacity: number; origin?: true;
 }>;
+
+type AreaCorner = Extract<Measurement, { type: 'area' }>['corners'][number];
+
+export function areaCenter(corners: AreaCorner[]): AreaCorner {
+  const origin = corners[0];
+  const vertices = corners.map(point => ({
+    x: point.longitude - origin.longitude + 360 * Math.round((origin.longitude - point.longitude) / 360),
+    y: point.latitude - origin.latitude
+  }));
+  const edges = vertices.map((start, index) => [start, vertices[(index + 1) % vertices.length]]);
+  let area = 0, x = 0, y = 0;
+  let south = 0, north = 0;
+  for (const [a, b] of edges) {
+    const cross = a.x * b.y - b.x * a.y;
+    area += cross;
+    x += (a.x + b.x) * cross;
+    y += (a.y + b.y) * cross;
+    south = Math.min(south, a.y);
+    north = Math.max(north, a.y);
+  }
+  if (!area) return origin;
+
+  const centroidLatitude = y / (3 * area);
+  // Signed areas can nearly cancel for a self-crossing ring.
+  const scanLatitude = centroidLatitude > south && centroidLatitude < north
+    ? centroidLatitude : (south + north) / 2;
+  const centerX = x / (3 * area);
+  // A concave Area's centroid can be outside. Pick the middle of its widest
+  // interior span on the chosen latitude in that case.
+  const intersections = edges.flatMap(([a, b]) => (a.y > scanLatitude) === (b.y > scanLatitude)
+    ? [] : [a.x + (b.x - a.x) * (scanLatitude - a.y) / (b.y - a.y)]).sort((a, b) => a - b);
+  let widest = -1;
+  let inside = false;
+  let middle = centerX;
+  for (let index = 0; index + 1 < intersections.length; index += 2) {
+    const left = intersections[index], right = intersections[index + 1];
+    inside ||= centerX > left && centerX < right;
+    if (right - left > widest) {
+      widest = right - left;
+      middle = (left + right) / 2;
+    }
+  }
+  if (widest <= 0) return origin;
+  const anchor = new LngLat(origin.longitude + (inside ? centerX : middle), origin.latitude + scanLatitude).wrap();
+  return { longitude: anchor.lng, latitude: anchor.lat };
+}
 
 export function destination(origin: [number, number], metres: number, bearing: number): [number, number] {
   const [lon, lat] = geographicDestination(origin, metres, bearing);
