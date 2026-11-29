@@ -86,3 +86,60 @@
   color: var(--warning);
   text-align: left;
 }
+
+.map-coordinate-entry {
+  position: absolute;
+  z-index: 2;
+  top: 10px;
+  left: 10px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: calc(100% - 60px);
+  padding: 4px;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--trim);
+  border-radius: 3px;
+}
+
+.map-coordinate-entry input {
+  width: 11rem;
+  min-width: 0;
+  margin: 0;
+  padding: 3px 5px;
+}
+
+.map-coordinate-entry small {
+  position: absolute;
+  top: 100%;
+  inset-inline: 0;
+  padding: 4px;
+  background: var(--surface);
+  color: var(--warning);
+}
+
+.map-camera-status {
+  position: absolute;
+  z-index: 2;
+  bottom: 48px;
+  right: 10px;
+  padding: 4px 7px;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--trim);
+  border-radius: 3px;
+  pointer-events: none;
+}
+
+.camera-range {
+  display: grid;
+  grid-template-columns: 1fr 5.5rem;
+  gap: 8px;
+  align-items: center;
+}
+
+.camera-range input {
+  width: 100%;
+  margin: 0;
+}

@@ -80,15 +80,31 @@ try {
   assert.equal(await page.locator('.asset-details').getByRole('region', { name: 'Asset controls' }).count(), 0);
 
   await details.getByRole('button', { name: /All Assets/ }).click();
+  await page.locator('.asset-row').filter({ hasText: 'Quadcopter' }).first().click();
+  await page.getByRole('button', { name: /Inspect Quadcopter/ }).click();
+  const telemetry = await details.locator('dl').innerText();
+  assert.match(telemetry, /Camera bearing\s+80°/);
+  assert.match(telemetry, /Camera elevation\s+-50°/);
+  assert.match(telemetry, /Camera FOV\s+64° × 42°/);
+  assert.doesNotMatch(telemetry, /Heading\s+80°/);
+  const range = details.getByLabel('Camera display range (m)');
+  await range.fill('275');
+  await range.press('Enter');
+  await details.getByRole('button', { name: /All Assets/ }).click();
+  await page.getByRole('button', { name: /Inspect Quadcopter/ }).click();
+  assert.equal(await range.inputValue(), '275');
+  await details.getByRole('button', { name: /All Assets/ }).click();
   const fixedWing = page.locator('.asset-row').filter({ hasText: 'Fixed wing' }).first();
   await fixedWing.click();
   await page.getByRole('button', { name: /Inspect Fixed wing/ }).click();
+  const wingTelemetry = await details.locator('dl').innerText();
+  assert.match(wingTelemetry, /Altitude\s+450 m[\s\S]*Camera FOV\s+44° × 28°/);
   const wingControls = page.locator('.asset-details').getByRole('region', { name: 'Asset controls' });
   for (const command of ['Return home', 'Take off', 'Land']) {
     assert.equal(await wingControls.getByRole('button', { name: command, exact: true }).count(), 1);
   }
 
-  console.log('Verified capability-filtered commands, real pause/resume acknowledgements, Core Task creation, and Sensor control omission.');
+  console.log('Verified capability-filtered commands, real pause/resume acknowledgements, Core Task creation, camera telemetry and range, and Sensor control omission.');
 } finally {
   if (page) {
     for (const taskId of taskIds) {

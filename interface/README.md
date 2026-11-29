@@ -18,14 +18,20 @@ For a separate static host, run `npm run build -w interface` and publish `interf
 
 ## Map dependency
 
-Ridgeline currently distributes its library as a locally built package. The tarball in `vendor/` was built from [upstream commit d723811](https://github.com/the-Drunken-coder/Ridgeline/tree/d7238111667fdd2bdc0c789996765c668a3ade13) with the upstream locked dependencies, the included `label-offset.patch` and `anchored-context-menu.patch` applied via `git apply`, `pnpm build`, and `npm pack`. Keeping that package here lets a clean checkout install the same map without a sibling repository.
+Ridgeline currently distributes its library as a locally built package. The tarball in `vendor/` was built from [upstream commit 54e9a08](https://github.com/the-Drunken-coder/Ridgeline/tree/54e9a08ea811433f58a0ac42cfe3c069d1bfed9e) with `pnpm install --frozen-lockfile`, `pnpm build`, and `pnpm pack`. Keeping that package here lets a clean checkout install the same map without a sibling repository.
 
 In the simulator demo, the symbol preview on `/map?symbols` renders the 20 curated entries from [SIDC Kit’s catalog at ea04c9b](https://github.com/the-Drunken-coder/sidc-kit/tree/ea04c9b96b0d5ba66e5f46bd87b6d23f86260c6c/src/data/catalog) using the installed renderer. Sample locations are for visual comparison.
 
 Select a rover or aircraft and right-click the map for **Move To**. Each destination creates a Task in Core; Shift + right-click skips the menu. In Asset details, the Task queue shows running Tasks first and then Core’s wanted order. Use the arrows to reorder waiting Tasks. **Awaiting Asset** stays visible while the reported order differs. The numbers on the map match the panel. Right-click a waypoint or use the panel to request cancellation. Cancellation stays available when Core is reachable and the Asset is out of contact. The queue marks its last known state as stale. Core stores each Task’s submitted destination and altitude.
 
-Under **Geo features**, choose **Point**, **Line**, or **Area** to draw on the map. A feature can have a shared name. Select a saved feature to edit its vertices or delete it.
+Use the map controls to zoom, reset the bearing, go fullscreen, read the scale, and see the map center in the selected coordinate format. Enter longitude and latitude to jump to a location. **Globe** and **3D terrain** are independent options in Settings.
+
+Under **Geo features**, draw points, lines, areas, circles, rectangles, and arrows. Drafts have vertex and edge snapping, undo and redo, and live measurements. A feature can have a shared name. Core saves ordinary geometry, so saved circles, rectangles, and arrows reopen as editable outlines.
+
+Enable **3D aircraft** in Settings to place aircraft at their reported height. Atlas uses the [NGA EGM2008 grid served by PROJ](https://cdn.proj.org/) to convert WGS84 ellipsoid heights for the default Copernicus-based terrain. It fetches nearby grid blocks on demand. If conversion data is unavailable, the aircraft stays on the 2D map.
+
+An Asset that declares `camera` can report its optical bearing clockwise from true north, its elevation from horizontal (positive up), and its horizontal and vertical fields of view (`fovX` and `fovY`). The selected in-contact aircraft shows a footprint when its camera also has a configured maximum range. In Asset details, set **Camera display range (m)** to the camera’s maximum slant range for the overlay. The setting stays in this browser. The demo starts with a 500 m display range and two airborne cameras with different fields of view. Their Observations include both bearing-only and bearing-with-range detections, with recorded observer coordinates, altitude, and elevation. **Camera terrain visibility** adds an approximate terrain mask on compatible GPUs.
 
 Under **Settings**, choose **Corner marks** or **Silhouette outline** to change selection and hover feedback. The choice is saved in the browser.
 
-Observation points show the reported horizontal error outline. Bearing and range shapes show measurement uncertainty, with a separate outline around the observer’s reported position.
+Observation points show the reported horizontal error outline. Bearing-only Observations show open directional guides at the current map scale. Hover or select one in the feed to extend its guides across the view. Measured ranges keep their closed shapes. Observer-relative measurements show a separate outline around the observer’s reported position.

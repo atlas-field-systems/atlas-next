@@ -255,7 +255,7 @@ export async function startCoreLink({ coreUrl, apiKey, path, assets, retryRegist
         body = report;
       } else if (frameKind === 'report') {
         const { kind, payload } = record;
-        if (kind !== 'position' && kind !== 'battery' && kind !== 'setting') return ['Unsupported report kind'];
+        if (kind !== 'position' && kind !== 'battery' && kind !== 'setting' && kind !== 'camera') return ['Unsupported report kind'];
         const reasons = validate(kind, payload);
         if (reasons.length) return reasons;
         route = '/reports/' + kind;

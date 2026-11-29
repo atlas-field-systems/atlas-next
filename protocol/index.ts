@@ -8,6 +8,7 @@ export const protocolVersion = manifest.version;
 import setting from './definitions/asset/setting.json' with { type: 'json' };
 import contact from './definitions/reports/contact.json' with { type: 'json' };
 import battery from './definitions/reports/battery.json' with { type: 'json' };
+import camera from './definitions/reports/camera.json' with { type: 'json' };
 import position from './definitions/reports/position.json' with { type: 'json' };
 import { Ajv, type ValidateFunction } from 'ajv';
 import command from './definitions/tasks/command.json' with { type: 'json' };
@@ -26,7 +27,11 @@ ajv.addFormat("utc-milliseconds", value => {
 export type ObservationIndexFields = { observedAt: string; threadId?: string };
 export const isObservation = ajv.compile<ObservationIndexFields>(observation);
 
+export type CameraReport = { bearing: number; elevation: number; fovX: number; fovY: number };
+export const isCameraReport = ajv.compile<CameraReport>(camera);
+
 const validators = {
+  camera: isCameraReport,
   openRun: ajv.compile(openRun),
   observation: isObservation,
   geoFeature: ajv.compile(geoFeature),

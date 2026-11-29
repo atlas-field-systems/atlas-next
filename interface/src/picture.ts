@@ -1,6 +1,6 @@
 import { geoRows, type GeoFeature } from './geo-features';
 import { useEffect, useState } from 'react';
-import { isObservation } from '../../protocol/index';
+import { isCameraReport, isObservation, type CameraReport } from '../../protocol/index';
 import { queueRows, taskRows, type TaskQueue, type TaskRow } from './task-picture';
 import { coreFetch, redirectToLogin } from './auth';
 export type { TaskQueue, TaskRow } from './task-picture';
@@ -15,7 +15,7 @@ export interface AssetSettingRequest {
 export interface Asset {
   assetId: string;
   description: { type: AssetType; commands: string[]; settings?: string[]; reports?: string[] };
-  reports: { position?: AssetPosition; battery?: { percent: number }; settings?: Record<string, unknown> };
+  reports: { position?: AssetPosition; camera?: CameraReport; battery?: { percent: number }; settings?: Record<string, unknown> };
   requestedSettings?: AssetSettingRequest[];
   inContact: boolean | null;
 }
@@ -44,7 +44,7 @@ function isAsset(value: unknown): value is Asset {
   )
     return false;
   const { type } = value.description;
-  const { position, battery } = value.reports;
+  const { position, battery, camera } = value.reports;
   const settings = value.reports.settings;
   const validSettings = settings === undefined ||
     (record(settings) && Object.values(settings).every(setting => typeof setting === 'boolean'));
@@ -52,6 +52,7 @@ function isAsset(value: unknown): value is Asset {
     (type === 'rover' || type === 'quadcopter' || type === 'fixed-wing' || type === 'sensor') &&
     (battery === undefined || (record(battery) && typeof battery.percent === 'number')) &&
     validSettings &&
+    (camera === undefined || isCameraReport(camera)) &&
     (position === undefined ||
       (record(position) &&
         typeof position.latitude === 'number' &&
@@ -72,15 +73,16 @@ type Reading = { value: number; error: number };
 type HorizontalError =
   | { type: 'circle'; radius: number }
   | { type: 'ellipse'; semiMajor: number; semiMinor: number; orientation: number };
-type Observer = { latitude: number; longitude: number; horizontalError: HorizontalError };
+type HorizontalPosition = { latitude: number; longitude: number; horizontalError: HorizontalError };
+type Observer = HorizontalPosition & { altitude: Reading };
 export const observationLabels = {
   point: 'Points', bearing: 'Bearing', 'bearing-range': 'Bearing + range', range: 'Range only', area: 'Area'
 } as const;
 export type ObservationType = keyof typeof observationLabels;
 type Measurement =
-  | ({ type: 'point' } & Observer)
-  | { type: 'bearing'; observer: Observer; azimuth: Reading }
-  | { type: 'bearing-range'; observer: Observer; azimuth: Reading; range: Reading }
+  | ({ type: 'point' } & HorizontalPosition)
+  | { type: 'bearing'; observer: Observer; azimuth: Reading; elevation?: Reading }
+  | { type: 'bearing-range'; observer: Observer; azimuth: Reading; elevation?: Reading; range: Reading }
   | { type: 'range'; observer: Observer; range: Reading }
   | { type: 'area'; corners: { latitude: number; longitude: number }[] };
 

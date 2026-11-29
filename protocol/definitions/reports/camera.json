@@ -1,0 +1,23 @@
+{
+  "type": "object",
+  "required": ["bearing", "elevation", "fovX", "fovY"],
+  "additionalProperties": false,
+  "properties": {
+    "bearing": {
+      "type": "number", "minimum": 0, "exclusiveMaximum": 360,
+      "description": "Camera optical axis in degrees clockwise from true north"
+    },
+    "fovX": {
+      "type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 180,
+      "description": "Horizontal field of view in degrees"
+    },
+    "fovY": {
+      "type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 180,
+      "description": "Vertical field of view in degrees"
+    },
+    "elevation": {
+      "type": "number", "minimum": -90, "maximum": 90,
+      "description": "Camera optical axis in degrees from local horizontal, positive up"
+    }
+  }
+}

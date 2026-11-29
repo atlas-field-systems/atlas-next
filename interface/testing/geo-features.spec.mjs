@@ -35,6 +35,9 @@ try {
     { x: bounds.x + bounds.width * 0.54, y: bounds.y + bounds.height * 0.59 }
   ];
   for (const vertex of vertices) await page.mouse.click(vertex.x, vertex.y);
+  await panel.locator('[aria-label="Drawing measurements"]').waitFor();
+  await panel.getByRole('button', { name: 'Undo', exact: true }).click();
+  await panel.getByRole('button', { name: 'Redo', exact: true }).click();
   const create = page.waitForResponse(response =>
     response.url().includes('/geo-features') && response.request().method() === 'POST'
   );
@@ -94,6 +97,24 @@ try {
 
   await peerRow.waitFor({ state: 'detached' });
   cleanupId = undefined;
+  for (const [tool, savedKind] of [['Circle', 'area'], ['Rectangle', 'area'], ['Arrow', 'line']]) {
+    await reloadedPanel.getByRole('button', { name: tool, exact: true }).click();
+    for (const vertex of vertices.slice(0, 2)) await page.mouse.click(vertex.x, vertex.y);
+    const save = page.waitForResponse(response =>
+      response.url().endsWith('/geo-features') && response.request().method() === 'POST'
+    );
+    await reloadedPanel.getByRole('button', { name: 'Finish', exact: true }).click();
+    const saved = await save;
+    assert.equal(saved.status(), 201);
+    cleanupId = (await saved.json()).featureId;
+    assert.equal(saved.request().postDataJSON().kind, savedKind);
+    const removed = await page.request.delete(new URL('/geo-features/' + cleanupId, origin).href, {
+      headers: { 'Atlas-Protocol-Version': protocol.version }
+    });
+    assert.equal(removed.status(), 204);
+    await reloadedPanel.getByRole('button', { name: tool, exact: true }).waitFor();
+    cleanupId = undefined;
+  }
   console.log('Verified named Geo feature creation, shared persistence, Ridgeline editing, cancel and deletion.');
 } finally {
   if (cleanupId) {

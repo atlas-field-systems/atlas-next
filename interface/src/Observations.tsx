@@ -105,6 +105,7 @@ export function ObservationFeed({ rows, assets, hidden, toggle, preview, selecte
       const asset = assets.find(item => item.assetId === row.assetId);
       const key = feedKey(row);
       const active = selected === key;
+      const { measurement } = row.payload;
       return <li key={key}>
         <button className={'asset-row' + (active ? ' is-selected' : '')} aria-pressed={active}
           onPointerEnter={() => preview(key)} onPointerLeave={() => preview(null)}
@@ -112,6 +113,13 @@ export function ObservationFeed({ rows, assets, hidden, toggle, preview, selecte
           onClick={() => select(active ? null : key)}>
           <span><b>{row.payload.detectedKind === 'unknown' ? row.payload.description ?? 'Unknown' : row.payload.detectedKind}</b><small>{measurementSummary(row.payload, coordinateFormat)}</small><small>{asset ? assetName(asset) : row.assetId ? 'Asset ' + row.assetId.slice(0,8) : 'Plugin ' + row.pluginId?.slice(0,8)}</small>
           <small>{row.payload.sensor} · <time dateTime={row.payload.observedAt}>{row.payload.observedAt.replace('T', ' ').replace('Z', ' UTC')}</time></small>
+          {active && 'observer' in measurement && <>
+            <small>Observer · {formatPosition(measurement.observer, coordinateFormat)}</small>
+            <small>Observer altitude · {measurement.observer.altitude.value} ± {measurement.observer.altitude.error} m WGS84</small>
+          </>}
+          {active && 'elevation' in measurement && measurement.elevation && <small>
+            Elevation · {measurement.elevation.value}° ± {measurement.elevation.error}°
+          </small>}
           {active && row.payload.threadId && <small>Thread · {row.payload.threadId}</small>}
           {active && row.payload.confidence !== undefined && <small>Confidence · {Math.round(row.payload.confidence * 100)}%</small>}
           {active && row.payload.detectedKind !== 'unknown' && row.payload.description && <small>{row.payload.description}</small>}</span>
