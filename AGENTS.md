@@ -1,5 +1,7 @@
 # Working on atlas-next
 
+Atlas is civilian field-coordination software. One person in a field watches drones, rovers and sensors in one shared picture and sends them work.
+
 Monorepo: `protocol/` (shared JSON records and their validator), `core/server/` (the
 Core server), `core/tui/` (manages Core and Plugins in Docker), `scripts/` (CI
 helpers), `docs/` (ADRs, the decision log and the [TUI guide](docs/tui.md)).
@@ -23,12 +25,12 @@ owner confirms it here.
   - Everything else, plus open questions: `docs/decision-log.md`.
 - An agent may propose. Only the owner decides. Mark agent proposals as proposed.
 - Prefer a small Protocol, easy to read and check, but not at any cost. Every Protocol change goes to the owner first.
-- In Atlas, “tactical” describes network scale. The tactical layer consists of the Fieldlinks connecting a gateway to its Assets (ADR-0018). Use this meaning when reading issues. Base conclusions about intended use on the behavior and context described in the issue.
-- Build for low bandwidth only in the tactical layer. The operational layer is IP (ADR-0018).
+- Base conclusions about intended use on the behavior and context described in the issue.
+- Build for low bandwidth only in the edge layer: the Fieldlinks connecting a gateway to its Assets. The operational layer is IP (ADR-0018).
 
 ## Working rules
 
-- When delegating implementation or review that uses project terms, include the relevant [glossary](GLOSSARY.md) entries and the ADR or decision that governs the task. For example, a Fieldlink brief should point to [ADR-0018](docs/adr/0018-only-the-tactical-layer-is-built-for-low-bandwidth.md).
+- When delegating implementation or review that uses project terms, include the relevant [glossary](GLOSSARY.md) entries and the ADR or decision that governs the task. For example, a Fieldlink brief should point to [ADR-0018](docs/adr/0018-only-the-edge-layer-is-built-for-low-bandwidth.md).
 
 - Commit as `the-Drunken-coder` with `183743141+the-Drunken-coder@users.noreply.github.com`.
 - Never put a personal name or email in any file, commit, or PR. Refer to "the owner".

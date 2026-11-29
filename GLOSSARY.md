@@ -1,6 +1,6 @@
 # atlas-next
 
-One person in a field watches Assets and sends them work.
+Atlas is civilian field-coordination software. One person in a field watches drones, rovers and sensors in one shared picture and sends them work.
 
 ## Language
 
@@ -118,8 +118,9 @@ The whole-Atlas scale: the Command Interface, Core, gateways and Plugins, and th
 **Strategic layer**:
 The scale above Atlas: systems that may one day sit over one or more Atlas deployments.
 
-**Tactical layer**:
+**Edge layer**:
 The local scale at the edge: one gateway, its Fieldlinks and the Assets they reach. Usually over non-IP field links (for example LoRa), but an IP Fieldlink is part of it too.
+_Avoid_: tactical layer
 
 **Administrative data**:
 What carries over between runs: accounts and API keys.
