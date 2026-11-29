@@ -1,9 +1,9 @@
 import type { Route } from '../http/routing.ts';
 import { randomUUID } from 'node:crypto';
-import { isObservation, validationErrors, type ObservationPayload } from '@atlas/protocol';
+import { isObservation, validationErrors, type ObservationIndexFields } from '@atlas/protocol';
 
 type Maker = { assetId: string; pluginId?: never } | { pluginId: string; assetId?: never };
-type Observation = Readonly<Maker & { observationId: string; payload: ObservationPayload }>;
+type Observation = Readonly<Maker & { observationId: string; payload: ObservationIndexFields }>;
 
 export class Observations {
   private readonly stored = new Map<string, Observation>();

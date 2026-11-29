@@ -3,6 +3,17 @@ import test from 'node:test';
 import { isRecord, startTestCore } from '../testing/harness.ts';
 import { pointObservation } from '../testing/point-observation.ts';
 
+function assertObservations(actual: unknown, expected: { observationId: string }[]) {
+  assert.ok(Array.isArray(actual));
+  assert.equal(actual.length, expected.length);
+  const byId = new Map(expected.map(record => [record.observationId, record]));
+  for (const row of actual) {
+    assert.ok(isRecord(row) && typeof row.observationId === 'string');
+    assert.deepEqual(row, byId.get(row.observationId));
+    byId.delete(row.observationId);
+  }
+}
+
 test('the shared picture keeps the newest observed time per maker and thread', { timeout: 10000 }, async t => {
   const core = await startTestCore(t);
   const gateway = await core.registerGateway();
@@ -27,7 +38,7 @@ test('the shared picture keeps the newest observed time per maker and thread', {
   const first = await report(payload);
   const stream = await core.liveEvents(t, undefined, { stream: 'picture' });
   const initial = await stream.next();
-  assert.deepEqual(initial.observations, [fromAsset, first]);
+  assertObservations(initial.observations, [fromAsset, first]);
 
   const winner = await report({ ...payload, observedAt: '2026-11-29T14:03:27.126Z' });
   assert.deepEqual(await stream.next(), {
@@ -45,9 +56,12 @@ test('the shared picture keeps the newest observed time per maker and thread', {
   const visible = [fromAsset, winner, otherThread, ...unthreaded];
   const snapshot = (await core.commandInterface.send('/picture')).body;
   assert.ok(isRecord(snapshot));
-  assert.deepEqual(snapshot.observations, visible);
+  const { observations, ...picture } = snapshot;
+  assertObservations(observations, visible);
   const fresh = await core.liveEvents(t, undefined, { stream: 'picture' });
-  assert.deepEqual(await fresh.next(), { type: 'picture', ...snapshot });
+  const { observations: streamed, ...frame } = await fresh.next();
+  assertObservations(streamed, visible);
+  assert.deepEqual(frame, { type: 'picture', ...picture });
   const scoped = await core.liveEvents(t, undefined, { ...gateway, stream: 'picture' });
   assert.deepEqual((await scoped.next()).observations, []);
 

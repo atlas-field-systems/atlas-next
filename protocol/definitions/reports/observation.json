@@ -147,42 +147,10 @@
               "$ref": "#/definitions/observer"
             },
             "azimuth": {
-              "type": "object",
-              "required": [
-                "value",
-                "error"
-              ],
-              "additionalProperties": false,
-              "properties": {
-                "value": {
-                  "type": "number",
-                  "minimum": 0,
-                  "exclusiveMaximum": 360
-                },
-                "error": {
-                  "type": "number",
-                  "minimum": 0
-                }
-              }
+              "$ref": "#/definitions/azimuth"
             },
             "elevation": {
-              "type": "object",
-              "required": [
-                "value",
-                "error"
-              ],
-              "additionalProperties": false,
-              "properties": {
-                "value": {
-                  "type": "number",
-                  "minimum": -90,
-                  "maximum": 90
-                },
-                "error": {
-                  "type": "number",
-                  "minimum": 0
-                }
-              }
+              "$ref": "#/definitions/elevation"
             }
           }
         },
@@ -203,60 +171,13 @@
               "$ref": "#/definitions/observer"
             },
             "azimuth": {
-              "type": "object",
-              "required": [
-                "value",
-                "error"
-              ],
-              "additionalProperties": false,
-              "properties": {
-                "value": {
-                  "type": "number",
-                  "minimum": 0,
-                  "exclusiveMaximum": 360
-                },
-                "error": {
-                  "type": "number",
-                  "minimum": 0
-                }
-              }
+              "$ref": "#/definitions/azimuth"
             },
             "elevation": {
-              "type": "object",
-              "required": [
-                "value",
-                "error"
-              ],
-              "additionalProperties": false,
-              "properties": {
-                "value": {
-                  "type": "number",
-                  "minimum": -90,
-                  "maximum": 90
-                },
-                "error": {
-                  "type": "number",
-                  "minimum": 0
-                }
-              }
+              "$ref": "#/definitions/elevation"
             },
             "range": {
-              "type": "object",
-              "required": [
-                "value",
-                "error"
-              ],
-              "additionalProperties": false,
-              "properties": {
-                "value": {
-                  "type": "number",
-                  "minimum": 0
-                },
-                "error": {
-                  "type": "number",
-                  "minimum": 0
-                }
-              }
+              "$ref": "#/definitions/range"
             }
           }
         },
@@ -276,22 +197,7 @@
               "$ref": "#/definitions/observer"
             },
             "range": {
-              "type": "object",
-              "required": [
-                "value",
-                "error"
-              ],
-              "additionalProperties": false,
-              "properties": {
-                "value": {
-                  "type": "number",
-                  "minimum": 0
-                },
-                "error": {
-                  "type": "number",
-                  "minimum": 0
-                }
-              }
+              "$ref": "#/definitions/range"
             }
           }
         },
@@ -436,6 +342,62 @@
               "minimum": 0
             }
           }
+        }
+      }
+    },
+    "azimuth": {
+      "type": "object",
+      "required": [
+        "value",
+        "error"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "value": {
+          "type": "number",
+          "minimum": 0,
+          "exclusiveMaximum": 360
+        },
+        "error": {
+          "type": "number",
+          "minimum": 0
+        }
+      }
+    },
+    "elevation": {
+      "type": "object",
+      "required": [
+        "value",
+        "error"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "value": {
+          "type": "number",
+          "minimum": -90,
+          "maximum": 90
+        },
+        "error": {
+          "type": "number",
+          "minimum": 0
+        }
+      }
+    },
+    "range": {
+      "type": "object",
+      "required": [
+        "value",
+        "error"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "value": {
+          "type": "number",
+          "minimum": 0
+        },
+        "error": {
+          "type": "number",
+          "minimum": 0
         }
       }
     }
