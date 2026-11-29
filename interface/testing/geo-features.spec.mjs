@@ -41,10 +41,25 @@ try {
   await panel.locator('[aria-label="Drawing measurements"]').waitFor();
   await panel.getByRole('button', { name: 'Undo', exact: true }).click();
   await panel.getByRole('button', { name: 'Redo', exact: true }).click();
+  const started = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  await page.route('**/geo-features', async route => {
+    started.resolve();
+    await release.promise;
+    await route.continue();
+  }, { times: 1 });
   const create = page.waitForResponse(response =>
     response.url().includes('/geo-features') && response.request().method() === 'POST'
   );
   await panel.getByRole('button', { name: 'Finish', exact: true }).click();
+  await started.promise;
+  const assets = page.getByRole('button', { name: 'Assets', exact: true });
+  try {
+    await assets.click();
+    await page.getByRole('searchbox', { name: 'Search Assets' }).waitFor();
+  } finally {
+    release.resolve();
+  }
   const created = await create;
   assert.equal(created.status(), 201);
   const createdBody = await created.json();
@@ -56,6 +71,8 @@ try {
   assert.equal(createdGeometry.name, name);
   assert.equal(createdGeometry.vertices.length, 3);
 
+  await page.getByRole('searchbox', { name: 'Search Assets' }).waitFor();
+  await page.getByRole('button', { name: 'Geo features', exact: true }).click();
   const row = panel.getByRole('button', { name: rowName });
   await row.waitFor();
   await page.reload();
