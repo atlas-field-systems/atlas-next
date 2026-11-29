@@ -5,6 +5,10 @@ from scenarios._tasks import expect_value, registered_asset
 ASSETS = "sensor"
 
 
+def measurement_type(payload):
+    return payload["measurement"]["type"]
+
+
 def sample_forms(asset):
     observer = asset.observer_position()
     bearing = {"observer": observer, "azimuth": {"value": 12, "error": 2}}
@@ -55,11 +59,14 @@ async def observation_forms(run):
         await expect_value(
             run.operator,
             "/picture",
-            lambda picture: [
-                row["payload"]
-                for row in picture["observations"]
-                if row.get("assetId") == asset_id
-            ],
-            records,
+            lambda picture: sorted(
+                (
+                    row["payload"]
+                    for row in picture["observations"]
+                    if row.get("assetId") == asset_id
+                ),
+                key=measurement_type,
+            ),
+            sorted(records, key=measurement_type),
             name="Core preserves all five measurements from the sensor",
         )

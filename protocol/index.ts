@@ -23,8 +23,8 @@ ajv.addFormat("utc-milliseconds", value => {
   const time = Date.parse(value);
   return Number.isFinite(time) && new Date(time).toISOString() === value;
 });
-export type ObservationPayload = { observedAt: string; threadId?: string };
-export const isObservation = ajv.compile<ObservationPayload>(observation);
+export type ObservationIndexFields = { observedAt: string; threadId?: string };
+export const isObservation = ajv.compile<ObservationIndexFields>(observation);
 
 const validators = {
   openRun: ajv.compile(openRun),
