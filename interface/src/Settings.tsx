@@ -39,7 +39,7 @@ export function Settings({ preferences, update, onSignOut }: {
       <label><input type="checkbox" checked={preferences.showAircraft3d}
         onChange={event => update({ showAircraft3d: event.target.checked })} />3D aircraft</label>
       <label><input type="checkbox" checked={preferences.cameraTerrainVisibility} disabled={!preferences.showAircraft3d}
-        onChange={event => update({ cameraTerrainVisibility: event.target.checked })} />Camera terrain visibility</label>
+        onChange={event => update({ cameraTerrainVisibility: event.target.checked })} />Live camera terrain visibility</label>
     </fieldset>
     <fieldset>
       <legend>Map labels</legend>

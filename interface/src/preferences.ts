@@ -22,8 +22,8 @@ export const defaultMapPreferences: MapPreferences = {
   showAssetLabels: true,
   coordinateFormat: 'dd',
   projection: 'flat',
-  terrain: false,
-  showAircraft3d: false,
+  terrain: true,
+  showAircraft3d: true,
   cameraTerrainVisibility: false,
   cameraRanges: {},
   selectionTreatment: 'corners'
@@ -52,8 +52,8 @@ function readPreferences(): MapPreferences {
       showAssetLabels: record.showAssetLabels !== false,
       coordinateFormat: record.coordinateFormat === 'ddm' || record.coordinateFormat === 'dms' ? record.coordinateFormat : 'dd',
       projection: record.projection === 'globe' ? 'globe' : 'flat',
-      terrain: record.terrain === true,
-      showAircraft3d: record.showAircraft3d === true,
+      terrain: typeof record.terrain === 'boolean' ? record.terrain : defaultMapPreferences.terrain,
+      showAircraft3d: typeof record.showAircraft3d === 'boolean' ? record.showAircraft3d : defaultMapPreferences.showAircraft3d,
       cameraTerrainVisibility: record.cameraTerrainVisibility === true,
       cameraRanges: readCameraRanges(record.cameraRanges),
       selectionTreatment: (record.selectionTreatment ?? localStorage.getItem('atlas.selectionTreatment')) === 'outline' ? 'outline' : 'corners'

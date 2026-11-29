@@ -27,6 +27,23 @@ try {
   await panel.getByRole('button', { name: 'Area', exact: true }).click();
 
   const canvas = page.locator('.atlas-map canvas');
+  await page.evaluate(async () => {
+    const resource = performance.getEntriesByType('resource').find(entry => new URL(entry.name).pathname.endsWith('/maplibre-gl.js'));
+    const { Map } = await import(resource.name);
+    const original = Map.prototype.getCanvas;
+    Map.prototype.getCanvas = function () {
+      window.atlasTestMap = this;
+      Map.prototype.getCanvas = original;
+      return original.call(this);
+    };
+    window.dispatchEvent(new Event('resize'));
+  });
+  await page.waitForFunction(() => {
+    const map = window.atlasTestMap;
+    const terrain = map?.getTerrain();
+    return terrain && map.isSourceLoaded(terrain.source) &&
+      map.getZoom() > 10 && map.queryTerrainElevation(map.getCenter()) > 0;
+  });
   const bounds = await canvas.boundingBox();
   assert.ok(bounds);
   const vertices = [
