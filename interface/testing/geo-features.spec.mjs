@@ -135,6 +135,32 @@ try {
     await reloadedPanel.getByRole('button', { name: tool, exact: true }).waitFor();
     cleanupId = undefined;
   }
+  const dateLineName = 'Date Line ' + crypto.randomUUID();
+  const dateLineArea = await page.request.post(new URL('/geo-features', origin).href, {
+    headers: { 'Atlas-Protocol-Version': protocol.version },
+    data: { kind: 'area', name: dateLineName,
+      vertices: [[179.9, 10], [-179.7, 10], [-179.7, 11], [179.9, 11]]
+        .map(([longitude, latitude]) => ({ longitude, latitude })) }
+  });
+  assert.equal(dateLineArea.status(), 201);
+  cleanupId = (await dateLineArea.json()).featureId;
+  await page.reload();
+  await page.getByRole('button', { name: 'Geo features', exact: true }).click();
+  const dateLineRow = reloadedPanel.getByRole('button', { name: new RegExp('^' + dateLineName) });
+  await dateLineRow.waitFor();
+
+  async function clickAt(longitude, latitude, displayedCenter) {
+    const input = page.getByLabel('Go to coordinates');
+    await input.fill(longitude + ', ' + latitude);
+    await input.press('Enter');
+    await page.getByLabel('Map center coordinates').getByText(displayedCenter, { exact: true }).waitFor();
+    await canvas.click();
+  }
+
+  await clickAt(-179.8, 10.3, '179.80000° W, 10.30000° N');
+  assert.equal(await dateLineRow.getAttribute('aria-pressed'), 'true');
+  await clickAt(0, 10.3, '0.00000° E, 10.30000° N');
+  assert.equal(await dateLineRow.getAttribute('aria-pressed'), 'false');
   console.log('Verified named Geo feature creation, shared persistence, Ridgeline editing, cancel and deletion.');
 } finally {
   if (cleanupId) {

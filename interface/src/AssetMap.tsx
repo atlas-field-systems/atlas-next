@@ -16,7 +16,7 @@ import { ObservationShapes, observationAt } from './ObservationShapes';
 import { altitudeAnchor, observationColors, observationFeature, observationFeatureId, observationIcon, observationIconDefinition } from './observation-markers';
 import { feedKey, type Observation, type ObservationType } from './picture';
 import { WaypointLayer, type TaskControls } from './WaypointLayer';
-import { createGeoEditor, type GeoEditor, type GeoFeature } from './geo-drawing';
+import { createGeoEditor, geoMapStyle, type GeoEditor, type GeoFeature } from './geo-drawing';
 import { saveGeometry } from './geo-features';
 
 export interface AssetMapProps {
@@ -274,9 +274,7 @@ export const AssetMap = forwardRef<AssetMapHandle, AssetMapProps>(function Asset
       camera: { center: [-98.5795, 39.8283], zoom: 3.2 },
       name: (feature) => feature.properties.name ?? '',
       style: (feature) => ({
-        ...(feature.properties.kind === 'geo' && {
-          color: '#c9dbc4', fillColor: '#a5bd91', fillOpacity: 0.12, lineWidth: 2, dashed: true
-        }),
+        ...(feature.properties.kind === 'geo' && geoMapStyle),
         icon: feature.properties.icon ?? '',
         iconSize: 0.75,
         ...(feature.properties.kind !== 'geo' && { circleVisible: false, pickRadius: 12 }),
