@@ -1,5 +1,6 @@
 import { attachDrawing, type DrawingPosition, type DrawingTool } from '@ridgeline/map';
 import type { MapFeature, Viewport } from '@ridgeline/map';
+import { LngLat } from 'maplibre-gl';
 import { geoLabel, type GeoFeature, type GeoGeometry, saveGeometry } from './geo-features';
 
 export type { GeoFeature, GeoGeometry, GeoKind } from './geo-features';
@@ -80,6 +81,7 @@ export function createGeoEditor(
   let applied = new Map<string, GeoFeature>();
   let tempId: string | undefined;
   let submitting = false;
+  let cancelWhenSettled = false;
   let disposed = false;
   const listeners = new Set<() => void>();
   const drawing = attachDrawing(viewport, {
@@ -102,7 +104,7 @@ export function createGeoEditor(
       submitting = true;
       try {
         const saved = await persist(id, geometry ?? null, signal);
-        if (!signal.aborted) onSaved(change.kind === 'delete' ? null : saved);
+        if (!signal.aborted && !cancelWhenSettled) onSaved(change.kind === 'delete' ? null : saved);
         return { accepted: true };
       } catch (problem) {
         return { accepted: false, reason: problem instanceof Error ? problem.message : 'Save failed' };
@@ -139,8 +141,16 @@ export function createGeoEditor(
     }
   }
   const unsubscribe = drawing.onChange(() => {
+    const { phase } = drawing.getState();
+    if (cancelWhenSettled && phase !== 'pending') {
+      cancelWhenSettled = false;
+      if (phase !== 'idle') {
+        cancel();
+        return;
+      }
+    }
     emit();
-    if (drawing.getState().phase === 'idle') {
+    if (phase === 'idle') {
       // Acceptance inserts Ridgeline's temporary ID. Core assigns the shared ID.
       const temporary = tempId;
       tempId = undefined;
@@ -153,6 +163,10 @@ export function createGeoEditor(
   });
   const unsubscribePreview = drawing.onPreview(emit);
   function cancel() {
+    if (drawing.getState().phase === 'pending') {
+      cancelWhenSettled = true;
+      return;
+    }
     error = undefined;
     pointRelease?.(); pointRelease = undefined;
     pointRequest?.abort(); pointRequest = undefined;
@@ -164,7 +178,7 @@ export function createGeoEditor(
     const controller = new AbortController();
     pointRequest = controller;
     try {
-      const saved = await persist(null, { kind: 'point', vertices: [{longitude, latitude}],
+      const saved = await persist(null, { kind: 'point', vertices: [{ longitude: new LngLat(longitude, latitude).wrap().lng, latitude }],
         ...(name.trim() && { name: name.trim() }) }, controller.signal);
       if (!controller.signal.aborted) { cancel(); onSaved(saved); }
     } catch (problem) {
@@ -182,6 +196,7 @@ export function createGeoEditor(
   viewport.container.addEventListener('keydown', escape);
   return {
     start(kind, requestedName, at) {
+      if (drawing.getState().phase === 'pending') return;
       cancel();
       name = requestedName ?? '';
       if (kind === 'point') {
@@ -194,7 +209,7 @@ export function createGeoEditor(
       emit();
     },
     edit(id, requestedName) {
-      if (!viewport.getFeature(id)) return;
+      if (drawing.getState().phase === 'pending' || !viewport.getFeature(id)) return;
       error = undefined;
       name = requestedName ?? latest.find(row => row.featureId === id)?.geometry.name ?? '';
       drawing.edit(id);
@@ -203,12 +218,12 @@ export function createGeoEditor(
     cancel,
     finish: () => pointRelease || drawing.getState().phase === 'pending' ? Promise.resolve(false) : drawing.finish(),
     remove(id) {
-      if (!viewport.getFeature(id)) return;
+      if (drawing.getState().phase === 'pending' || !viewport.getFeature(id)) return;
       drawing.edit(id);
       void drawing.delete();
     },
-    undo: drawing.undo,
-    redo: drawing.redo,
+    undo() { if (drawing.getState().phase !== 'pending') drawing.undo(); },
+    redo() { if (drawing.getState().phase !== 'pending') drawing.redo(); },
     getState: () => state,
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
     sync,

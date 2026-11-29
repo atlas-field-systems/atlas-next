@@ -17,33 +17,15 @@ try {
   });
   await setInitialMapPreferences(page);
   await page.goto(new URL('/map', origin).href);
-  const row = page.locator('.asset-row').first();
+  const row = page.getByRole('button', { name: /^Rover / });
   await row.waitFor();
   assert.equal(await page.locator('.asset-row').count(), 4);
   const name = await row.locator('b').innerText();
-  await page.evaluate(async () => {
-    const resource = performance.getEntriesByType('resource').find(entry => new URL(entry.name).pathname.endsWith('/maplibre-gl.js'));
-    const { Map } = await import(resource.name);
-    const original = Map.prototype.getCanvas;
-    Map.prototype.getCanvas = function () {
-      window.atlasTestMap = this;
-      Map.prototype.getCanvas = original;
-      return original.call(this);
-    };
-    window.dispatchEvent(new Event('resize'));
-  });
+  const position = await row.locator('small').innerText();
   await row.dblclick();
   await page.getByRole('button', { name: 'Inspect ' + name }).waitFor();
-  // The list double-click centers this Asset. Double-clicking that location opens its details.
-  const canvas = page.locator('.atlas-map canvas');
-  await page.waitForFunction(name => {
-    const map = window.atlasTestMap;
-    if (!map?.getLayer('rl:labels')) return false;
-    const { x, y } = map.project(map.getCenter());
-    const labelAt = point => map.queryRenderedFeatures(point, { layers: ['rl:labels'] })
-      .some(feature => feature.properties._rl_label === name);
-    return labelAt([x, y + 22]) && !labelAt([x, y]);
-  }, name);
+  await page.getByLabel('Map center coordinates', { exact: true }).getByText(position, { exact: true }).waitFor();
+  const canvas = page.getByRole('region', { name: 'Map', exact: true }).filter({ visible: true }).last();
   await canvas.hover();
   await page.getByRole('tooltip').filter({ hasText: name }).waitFor({ timeout: 6000 });
   await canvas.dblclick();

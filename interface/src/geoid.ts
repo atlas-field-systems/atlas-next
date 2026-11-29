@@ -45,9 +45,7 @@ async function readCorners({ column, row }: Cell): Promise<Corners> {
   return [window[0], window[1], window[2], window[3]];
 }
 
-function prepare(position: Sample) {
-  const cell = cellAt(position);
-  const id = cell.row * columns + cell.column;
+function prepare(id: number, cell: Cell) {
   const entry = cache.get(id);
   if (entry && 'corners' in entry) return;
   if (entry && 'pending' in entry) return entry.pending;
@@ -82,16 +80,36 @@ export function altitudeConversionUnavailable(position: Sample): boolean {
 export function useTerrainAltitudes(positions: readonly Sample[]) {
   const [revision, setRevision] = useState(0);
   useEffect(() => {
-    const pending = positions.flatMap(position => {
-      const request = prepare(position);
-      return request ? [request] : [];
-    });
-    if (!pending.length) return;
+    const cells = new Map(positions.map(position => {
+      const cell = cellAt(position);
+      return [cell.row * columns + cell.column, cell] as const;
+    }));
     let active = true;
-    void Promise.all(pending).then(() => {
-      if (active) setRevision(value => value + 1);
-    });
-    return () => { active = false; };
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    async function load() {
+      const pending = [...cells].flatMap(([id, cell]) => {
+        const request = prepare(id, cell);
+        return request ? [request] : [];
+      });
+      if (pending.length) {
+        await Promise.all(pending);
+        if (!active) return;
+        setRevision(value => value + 1);
+      }
+      let retryAt = Infinity;
+      for (const id of cells.keys()) {
+        const entry = cache.get(id);
+        if (entry && 'retryAfter' in entry) retryAt = Math.min(retryAt, entry.retryAfter);
+      }
+      if (Number.isFinite(retryAt)) timer = setTimeout(() => void load(), Math.max(0, retryAt - Date.now()));
+    }
+
+    void load();
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
   }, [positions]);
   return revision;
 }

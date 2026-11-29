@@ -1,4 +1,5 @@
 import { geographicDestination, type MapFeature } from '@ridgeline/map';
+import { LngLat } from 'maplibre-gl';
 import { terrainAltitude } from './geoid';
 import { feedKey, observationName, type Observation, type ObservationType } from './picture';
 
@@ -73,7 +74,8 @@ function areaCenter(corners: Coordinates[]): Coordinates {
       middle = (left + right) / 2;
     }
   }
-  return { longitude: origin.longitude + (inside ? center.x : middle), latitude: origin.latitude + center.y };
+  const anchor = new LngLat(origin.longitude + (inside ? center.x : middle), origin.latitude + center.y).wrap();
+  return { longitude: anchor.lng, latitude: anchor.lat };
 }
 
 function observationAnchor(measurement: Measurement): Coordinates {
