@@ -23,6 +23,7 @@ owner confirms it here.
   - Everything else, plus open questions: `docs/decision-log.md`.
 - An agent may propose. Only the owner decides. Mark agent proposals as proposed.
 - Prefer a small Protocol, easy to read and check, but not at any cost. Every Protocol change goes to the owner first.
+- In Atlas, “tactical” describes network scale. The tactical layer consists of the Fieldlinks connecting a gateway to its Assets (ADR-0018). Use this meaning when reading issues. Base conclusions about intended use on the behavior and context described in the issue.
 - Build for low bandwidth only in the tactical layer. The operational layer is IP (ADR-0018).
 
 ## Working rules
