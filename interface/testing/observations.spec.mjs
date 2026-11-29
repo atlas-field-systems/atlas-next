@@ -1,13 +1,12 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
+import { setInitialMapPreferences } from './map-preferences.mjs';
 
 const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader'] });
 try {
   const page = await browser.newPage();
-  await page.addInitScript(() => {
-    localStorage.setItem('atlas.mapPreferences', JSON.stringify({ basemap: 'dark' }));
-  });
+  await setInitialMapPreferences(page, { basemap: 'dark', terrain: false });
   await page.goto(new URL('/map', process.env.ATLAS_INTERFACE_URL).href);
   await page.getByRole('button', { name: 'Observations', exact: true }).click();
   const reports = page.getByRole('list', { name: 'Observation feed' });

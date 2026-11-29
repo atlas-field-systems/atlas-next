@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { chromium } from 'playwright';
+import { setInitialMapPreferences } from './map-preferences.mjs';
 import { createTestDirectory, setupAdmin, startTestCore } from '../../core/server/testing/harness.ts';
 
 test('protected Core serves the map after login and revokes the session on sign-out', async t => {
@@ -17,6 +18,7 @@ test('protected Core serves the map after login and revokes the session on sign-
     const page = await browser.newPage({ ignoreHTTPSErrors: true });
     page.setDefaultTimeout(10000);
     const origin = url.origin;
+    await setInitialMapPreferences(page);
     await page.goto(origin + '/map');
     await page.getByRole('heading', { name: 'Sign in to Core' }).waitFor();
     assert.equal(new URL(page.url()).searchParams.get('next'), '/map');
