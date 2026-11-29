@@ -1,3 +1,4 @@
+import { pointObservation } from '../testing/point-observation.ts';
 import assert from 'node:assert/strict';
 import { on, once } from 'node:events';
 import { WebSocket } from 'ws';
@@ -12,7 +13,7 @@ test('a gateway appends independent Observations with and without an Object', { 
   const asset = registration.body;
   assert.ok(isRecord(asset) && typeof asset.assetId === 'string');
   const path = '/assets/' + asset.assetId + '/reports/observation';
-  const seen = { description: 'Bridge', latitude: 42, longitude: -73 };
+  const seen = { ...pointObservation, description: 'Bridge' };
   const upload = await gateway.send('/objects?name=bridge.json', { bridge: true });
   assert.ok(upload.body && typeof upload.body === 'object' && 'objectId' in upload.body);
   assert.equal((await core.commandInterface.send(path, seen)).status, 403);

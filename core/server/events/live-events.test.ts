@@ -1,3 +1,4 @@
+import { pointObservation } from '../testing/point-observation.ts';
 import { get } from 'node:https';
 import { text } from 'node:stream/consumers';
 import test from 'node:test';
@@ -104,7 +105,7 @@ test('a stalled reader disconnects while a peer keeps up, then replays every mis
   const expected: Record<string, unknown>[] = [];
   const padding = 'x'.repeat(512 * 1024);
   async function publish(index: number) {
-    const payload = { description: index + padding, latitude: 0, longitude: 0 };
+    const payload = { ...pointObservation, description: index + padding };
     assert.equal((await gateway.send(path, payload)).status, 201);
     for (;;) {
       const event = await peer.next();
