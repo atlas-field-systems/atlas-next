@@ -265,7 +265,7 @@ The owner approved the current visual direction and finishing the v1 Command Int
 
 Atlas Assets may declare a camera Report with optical bearing clockwise from true north, elevation from horizontal (positive up), and horizontal and vertical fields of view. The Command Interface uses a configured maximum range when displaying camera coverage. Atlas keeps Protocol altitudes in WGS84 ellipsoid metres and converts them to the terrain's vertical reference for airborne display.
 
-The Command Interface shows Observations as selectable map detections with their own markers. For observer-relative Observations, it places the marker at the recorded observer position and altitude, and emphasizes the reported bearing, elevation, and range uncertainty. It omits the observer-position error from the map.
+The Command Interface shows Observations as selectable map detections with their own markers. Bearing + range markers sit at the reported bearing and range, Area markers sit inside the polygon, and range-only markers stay at the center of the ring. Bearing-only markers identify the observer when the detection has no distance estimate. Selected bearing + range Observations show lines from the recorded observer position and altitude to the corners of the ground sector. Bearing-only elevation guides start at the recorded observer and stop at the terrain surface when the map has elevation data. The map omits observer-position uncertainty.
 
 ## Open questions
 

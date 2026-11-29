@@ -1,4 +1,4 @@
-import type { MapFeature } from '@ridgeline/map';
+import { geographicDestination, type MapFeature } from '@ridgeline/map';
 import { terrainAltitude } from './geoid';
 import { feedKey, observationName, type Observation, type ObservationType } from './picture';
 
@@ -31,10 +31,60 @@ export async function observationIconDefinition(type: ObservationType, focused: 
   return { image, url: image.src, pixelRatio: 2 };
 }
 
-export function observationAnchor({ payload: { measurement } }: Observation): { longitude: number; latitude: number; altitude?: number } {
-  if (measurement.type === 'area') return measurement.corners[0];
-  const { longitude, latitude, altitude } = measurement.type === 'point' ? measurement : measurement.observer;
-  return { longitude, latitude, altitude: altitude?.value };
+type Coordinates = { longitude: number; latitude: number };
+type Measurement = Observation['payload']['measurement'];
+
+export function altitudeAnchor({ payload: { measurement } }: Observation) {
+  if (measurement.type === 'point' && measurement.altitude) return measurement;
+  if ('azimuth' in measurement) {
+    return measurement.observer;
+  }
+}
+
+function areaCenter(corners: Coordinates[]): Coordinates {
+  const origin = corners[0];
+  const vertices = corners.map(point => ({
+    x: point.longitude - origin.longitude + 360 * Math.round((origin.longitude - point.longitude) / 360),
+    y: point.latitude - origin.latitude
+  }));
+  const edges = vertices.map((start, index) => [start, vertices[(index + 1) % vertices.length]]);
+  let area = 0, x = 0, y = 0;
+  for (const [a, b] of edges) {
+    const cross = a.x * b.y - b.x * a.y;
+    area += cross;
+    x += (a.x + b.x) * cross;
+    y += (a.y + b.y) * cross;
+  }
+  if (!area) return origin;
+
+  const center = { x: x / (3 * area), y: y / (3 * area) };
+  // A concave Area's centroid can be outside. Pick the middle of its widest
+  // interior span at the centroid latitude in that case.
+  const intersections = edges.flatMap(([a, b]) => (a.y > center.y) === (b.y > center.y)
+    ? [] : [a.x + (b.x - a.x) * (center.y - a.y) / (b.y - a.y)]).sort((a, b) => a - b);
+  let widest = -1;
+  let inside = false;
+  let middle = center.x;
+  for (let index = 0; index + 1 < intersections.length; index += 2) {
+    const left = intersections[index], right = intersections[index + 1];
+    inside ||= center.x > left && center.x < right;
+    if (right - left > widest) {
+      widest = right - left;
+      middle = (left + right) / 2;
+    }
+  }
+  return { longitude: origin.longitude + (inside ? center.x : middle), latitude: origin.latitude + center.y };
+}
+
+function observationAnchor(measurement: Measurement): Coordinates {
+  if (measurement.type === 'area') return areaCenter(measurement.corners);
+  if (measurement.type === 'point') return measurement;
+  if (measurement.type !== 'bearing-range' || measurement.azimuth.error >= 180) return measurement.observer;
+  const { observer, azimuth, range } = measurement;
+  const [longitude, latitude] = geographicDestination(
+    [observer.longitude, observer.latitude], range.value, azimuth.value
+  );
+  return { longitude, latitude };
 }
 
 export function observationFeatureId(row: Observation) {
@@ -44,8 +94,11 @@ export function observationFeatureId(row: Observation) {
 export function observationFeature(row: Observation, focused: boolean): MapFeature<{
   kind: 'observation'; name: string; icon: string; observationKey: string;
 }> {
-  const position = observationAnchor(row);
-  const altitude = position.altitude === undefined ? undefined : terrainAltitude({ ...position, altitude: position.altitude });
+  const { measurement } = row.payload;
+  const position = observationAnchor(measurement);
+  const reading = measurement.type === 'point' ? measurement.altitude
+    : measurement.type === 'bearing' ? measurement.observer.altitude : undefined;
+  const altitude = reading && terrainAltitude({ ...position, altitude: reading.value });
   return {
     type: 'Feature',
     id: observationFeatureId(row),
