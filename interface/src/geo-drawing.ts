@@ -4,7 +4,7 @@ import { geoLabel, type GeoFeature, type GeoGeometry, saveGeometry } from './geo
 
 export type { GeoFeature, GeoGeometry, GeoKind } from './geo-features';
 
-export type GeoProperties = { name?: string; kind?: 'geo' | 'asset' };
+export type GeoProperties = { name?: string; kind?: 'geo' | 'asset' | 'observation' };
 
 export type GeoTool = 'point' | 'area' | Exclude<DrawingTool, 'polygon'>;
 export type GeoEditorState = {

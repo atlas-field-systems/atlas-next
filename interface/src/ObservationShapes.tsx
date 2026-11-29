@@ -4,8 +4,20 @@ import type { Map as ViewportMap, GeoJSONSource } from 'maplibre-gl';
 import type { FeatureCollection, Geometry, Position } from 'geojson';
 import { feedKey, type Observation } from './picture';
 
-const colors = { point: '#e3cd94', bearing: '#e4c58a', 'bearing-range': '#9ed8c7', range: '#b6bcdf', area: '#a5bd91' };
+import { observationColors as colors } from './observation-markers';
+import { terrainAltitude } from './geoid';
 const sourceId = 'observations-areas';
+const elevationLayer = sourceId + '-elevation';
+const elevationDot = 'observation-elevation-dot';
+const shapeLayers = [sourceId + '-dot', sourceId + '-bearing', sourceId + '-edge', sourceId];
+
+export function observationAt(map: ViewportMap, { x, y }: { x: number; y: number }) {
+  if (!map.getLayer(sourceId)) return;
+  const hit = map.queryRenderedFeatures([[x - 4, y - 4], [x + 4, y + 4]], { layers: shapeLayers })[0];
+  const key: unknown = hit?.properties?.observationKey;
+  return typeof key === 'string' ? key : undefined;
+}
+
 type Measurement = Observation['payload']['measurement'];
 
 function destination(origin: [number, number], metres: number, bearing: number): Position {
@@ -93,7 +105,7 @@ function bearingGuide(map: ViewportMap, measurement: Bearing, focused: boolean):
   }
   if (steps > 0) {
     // Adjacent bands give the guide a soft tail without drawing an outer arc.
-    const bands = [0.19, 0.14, 0.1, 0.065, 0.04, 0.018];
+    const bands = [0.29, 0.22, 0.16, 0.1, 0.06, 0.028];
     bands.forEach((opacity, index) => {
       const outer = arc(length * (index + 1) / bands.length);
       const inner = index ? arc(length * index / bands.length).reverse() : [origin];
@@ -119,8 +131,39 @@ function bearingGuide(map: ViewportMap, measurement: Bearing, focused: boolean):
   return features;
 }
 
-export function ObservationShapes({ map, rows, focused }: {
-  map: ViewportMap | null; rows: Observation[]; focused: readonly string[];
+function elevationGuide(map: ViewportMap, row: Observation): FeatureCollection['features'] {
+  const { measurement } = row.payload;
+  if (!('elevation' in measurement) || !measurement.elevation) return [];
+  const { observer, azimuth, elevation } = measurement;
+  if (azimuth.error >= 180) return [];
+  const altitude = terrainAltitude({ ...observer, altitude: observer.altitude.value });
+  if (altitude === undefined) return [];
+  const origin: [number, number] = [observer.longitude, observer.latitude];
+  const metresPerPixel = 40_075_017 * Math.cos(observer.latitude * Math.PI / 180) / (512 * 2 ** map.getZoom());
+  // A short angular guide shows direction and spread. Its visual length is independent of the measured range.
+  const extent = Math.max(0.1, 100 * metresPerPixel);
+  const angles = new Set([
+    Math.max(-90, elevation.value - elevation.error),
+    elevation.value,
+    Math.min(90, elevation.value + elevation.error)
+  ]);
+  return [...angles].flatMap(angle => Array.from({ length: 16 }, (_, index) => {
+    const distance = extent * (index + 1) / 16;
+    const radians = angle * Math.PI / 180;
+    return {
+      type: 'Feature',
+      geometry: { type: 'Point', coordinates: destination(origin, distance * Math.cos(radians), azimuth.value) },
+      properties: {
+        type: 'elevation-guide', observationKey: feedKey(row),
+        altitude: altitude + distance * Math.sin(radians),
+        opacity: (1 - index / 19) * (angle === elevation.value ? 0.93 : 0.66)
+      }
+    };
+  }));
+}
+
+export function ObservationShapes({ map, rows, focused, altitudeRevision }: {
+  map: ViewportMap | null; rows: Observation[]; focused: readonly string[]; altitudeRevision: number;
 }) {
   const [cameraRevision, setCameraRevision] = useState(0);
   const bearings = useMemo(() => rows.flatMap(row =>
@@ -128,24 +171,24 @@ export function ObservationShapes({ map, rows, focused }: {
   ), [rows]);
   const followingBearing = bearings.some(({ id }) => focused.includes(id));
   useEffect(() => {
-    if (!map || !bearings.length) return;
+    if (!map || (!bearings.length && !focused.length)) return;
     const update = () => setCameraRevision(value => value + 1);
     const event = followingBearing ? 'move' : 'zoom';
     map.on(event, update);
     map.on('resize', update);
     return () => { map.off(event, update); map.off('resize', update); };
-  }, [map, bearings.length, followingBearing]);
+  }, [map, bearings.length, followingBearing, focused.length]);
 
   const staticShapes = useMemo<FeatureCollection>(() => ({
     type: 'FeatureCollection',
-    features: rows.flatMap(({ payload: { measurement }, observationId }) => {
-      const properties = { color: colors[measurement.type], type: measurement.type };
+    features: rows.flatMap(row => {
+      const { payload: { measurement }, observationId } = row;
+      const properties = { color: colors[measurement.type], type: measurement.type, observationKey: feedKey(row) };
       const shapes: FeatureCollection['features'] = [];
       if (measurement.type !== 'point' && measurement.type !== 'bearing')
         shapes.push({ type: 'Feature', id: observationId, geometry: measurementGeometry(measurement), properties });
-      if (measurement.type !== 'area') {
-        // Show uncertainty around the observer separately from uncertainty in its measurement.
-        const geometry = horizontalFootprint(measurement.type === 'point' ? measurement : measurement.observer);
+      if (measurement.type === 'point') {
+        const geometry = horizontalFootprint(measurement);
         if (geometry) shapes.push({ type: 'Feature', id: observationId + ':position', geometry,
           properties: { ...properties, type: 'position-error' } });
       }
@@ -154,9 +197,18 @@ export function ObservationShapes({ map, rows, focused }: {
   }), [rows]);
   const data = useMemo<FeatureCollection>(() => ({
     type: 'FeatureCollection',
-    features: [...staticShapes.features, ...bearings.flatMap(({ id, measurement }) =>
-      map ? bearingGuide(map, measurement, focused.includes(id)) : [])]
-  }), [map, staticShapes, bearings, focused, cameraRevision]);
+    features: [
+      ...staticShapes.features.map(feature => {
+        const key: unknown = feature.properties?.observationKey;
+        return { ...feature, properties: { ...feature.properties, focused: typeof key === 'string' && focused.includes(key) } };
+      }),
+      ...bearings.flatMap(({ id, measurement }) =>
+        map ? bearingGuide(map, measurement, focused.includes(id)).map(feature => ({
+          ...feature, properties: { ...feature.properties, observationKey: id }
+        })) : []),
+      ...rows.flatMap(row => map && focused.includes(feedKey(row)) ? elevationGuide(map, row) : [])
+    ]
+  }), [map, rows, staticShapes, bearings, focused, cameraRevision, altitudeRevision]);
   const latest = useRef(data);
   useEffect(() => {
     latest.current = data;
@@ -167,25 +219,39 @@ export function ObservationShapes({ map, rows, focused }: {
     if (!map) return;
     const viewport = map;
     function install() {
-      if (!viewport.isStyleLoaded() || viewport.getSource(sourceId)) return;
+      if (viewport.getSource(sourceId)) return;
       viewport.addSource(sourceId, { type: 'geojson', data: latest.current });
       const before = viewport.getStyle().layers.find(layer => layer.id.startsWith('rl:'))?.id;
       viewport.addLayer({ id: sourceId, type: 'fill', source: sourceId, filter: ['==', ['geometry-type'], 'Polygon'],
-        paint: { 'fill-color': ['get', 'color'], 'fill-opacity': ['coalesce', ['get', 'opacity'], 0.24] } }, before);
+        paint: { 'fill-color': ['get', 'color'], 'fill-opacity': ['coalesce', ['get', 'opacity'], ['case', ['==', ['get', 'focused'], true], 0.43, 0.30]] } }, before);
       for (const bearing of [false, true]) {
         viewport.addLayer({ id: sourceId + (bearing ? '-bearing' : '-edge'), type: 'line', source: sourceId,
           filter: bearing ? ['==', ['get', 'type'], 'bearing-guide']
             : ['!', ['in', ['get', 'type'], ['literal', ['bearing-guide', 'bearing-fill']]]],
-          paint: { 'line-color': ['get', 'color'], 'line-width': bearing ? ['case', ['==', ['get', 'focused'], true], 2, 1.5] : 1.5,
+          paint: { 'line-color': ['get', 'color'], 'line-width': ['case', ['==', ['get', 'focused'], true], 3, 2],
             ...(bearing && { 'line-dasharray': [3, 2] }) } }, before);
       }
-      viewport.addLayer({ id: sourceId + '-dot', type: 'circle', source: sourceId, filter: ['==', ['geometry-type'], 'Point'],
+      viewport.addLayer({ id: sourceId + '-dot', type: 'circle', source: sourceId, filter: ['all', ['==', ['geometry-type'], 'Point'], ['!=', ['get', 'type'], 'elevation-guide']],
         paint: { 'circle-color': ['get', 'color'], 'circle-radius': 3 } }, before);
+      if (!viewport.hasImage(elevationDot)) {
+        viewport.addImage(elevationDot, { width: 4, height: 4, data: new Uint8Array(Array.from({ length: 16 }, (_, index) =>
+          [249, 244, 226, [0, 3, 12, 15].includes(index) ? 0 : 255]).flat()) });
+      }
+      viewport.addLayer({ id: elevationLayer, type: 'symbol', source: sourceId,
+        filter: ['==', ['get', 'type'], 'elevation-guide'],
+        layout: {
+          'icon-image': elevationDot, 'icon-allow-overlap': true, 'icon-ignore-placement': true,
+          'symbol-height-anchor': 'absolute', 'symbol-height-offset': ['get', 'altitude']
+        },
+        paint: { 'icon-opacity': ['get', 'opacity'] }
+      }, before);
     }
-    viewport.on('idle', install);
-    install();
+    viewport.on('style.load', install);
+    if (viewport.isStyleLoaded() || viewport.getLayer('rl:points')) install();
     return () => {
-      viewport.off('idle', install);
+      viewport.off('style.load', install);
+      if (viewport.getLayer(elevationLayer)) viewport.removeLayer(elevationLayer);
+      if (viewport.hasImage(elevationDot)) viewport.removeImage(elevationDot);
       for (const suffix of ['-dot', '-bearing', '-edge', '']) {
         if (viewport.getLayer(sourceId + suffix)) viewport.removeLayer(sourceId + suffix);
       }

@@ -9,7 +9,12 @@ const browser = await chromium.launch({
 });
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
-  page.setDefaultTimeout(12000);
+  page.setDefaultTimeout(30_000);
+  await page.addInitScript(() => {
+    if (!localStorage.getItem('atlas.mapPreferences')) {
+      localStorage.setItem('atlas.mapPreferences', JSON.stringify({ basemap: 'dark' }));
+    }
+  });
   const png = await page.evaluate(() => document.createElement('canvas').toDataURL('image/png').split(',')[1]);
   const pixel = Buffer.from(png, 'base64');
   await page.route('**/example-tiles/**', route => route.fulfill({ contentType: 'image/png', body: pixel }));

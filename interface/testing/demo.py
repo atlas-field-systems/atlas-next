@@ -95,9 +95,12 @@ async def main() -> None:
                         fov_x=64 if quad else 44,
                         fov_y=42 if quad else 28,
                     )
+                    observer = asset.observer_position()
+                    observer["latitude"] -= 0.0007
+                    observer["longitude"] += -0.0008 if quad else 0.0008
                     measurement = {
                         "type": "bearing-range" if quad else "bearing",
-                        "observer": asset.observer_position(),
+                        "observer": observer,
                         "azimuth": {"value": 76 if quad else 254, "error": 7},
                         "elevation": {"value": -42 if quad else -31, "error": 4},
                     }
