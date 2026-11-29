@@ -1,5 +1,5 @@
 import { geographicDestination, type MapFeature } from '@ridgeline/map';
-import { LngLat } from 'maplibre-gl';
+import { areaCenter } from './observation-geometry';
 import { terrainAltitude } from './geoid';
 import { feedKey, observationName, type Observation, type ObservationType } from './picture';
 
@@ -40,42 +40,6 @@ export function altitudeAnchor({ payload: { measurement } }: Observation) {
   if ('azimuth' in measurement) {
     return measurement.observer;
   }
-}
-
-function areaCenter(corners: Coordinates[]): Coordinates {
-  const origin = corners[0];
-  const vertices = corners.map(point => ({
-    x: point.longitude - origin.longitude + 360 * Math.round((origin.longitude - point.longitude) / 360),
-    y: point.latitude - origin.latitude
-  }));
-  const edges = vertices.map((start, index) => [start, vertices[(index + 1) % vertices.length]]);
-  let area = 0, x = 0, y = 0;
-  for (const [a, b] of edges) {
-    const cross = a.x * b.y - b.x * a.y;
-    area += cross;
-    x += (a.x + b.x) * cross;
-    y += (a.y + b.y) * cross;
-  }
-  if (!area) return origin;
-
-  const center = { x: x / (3 * area), y: y / (3 * area) };
-  // A concave Area's centroid can be outside. Pick the middle of its widest
-  // interior span at the centroid latitude in that case.
-  const intersections = edges.flatMap(([a, b]) => (a.y > center.y) === (b.y > center.y)
-    ? [] : [a.x + (b.x - a.x) * (center.y - a.y) / (b.y - a.y)]).sort((a, b) => a - b);
-  let widest = -1;
-  let inside = false;
-  let middle = center.x;
-  for (let index = 0; index + 1 < intersections.length; index += 2) {
-    const left = intersections[index], right = intersections[index + 1];
-    inside ||= center.x > left && center.x < right;
-    if (right - left > widest) {
-      widest = right - left;
-      middle = (left + right) / 2;
-    }
-  }
-  const anchor = new LngLat(origin.longitude + (inside ? center.x : middle), origin.latitude + center.y).wrap();
-  return { longitude: anchor.lng, latitude: anchor.lat };
 }
 
 function observationAnchor(measurement: Measurement): Coordinates {
