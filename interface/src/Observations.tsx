@@ -1,18 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
-import { Marker, type Map as ViewportMap } from 'maplibre-gl';
-import { assetName, feedKey, observationLabels, type ObservationType, observationRows, type Asset, type Observation } from './picture';
+import { useEffect, useState } from 'react';
+import { assetName, feedKey, observationName, observationLabels, type ObservationType, observationRows, type Asset, type Observation } from './picture';
 import { coreFetch, coreUrl } from './auth';
 import type { CoordinateFormat } from '@ridgeline/map';
 import { formatPosition } from './preferences';
-
-function pointMarker(row: Observation, map: ViewportMap) {
-  const point = row.payload.measurement;
-  if (point.type !== 'point') return;
-  const element = document.createElement('span');
-  element.className = 'observation-point';
-  element.setAttribute('aria-hidden', 'true');
-  return new Marker({ element }).setLngLat([point.longitude, point.latitude]).addTo(map);
-}
 
 function measurementSummary({ measurement }: Observation['payload'], coordinateFormat: CoordinateFormat = 'dd') {
   switch (measurement.type) {
@@ -22,27 +12,6 @@ function measurementSummary({ measurement }: Observation['payload'], coordinateF
     case 'range': return `Range only · ${measurement.range.value} ± ${measurement.range.error} m`;
     case 'area': return `Area · ${measurement.corners.length} corners`;
   }
-}
-
-export function ObservationPoints({ map, rows }: { map: ViewportMap | null; rows: Observation[] }) {
-  const markers = useRef(new Map<string, Marker>());
-  useEffect(() => {
-    const current = markers.current;
-    return () => { for (const marker of current.values()) marker.remove(); current.clear(); };
-  }, [map]);
-  useEffect(() => {
-    if (!map) return;
-    const visible = new Set(rows.map(row => row.observationId));
-    for (const [id, marker] of markers.current) {
-      if (!visible.has(id)) { marker.remove(); markers.current.delete(id); }
-    }
-    for (const row of rows) {
-      if (markers.current.has(row.observationId)) continue;
-      const marker = pointMarker(row, map);
-      if (marker) markers.current.set(row.observationId, marker);
-    }
-  }, [map, rows]);
-  return null;
 }
 
 async function download(id: string) {
@@ -93,6 +62,9 @@ export function ObservationFeed({ rows, assets, hidden, toggle, preview, selecte
   coordinateFormat?: CoordinateFormat;
 }) {
   const [error, setError] = useState('');
+  useEffect(() => {
+    if (selected) document.getElementById('observation-row-' + selected)?.scrollIntoView({ block: 'nearest' });
+  }, [selected]);
   return <>
     <fieldset className="selection-setting observation-legend"><legend>Map visibility</legend>
       {(Object.keys(observationLabels) as ObservationType[]).map(type =>
@@ -107,17 +79,17 @@ export function ObservationFeed({ rows, assets, hidden, toggle, preview, selecte
       const active = selected === key;
       const { measurement } = row.payload;
       return <li key={key}>
-        <button className={'asset-row' + (active ? ' is-selected' : '')} aria-pressed={active}
+        <button id={'observation-row-' + key} className={'asset-row' + (active ? ' is-selected' : '')} aria-pressed={active}
           onPointerEnter={() => preview(key)} onPointerLeave={() => preview(null)}
           onFocus={() => preview(key)} onBlur={() => preview(null)}
           onClick={() => select(active ? null : key)}>
-          <span><b>{row.payload.detectedKind === 'unknown' ? row.payload.description ?? 'Unknown' : row.payload.detectedKind}</b><small>{measurementSummary(row.payload, coordinateFormat)}</small><small>{asset ? assetName(asset) : row.assetId ? 'Asset ' + row.assetId.slice(0,8) : 'Plugin ' + row.pluginId?.slice(0,8)}</small>
+          <span><b>{observationName(row)}</b><small>{measurementSummary(row.payload, coordinateFormat)}</small><small>{asset ? assetName(asset) : row.assetId ? 'Asset ' + row.assetId.slice(0,8) : 'Plugin ' + row.pluginId?.slice(0,8)}</small>
           <small>{row.payload.sensor} · <time dateTime={row.payload.observedAt}>{row.payload.observedAt.replace('T', ' ').replace('Z', ' UTC')}</time></small>
           {active && 'observer' in measurement && <>
             <small>Observer · {formatPosition(measurement.observer, coordinateFormat)}</small>
-            <small>Observer altitude · {measurement.observer.altitude.value} ± {measurement.observer.altitude.error} m WGS84</small>
+            <small>Observer altitude · {measurement.observer.altitude.value} m WGS84</small>
           </>}
-          {active && 'elevation' in measurement && measurement.elevation && <small>
+          {'elevation' in measurement && measurement.elevation && <small>
             Elevation · {measurement.elevation.value}° ± {measurement.elevation.error}°
           </small>}
           {active && row.payload.threadId && <small>Thread · {row.payload.threadId}</small>}

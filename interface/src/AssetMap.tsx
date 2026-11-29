@@ -1,7 +1,7 @@
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { attachInteractions, attachMapControls, createViewport, parseCoordinate } from '@ridgeline/map';
 import type { CoordinateFormat, Entity, MapFeature, Viewport } from '@ridgeline/map';
-import { altitudeConversionUnavailable, useAircraftAltitude, terrainAltitude } from './geoid';
+import { altitudeConversionUnavailable, useTerrainAltitudes, terrainAltitude } from './geoid';
 import { attachEntities } from '@ridgeline/map/entities';
 import { LngLat, LngLatBounds, Marker, setWorkerUrl } from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
@@ -12,9 +12,9 @@ import { basemapFor, type BasemapPreference } from './basemap';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import '@ridgeline/map/style.css';
 import './map.css';
-import { ObservationShapes } from './ObservationShapes';
-import { ObservationPoints } from './Observations';
-import type { Observation } from './picture';
+import { ObservationShapes, observationAt } from './ObservationShapes';
+import { observationAnchor, observationColors, observationFeature, observationFeatureId, observationIcon, observationIconDefinition } from './observation-markers';
+import { feedKey, type Observation, type ObservationType } from './picture';
 import { WaypointLayer, type TaskControls } from './WaypointLayer';
 import { createGeoEditor, type GeoEditor, type GeoFeature } from './geo-drawing';
 import { saveGeometry } from './geo-features';
@@ -25,7 +25,9 @@ export interface AssetMapProps {
   onGeoSelect?: (featureId: string | null) => void;
   onGeoOpen?: () => void;
   onGeoEditor?: (editor: GeoEditor | null) => void;
-  observations?: Observation[];
+  observations: Observation[];
+  selectedObservation?: string | null;
+  onObservationSelect: (key: string) => void;
   focusedObservations: readonly string[];
   assets: readonly Asset[];
   selectedAssetId?: string | null;
@@ -55,7 +57,8 @@ type AssetFeatureProperties = {
   inContact?: boolean | null;
   attention?: boolean;
   icon?: string;
-  kind?: 'asset' | 'geo';
+  kind?: 'asset' | 'geo' | 'observation';
+  observationKey?: string;
 };
 
 // These are stable friendly SIDCs rendered through SIDC Kit. The map chooses
@@ -165,6 +168,8 @@ export const AssetMap = forwardRef<AssetMapHandle, AssetMapProps>(function Asset
     assets,
     observations,
     focusedObservations,
+    selectedObservation,
+    onObservationSelect,
     geoFeatures = [],
     selectedGeoId,
     onGeoSelect,
@@ -206,7 +211,14 @@ export const AssetMap = forwardRef<AssetMapHandle, AssetMapProps>(function Asset
   const geoCallbacks = useRef({ onGeoOpen, onGeoSelect });
   geoCallbacks.current = { onGeoOpen, onGeoSelect };
   const selected = assets.find((asset) => asset.assetId === selectedAssetId);
-  const altitudeRevision = useAircraftAltitude(assets, showAircraft3d);
+  const observationSelectRef = useRef(onObservationSelect);
+  observationSelectRef.current = onObservationSelect;
+  const altitudePositions = useMemo(() => [
+    ...observations.map(observationAnchor).filter(position => position.altitude !== undefined),
+    ...(showAircraft3d ? assets.flatMap(({ description, reports: { position } }) =>
+      position && (description.type === 'quadcopter' || description.type === 'fixed-wing') ? [position] : []) : [])
+  ], [assets, observations, showAircraft3d]);
+  const altitudeRevision = useTerrainAltitudes(altitudePositions);
   const selectedPosition = selected?.reports.position;
   const heightUnavailable = showAircraft3d && selectedPosition &&
     (selected.description.type === 'quadcopter' || selected.description.type === 'fixed-wing') &&
@@ -264,13 +276,14 @@ export const AssetMap = forwardRef<AssetMapHandle, AssetMapProps>(function Asset
         }),
         icon: feature.properties.icon ?? '',
         iconSize: 0.75,
-        ...(feature.properties.kind === 'asset' && { circleVisible: false, pickRadius: 12 }),
-          label: feature.properties.kind === 'geo'
-            ? feature.properties.name ?? ''
-            : labelsRef.current ? `${feature.properties.inContact === false || feature.properties.attention ? '⚠ ' : ''}${feature.properties.name ?? ''}` : '',
+        ...(feature.properties.kind !== 'geo' && { circleVisible: false, pickRadius: 12 }),
+        ...(feature.properties.kind === 'observation' && { color: '#8bdccf' }),
+        label: feature.properties.kind !== 'asset'
+          ? feature.properties.name ?? ''
+          : labelsRef.current ? `${feature.properties.inContact === false || feature.properties.attention ? '⚠ ' : ''}${feature.properties.name ?? ''}` : '',
         labelStyle: {
           size: 11,
-          color: feature.properties.inContact === false ? '#e5b76a' : '#f5f2e9',
+          color: feature.properties.kind === 'observation' ? '#ddede7' : feature.properties.inContact === false ? '#e5b76a' : '#f5f2e9',
           haloColor: '#151918',
           haloWidth: 2,
           offset: [0, 1.4]
@@ -356,7 +369,7 @@ export const AssetMap = forwardRef<AssetMapHandle, AssetMapProps>(function Asset
           { x: 0, y: 0 },
           { x: width, y: height }
         ])
-        .features.map((feature) => feature.id);
+        .features.filter(feature => feature.properties.kind === 'asset').map(feature => feature.id);
       visibleRef.current?.(ids);
     };
     const observer = new ResizeObserver(() => viewport.map.resize());
@@ -367,11 +380,18 @@ export const AssetMap = forwardRef<AssetMapHandle, AssetMapProps>(function Asset
       viewport.on('hover', ({ features }) => setHoveredId(features[0]?.id)),
       viewport.on('selectionrequest', ({ ids }) => {
         const id = ids[0] ? String(ids[0]) : null;
-        if (id && viewport.getFeature(id)?.properties.kind === 'geo') geoCallbacks.current.onGeoSelect?.(id);
+        const properties = id ? viewport.getFeature(id)?.properties : undefined;
+        if (properties?.observationKey) observationSelectRef.current(properties.observationKey);
+        else if (properties?.kind === 'geo') geoCallbacks.current.onGeoSelect?.(id);
         else if (!id) {
           geoCallbacks.current.onGeoSelect?.(null);
           selectRef.current(null);
         } else selectRef.current(id);
+      }),
+      viewport.on('click', ({ point, features, attachments }) => {
+        if (features.length || attachments.length || geoEditor.getState().active) return;
+        const key = observationAt(viewport.map, point);
+        if (key) observationSelectRef.current(key);
       }),
       viewport.on('camerachange', reportVisible),
       viewport.on('datachange', reportVisible)
@@ -393,10 +413,13 @@ export const AssetMap = forwardRef<AssetMapHandle, AssetMapProps>(function Asset
       if (viewport.queryFeatures([event.point, event.point]).features.length) event.preventDefault();
     });
     viewport.map.getCanvas().addEventListener('dblclick', doubleClick);
-    const syncSelection = () => {
-      viewport.setSelection(selectedRef.current ? [selectedRef.current] : []);
-      reportVisible();
-    };
+    for (const type of Object.keys(observationColors) as ObservationType[]) {
+      for (const focused of [false, true]) {
+        void observationIconDefinition(type, focused).then(icon => {
+          if (viewportRef.current === viewport) viewport.registerIcon(observationIcon(type, focused), icon);
+        }).catch(console.error);
+      }
+    }
     const types = Object.keys(sidcs) as AssetType[];
     void Promise.all(
       types.flatMap((type) =>
@@ -419,7 +442,7 @@ export const AssetMap = forwardRef<AssetMapHandle, AssetMapProps>(function Asset
       )
     )
       .then(() => {
-        if (viewportRef.current === viewport) syncSelection();
+        if (viewportRef.current === viewport) reportVisible();
       })
       .catch(console.error);
     return () => {
@@ -472,9 +495,9 @@ export const AssetMap = forwardRef<AssetMapHandle, AssetMapProps>(function Asset
 
   useEffect(() => {
     viewportRef.current?.configure({ projection, terrain,
-      entityVisibility: { footprints: true, zones: true, groundLines: showAircraft3d }
+      entityVisibility: { footprints: true, zones: true, groundLines: true }
     });
-  }, [projection, terrain, showAircraft3d]);
+  }, [projection, terrain]);
 
   useEffect(() => {
     viewportRef.current?.configure({ basemap: basemapFor(basemapPreference) });
@@ -515,16 +538,33 @@ export const AssetMap = forwardRef<AssetMapHandle, AssetMapProps>(function Asset
       if (bounds.getWest() === bounds.getEast() && bounds.getNorth() === bounds.getSouth()) {
         viewport.setCamera({ center: bounds.getCenter().toArray(), zoom: 14 });
       } else {
-        viewport.fitBounds(bounds, { padding: 64 });
+        viewport.fitBounds(bounds, { padding: 96 });
       }
       framedRef.current = true;
     }
   }, [assets, selectionTreatment, selectedAssetId, hoveredId, attentionIds, showAssetLabels, showAircraft3d, cameraTerrainVisibility, selectedCameraRange, altitudeRevision]);
 
+  const observationFeatures = useMemo(() => observations.map(row => observationFeature(row,
+    focusedObservations.includes(feedKey(row)) || hoveredId === observationFeatureId(row)
+  )), [observations, focusedObservations, hoveredId, altitudeRevision]);
   useEffect(() => {
-    viewportRef.current?.setSelection([selectedAssetId, selectedGeoId].filter((id): id is string => Boolean(id)));
-  }, [selectedAssetId, selectedGeoId]);
+    const viewport = viewportRef.current;
+    if (!viewport) return;
+    const valid = new Set(observationFeatures.map(feature => feature.id));
+    viewport.remove(viewport.getFeatures().filter(feature =>
+      feature.properties.kind === 'observation' && !valid.has(feature.id)).map(feature => feature.id));
+    viewport.upsert(observationFeatures);
+  }, [observationFeatures]);
 
+  const selectedObservationId = selectedObservation
+    ? observationFeatures.find(feature => feature.properties.observationKey === selectedObservation)?.id : undefined;
+  useEffect(() => {
+    viewportRef.current?.setSelection([selectedAssetId, selectedGeoId, selectedObservationId].filter((id): id is string => Boolean(id)));
+  }, [selectedAssetId, selectedGeoId, selectedObservationId]);
+
+  const mapObservationKey = hoveredId ? observationFeatures.find(feature => feature.id === hoveredId)?.properties.observationKey : undefined;
+  const shapeFocus = useMemo(() => mapObservationKey ? [...focusedObservations, mapObservationKey] : focusedObservations,
+    [focusedObservations, mapObservationKey]);
   return (
     <div ref={hostRef} className={['atlas-map', className].filter(Boolean).join(' ')} aria-label="Asset map">
       <form className="map-coordinate-entry" onSubmit={event => {
@@ -548,8 +588,7 @@ export const AssetMap = forwardRef<AssetMapHandle, AssetMapProps>(function Asset
       {(heightUnavailable || (cameraAssetId && cameraStatus)) && <output className="map-camera-status">
         {heightUnavailable ? 'Aircraft height conversion unavailable' : cameraStatus}
       </output>}
-      {observations && <ObservationShapes map={map} rows={observations} focused={focusedObservations} />}
-      {observations && <ObservationPoints map={map} rows={observations} />}
+      <ObservationShapes map={map} rows={observations} focused={shapeFocus} altitudeRevision={altitudeRevision} />
       <WaypointLayer map={map} assets={assets} selectedAssetId={selectedAssetId} controls={waypoints} />
     </div>
   );

@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import type { GeoTIFFImage } from 'geotiff';
-import type { Asset } from './picture';
 
 const gridUrl = 'https://cdn.proj.org/us_nga_egm08_25.tif';
 const columns = 8640;
@@ -80,12 +79,10 @@ export function altitudeConversionUnavailable(position: Sample): boolean {
   return entry !== undefined && 'retryAfter' in entry;
 }
 
-export function useAircraftAltitude(assets: readonly Asset[], enabled: boolean) {
+export function useTerrainAltitudes(positions: readonly Sample[]) {
   const [revision, setRevision] = useState(0);
   useEffect(() => {
-    if (!enabled) return;
-    const pending = assets.flatMap(({ description, reports: { position } }) => {
-      if (!position || (description.type !== 'quadcopter' && description.type !== 'fixed-wing')) return [];
+    const pending = positions.flatMap(position => {
       const request = prepare(position);
       return request ? [request] : [];
     });
@@ -95,6 +92,6 @@ export function useAircraftAltitude(assets: readonly Asset[], enabled: boolean) 
       if (active) setRevision(value => value + 1);
     });
     return () => { active = false; };
-  }, [assets, enabled]);
+  }, [positions]);
   return revision;
 }

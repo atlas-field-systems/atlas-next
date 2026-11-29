@@ -121,10 +121,18 @@ export default function App({ onSignOut }: { onSignOut?: () => void }) {
   const [preview, setPreview] = useState<string | null>(null);
   const [observation, setObservation] = useState<string | null>(null);
   const [geoId, setGeoId] = useState<string | null>(null);
+  function showObservation(key: string | null) {
+    setObservation(key);
+    if (key) {
+      select(null);
+      setGeoId(null);
+      setPanel('observations');
+    }
+  }
   const [geoEditor, setGeoEditor] = useState<GeoEditor | null>(null);
   function showGeo(id: string | null) {
     setGeoId(id);
-    if (id) { select(null); setPanel('geo'); }
+    if (id) { select(null); setObservation(null); setPanel('geo'); }
   }
   const activeMenu = panel === 'details' ? 'list' : panel;
   const panelTitle = navigation.find(([key]) => key === activeMenu)?.[1];
@@ -148,6 +156,7 @@ export default function App({ onSignOut }: { onSignOut?: () => void }) {
   const attentionIds = useMemo(() => new Set(failed.keys()), [failed]);
   function inspect(id: string) {
     setGeoId(null);
+    setObservation(null);
     select(id);
     setPanel('details');
   }
@@ -204,7 +213,7 @@ export default function App({ onSignOut }: { onSignOut?: () => void }) {
           )}
           {panel === 'observations' && (
             <ObservationFeed coordinateFormat={preferences.coordinateFormat} rows={observations} assets={assets} hidden={hiddenTypes}
-              toggle={toggleObservation} preview={setPreview} selected={observation} select={setObservation} />
+              toggle={toggleObservation} preview={setPreview} selected={observation} select={showObservation} />
           )}
           {panel === 'settings' && <Settings preferences={preferences} update={update} onSignOut={onSignOut} />}
           {panel === 'details' && selected && (
@@ -241,16 +250,18 @@ export default function App({ onSignOut }: { onSignOut?: () => void }) {
           geoFeatures={geoFeatures}
           selectedGeoId={geoId}
           onGeoSelect={showGeo}
-          onGeoOpen={() => { setGeoId(null); select(null); setPanel('geo'); }}
+          onGeoOpen={() => { setGeoId(null); setObservation(null); select(null); setPanel('geo'); }}
           onGeoEditor={setGeoEditor}
           observations={visibleObservations}
           focusedObservations={focusedObservations}
+          selectedObservation={observation}
+          onObservationSelect={showObservation}
           ref={map}
           assets={assets}
           waypoints={taskQueue.controls}
           selectionTreatment={preferences.selectionTreatment}
           selectedAssetId={selectedId}
-          onSelect={id => { select(id); if (id) setGeoId(null); }}
+          onSelect={id => { select(id); setObservation(null); if (id) setGeoId(null); }}
           onOpenAsset={inspect}
           onVisibleAssetIdsChange={setVisible}
         />

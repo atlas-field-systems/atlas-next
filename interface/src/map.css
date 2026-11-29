@@ -31,16 +31,6 @@
   transform: translate(-50%, -50%);
 }
 
-.observation-point {
-  width: 9px;
-  height: 9px;
-  background: #e3cd94;
-  border: 2px solid #32352d;
-  outline: 1px solid #e3cd94;
-  pointer-events: none;
-  border-radius: 50%;
-}
-
 .map-settings {
   padding: 8px 12px 18px;
 }

@@ -80,7 +80,7 @@ export const observationLabels = {
 } as const;
 export type ObservationType = keyof typeof observationLabels;
 type Measurement =
-  | ({ type: 'point' } & HorizontalPosition)
+  | ({ type: 'point'; altitude?: Reading } & HorizontalPosition)
   | { type: 'bearing'; observer: Observer; azimuth: Reading; elevation?: Reading }
   | { type: 'bearing-range'; observer: Observer; azimuth: Reading; elevation?: Reading; range: Reading }
   | { type: 'range'; observer: Observer; range: Reading }
@@ -94,6 +94,10 @@ export interface Observation {
     observedAt: string; detectedKind: string; sensor: string; measurement: Measurement;
     description?: string; objectId?: string; threadId?: string; confidence?: number;
   };
+}
+
+export function observationName({ payload }: Observation) {
+  return payload.detectedKind === 'unknown' ? payload.description ?? 'Unknown' : payload.detectedKind;
 }
 
 export function feedKey(row: Observation) {
