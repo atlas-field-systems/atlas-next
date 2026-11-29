@@ -17,14 +17,6 @@ export class Observations {
     return rows.sort((a, b) => a.payload.observedAt.localeCompare(b.payload.observedAt));
   }
 
-  readonly memberHistoryRoute: Route = {
-    method: 'GET', path: /^\/observations\/([^/?]+)\/history$/, handle: ({ reply }, [, id]) => {
-      const member = this.stored.get(id);
-      if (!member) return reply(404, {});
-      reply(200, member.payload.threadId === undefined ? [] : this.history(member, member.payload.threadId));
-    }
-  };
-
   readonly historyRoute: Route = {
     method: 'GET', path: /^\/observations\/history(?:\?(.*))?$/, handle: ({ reply }, [, query]) => {
       const params = new URLSearchParams(query);

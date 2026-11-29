@@ -9,8 +9,7 @@ const circle = { type: 'circle', radius: 4 };
 const ellipse = { type: 'ellipse', semiMajor: 5, semiMinor: 2, orientation: 90 };
 const point = { type: 'point', ...location, horizontalError: circle };
 const observer = {
-  latitude: { value: 18, error: 0.001 },
-  longitude: { value: 73, error: 0.001 },
+  ...location, horizontalError: circle,
   altitude: { value: 120, error: 4 },
 };
 const azimuth = { value: 12, error: 2 };
@@ -59,11 +58,16 @@ test('requires observed time, a known detected kind and a known sensor', () => {
 test('each observer-relative type requires a complete observer position with errors', () => {
   for (const measurement of [bearing, bearingRange, rangeOnly]) {
     assert.ok(errors(measurement).length, measurement.type);
-    for (const key of ['latitude', 'longitude', 'altitude'] as const) {
-      const { [key]: coordinate, ...remaining } = observer;
-      assert.ok(errors({ ...measurement, observer: remaining }).length, key);
-      assert.ok(errors({ ...measurement, observer: { ...remaining, [key]: { value: coordinate.value } } }).length, key);
+    assert.deepEqual(errors({ ...measurement, observer: { ...observer, horizontalError: ellipse } }), []);
+    for (const key of ['latitude', 'longitude', 'horizontalError', 'altitude'] as const) {
+      const incomplete = { ...observer };
+      Reflect.deleteProperty(incomplete, key);
+      assert.ok(errors({ ...measurement, observer: incomplete }).length, key);
     }
+    for (const invalid of [
+      { ...observer, altitude: { value: 120 } },
+      { ...observer, latitude: { value: 18, error: 0.001 } },
+    ]) assert.ok(errors({ ...measurement, observer: invalid }).length);
   }
 });
 
@@ -81,5 +85,13 @@ test('refuses incomplete errors, malformed Areas and fields from other measureme
     { ...area, holes: [corners] }, { ...area, altitudeBand: { top: 100 } },
   ]) {
     assert.ok(errors(measurement).length, JSON.stringify(measurement));
+  }
+});
+
+test('thread IDs allow one to 128 Unicode code points', () => {
+  const record = { ...shared, measurement: point };
+  assert.deepEqual(validate('observation', { ...record, threadId: '🌐'.repeat(128) }), []);
+  for (const threadId of ['', '🌐'.repeat(129)]) {
+    assert.ok(validate('observation', { ...record, threadId }).length);
   }
 });
