@@ -77,7 +77,10 @@ export default function App({ onSignOut }: { onSignOut?: () => void }) {
     [preferences.basemap, preferences.customTileUrl]);
   const { assets, observations, geoFeatures, tasks, taskQueues, status, error } = usePicture();
   const taskQueue = useTaskQueue(tasks, taskQueues, status === 'connected');
-  const [selectedId, select] = useState<string | null>(null);
+  const [selection, select] = useState<string | null>(null);
+  const selected = assets.find(asset => asset.assetId === selection);
+  const selectedId = selected?.assetId ?? null;
+  if (selection && !selected && status === 'connected') select(null);
   const [panel, setPanel] = useState<Panel | null>('list');
   const [hiddenTypes, setHiddenTypes] = useState<ReadonlySet<ObservationType>>(new Set());
   function toggleObservation(type: ObservationType) {
@@ -104,7 +107,6 @@ export default function App({ onSignOut }: { onSignOut?: () => void }) {
     [observations, hiddenTypes, selectedId, panel, preview, observation]);
   const [visible, setVisible] = useState<readonly string[]>();
   const map = useRef<AssetMapHandle>(null);
-  const selected = assets.find((asset) => asset.assetId === selectedId);
   const failed = useMemo(() => {
     // Core lists Tasks in submission order. A newer Task supersedes an old failure.
     const result = new Map<string, Task>();
@@ -125,9 +127,9 @@ export default function App({ onSignOut }: { onSignOut?: () => void }) {
       <header>
         <strong>ΛTLAS</strong>
         {Boolean(import.meta.env.ATLAS_SIMULATION) && <span className="sim-label">Simulator</span>}
-        <a className="symbol-link" href="/map?symbols">
-          Symbol preview
-        </a>
+        {Boolean(import.meta.env.ATLAS_SIMULATION) && (
+          <a className="symbol-link" href="/map?symbols">Symbol preview</a>
+        )}
         <span role="status" title={error} className={status === 'connected' ? '' : 'warning'}>
           ● &nbsp;{' '}
           {status === 'connected'

@@ -1,7 +1,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { attachInteractions, createViewport } from '@ridgeline/map';
 import type { MapFeature, Viewport } from '@ridgeline/map';
-import { LngLatBounds, Marker, setWorkerUrl } from 'maplibre-gl';
+import { LngLat, LngLatBounds, Marker, setWorkerUrl } from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { renderSymbol } from 'sidc-kit';
 import { assetName, type Asset, type AssetType } from './picture';
@@ -165,7 +165,7 @@ export const AssetMap = forwardRef<AssetMapHandle, AssetMapProps>(function Asset
   const geoCallbacks = useRef({ onGeoOpen, onGeoSelect });
   geoCallbacks.current = { onGeoOpen, onGeoSelect };
   const selected = assets.find((asset) => asset.assetId === selectedAssetId);
-  const movable = selected?.inContact && selected.reports.position && selected.description.commands.includes('move-to')
+  const movable = selected?.inContact && selected.description.commands.includes('move-to')
     ? selected
     : undefined;
   const waypointRef = useRef({ movable, waypoints });
@@ -278,7 +278,7 @@ export const AssetMap = forwardRef<AssetMapHandle, AssetMapProps>(function Asset
           return menu;
         }
         if (!asset || !controls?.connected) return null;
-        const point = { latitude: lngLat.lat, longitude: lngLat.lng };
+        const point = { latitude: lngLat.lat, longitude: new LngLat(lngLat.lng, lngLat.lat).wrap().lng };
         if (originalEvent.shiftKey) {
           controls.place(asset, point);
           return null;

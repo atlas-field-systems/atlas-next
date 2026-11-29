@@ -8,7 +8,7 @@ Open `/map` for the map. In a closed Run, `/map` redirects to `/login` and retur
 
 To use a running Open Core, set `ATLAS_CORE_URL` to its HTTPS origin and `ATLAS_CORE_CA` to the PEM certificate for a private CA or self-signed development certificate. Run `npm run dev -w interface` and open `/map`. The development server proxies the Picture stream to Core.
 
-To run the browser suite with Chrome installed, start a fresh demo and set `ATLAS_INTERFACE_URL` to its URL. Run `npm run test:browser -w interface`. The suite creates Tasks and Geo features in that demo and starts a separate protected Core for sign-in and sign-out.
+To run the browser suite with Chrome installed, start a fresh demo and set `ATLAS_INTERFACE_URL` to its URL. Run `npm run test:browser -w interface`. The suite creates Tasks and Geo features in that demo and starts isolated Core instances for additional workflows. It prints the artifact directory with the JUnit report and rerun instructions. Set `ATLAS_TEST_ARTIFACT_DIR` to choose the directory.
 
 ## Hosting
 
@@ -20,10 +20,12 @@ For a separate static host, run `npm run build -w interface` and publish `interf
 
 Ridgeline currently distributes its library as a locally built package. The tarball in `vendor/` was built from [upstream commit d723811](https://github.com/the-Drunken-coder/Ridgeline/tree/d7238111667fdd2bdc0c789996765c668a3ade13) with the upstream locked dependencies, the included `label-offset.patch` and `anchored-context-menu.patch` applied via `git apply`, `pnpm build`, and `npm pack`. Keeping that package here lets a clean checkout install the same map without a sibling repository.
 
-The symbol preview on `/map?symbols` renders the 20 curated entries from [SIDC Kit’s catalog at ea04c9b](https://github.com/the-Drunken-coder/sidc-kit/tree/ea04c9b96b0d5ba66e5f46bd87b6d23f86260c6c/src/data/catalog) using the installed renderer. Sample locations are for visual comparison.
+In the simulator demo, the symbol preview on `/map?symbols` renders the 20 curated entries from [SIDC Kit’s catalog at ea04c9b](https://github.com/the-Drunken-coder/sidc-kit/tree/ea04c9b96b0d5ba66e5f46bd87b6d23f86260c6c/src/data/catalog) using the installed renderer. Sample locations are for visual comparison.
 
-Select a rover or aircraft and right-click the map for **Move To**. Each destination creates a Task in Core; Shift + right-click skips the menu. In Asset details, the Task queue shows running Tasks first and then Core’s wanted order. Use the arrows to reorder waiting Tasks. **Awaiting Asset** stays visible while the reported order differs. The numbers on the map match the panel. Right-click a waypoint or use the panel to request cancellation. Core stores each Task’s submitted destination and altitude.
+Select a rover or aircraft and right-click the map for **Move To**. Each destination creates a Task in Core; Shift + right-click skips the menu. In Asset details, the Task queue shows running Tasks first and then Core’s wanted order. Use the arrows to reorder waiting Tasks. **Awaiting Asset** stays visible while the reported order differs. The numbers on the map match the panel. Right-click a waypoint or use the panel to request cancellation. Cancellation stays available when Core is reachable and the Asset is out of contact. The queue marks its last known state as stale. Core stores each Task’s submitted destination and altitude.
 
 Under **Geo features**, choose **Point**, **Line**, or **Area** to draw on the map. A feature can have a shared name. Select a saved feature to edit its vertices or delete it.
 
 Under **Settings**, choose **Corner marks** or **Silhouette outline** to change selection and hover feedback. The choice is saved in the browser.
+
+Observation points show the reported horizontal error outline. Bearing and range shapes show measurement uncertainty, with a separate outline around the observer’s reported position.

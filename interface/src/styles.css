@@ -206,7 +206,6 @@ small {
 .asset-row.is-selected {
   border-color: var(--ink);
   background: #343b34;
-  opacity: 1;
 }
 .inspect {
   position: absolute;

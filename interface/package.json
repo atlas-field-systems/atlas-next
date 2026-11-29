@@ -6,7 +6,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "demo": "uv run --project ../simulations python testing/demo.py",
-    "test:browser": "npm run build && node --test --test-concurrency=1 testing/*.spec.mjs"
+    "test:browser": "npm run build && sh testing/browser-suite.sh"
   },
   "dependencies": {
     "@ridgeline/map": "file:vendor/ridgeline-map-0.1.0-atlas.tgz",

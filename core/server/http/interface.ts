@@ -36,14 +36,15 @@ function safeFile(root: string, path: string): StaticFile | undefined {
   catch { return; }
 }
 
-function sendFile(res: ServerResponse, file: StaticFile, fallback = false) {
+function sendFile(res: ServerResponse, file: StaticFile, head: boolean, fallback = false) {
   const type = contentTypes[extname(file.path).toLowerCase()] ?? 'application/octet-stream';
   res.writeHead(200, {
     'content-type': type,
     'content-length': file.size,
     'cache-control': fallback ? 'no-cache' : 'public, max-age=31536000, immutable'
   });
-  createReadStream(file.path).on('error', () => res.destroy()).pipe(res);
+  if (head) res.end();
+  else createReadStream(file.path).on('error', () => res.destroy()).pipe(res);
 }
 
 /**
@@ -59,18 +60,12 @@ export function interfaceRequest(root: string, req: IncomingMessage, res: Server
   if (!shell && !asset) return false;
   const exact = asset ? safeFile(root, path) : undefined;
   if (exact) {
-    if (req.method === 'HEAD') {
-      res.writeHead(200, { 'content-type': contentTypes[extname(exact.path).toLowerCase()] ?? 'application/octet-stream', 'content-length': exact.size });
-      res.end();
-    } else sendFile(res, exact);
+    sendFile(res, exact, req.method === 'HEAD');
     return true;
   }
   if (asset) return false;
   if (!index) return false;
-  if (req.method === 'HEAD') {
-    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-length': index.size, 'cache-control': 'no-cache' });
-    res.end();
-  } else sendFile(res, index, true);
+  sendFile(res, index, req.method === 'HEAD', true);
   return true;
 }
 
