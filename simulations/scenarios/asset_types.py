@@ -1,3 +1,4 @@
+from scenario import point_observation
 from scenarios._tasks import expect_state, expect_value, registered_asset, task
 
 ASSETS = "rover, sensor"
@@ -31,9 +32,7 @@ async def asset_types(run):
             "sensor advertises no commands",
             row(await operator.picture(), sensor)["description"]["commands"] == [],
         )
-        await client.send(
-            "observation", {"description": "Rain", "latitude": 0, "longitude": 0}
-        )
+        await client.observe(point_observation("Rain", 0, 0, "other"))
         await expect_value(
             operator,
             "/picture",

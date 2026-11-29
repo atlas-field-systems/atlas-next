@@ -11,6 +11,8 @@ from websockets.asyncio.server import serve
 from operator_client import FailedExpectation
 from runner import execute
 from scenario import hello, run
+from scenarios.observation_forms import observation_forms
+from scenarios.observation_thread import observation_thread
 from scenarios.photograph import photograph
 
 
@@ -75,6 +77,16 @@ def test_photograph_fails_and_cleans_up_when_gateway_receipt_is_withheld():
     asyncio.run(exercise())
 
 
+@pytest.mark.scenario(observation_forms.__name__)
+def test_ip_gateway_preserves_all_five_measurements():
+    asyncio.run(execute(observation_forms, {}))
+
+
+@pytest.mark.scenario(observation_thread.__name__)
+def test_thread_picture_and_history():
+    asyncio.run(execute(observation_thread, {}))
+
+
 def test_invalid_observation_returns_each_reason():
     async def invalid(url, link, directory):
         async with connect(link) as socket:
@@ -84,7 +96,10 @@ def test_invalid_observation_returns_each_reason():
             await socket.send(json.dumps({"kind": "observation", "record": {}}))
             error = json.loads(await socket.recv())
             assert error["kind"] == "error"
-            assert len(error["record"]["reasons"]) == 3
+            assert set(error["record"]["reasons"]) == {
+                f"must have required property '{field}'"
+                for field in ("observedAt", "detectedKind", "sensor", "measurement")
+            }
             await socket.send(
                 json.dumps(
                     {

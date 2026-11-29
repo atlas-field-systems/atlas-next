@@ -1,3 +1,4 @@
+from scenario import point_observation
 from scenarios._tasks import expect_value, registered_asset
 
 ASSETS = "quadcopter"
@@ -15,7 +16,7 @@ async def photograph(run):
             operator.check(expectation, False)
             raise
         operator.check(expectation, True)
-        seen = {"description": "Meadow", "latitude": 42, "longitude": -73}
+        seen = point_observation("Meadow", 42, -73, "camera")
         records = [{**seen, "objectId": object_id}, seen]
         for record in records:
             await asset.observe(record)
