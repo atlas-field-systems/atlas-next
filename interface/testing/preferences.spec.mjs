@@ -33,9 +33,17 @@ try {
   await page.getByRole('heading', { name, exact: true }).waitFor();
   const position = await page.locator('dt', { hasText: 'Position' }).locator('+ dd').innerText();
   assert.match(position, /[′'″"]/);
+  const goto = page.getByLabel('Go to coordinates', { exact: true });
+  await goto.fill('-73, 42');
+  await goto.press('Enter');
+  const center = page.getByLabel('Map center coordinates', { exact: true });
+  await center.getByText(/73°.*W.*42°.*N/).waitFor();
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByLabel('Globe', { exact: true }).check();
+  await page.getByLabel('3D terrain', { exact: true }).check();
   await page.reload();
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  for (const label of ['Custom tiles', 'Degrees, minutes, seconds', 'Silhouette outline'])
+  for (const label of ['Custom tiles', 'Degrees, minutes, seconds', 'Silhouette outline', 'Globe', '3D terrain'])
     assert.equal(await page.getByLabel(label, { exact: true }).isChecked(), true, label);
   assert.equal(await page.getByLabel('Asset names').isChecked(), false);
   console.log('Verified custom tile requests, camera and selection after switching, coordinate format, and saved preferences.');

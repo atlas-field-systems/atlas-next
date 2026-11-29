@@ -220,6 +220,22 @@ class SimulatedAsset:
         self.position = (latitude, (longitude + 180) % 360 - 180, altitude)
         self.heading = math.degrees(angle) % 360
 
+    async def report_camera(
+        self, *, bearing: float, elevation: float, fov_x: float, fov_y: float
+    ):
+        await self.send(
+            "report",
+            {
+                "kind": "camera",
+                "payload": {
+                    "bearing": bearing,
+                    "elevation": elevation,
+                    "fovX": fov_x,
+                    "fovY": fov_y,
+                },
+            },
+        )
+
     async def report_position(self):
         latitude, longitude, altitude = self.position
         await self.send(
@@ -406,6 +422,7 @@ async def simulated_asset(
     refuse: dict[str, str] | None = None,
     *,
     overrides: dict[str, CommandOverride] | None = None,
+    camera: bool = False,
     asset_type: str = "quadcopter",
     secret: str = "",
     link_identity: str = "quad-1",
@@ -415,7 +432,7 @@ async def simulated_asset(
         "linkIdentity": link_identity,
         "protocolVersion": VERSION,
         "secret": secret,
-        "description": kind.description(),
+        "description": kind.description(camera=camera),
     }
     asset = SimulatedAsset(link, greeting, refuse or {}, kind, overrides or {})
     try:

@@ -31,17 +31,21 @@ function contact(asset: Asset) {
 function AssetDetails({
   asset,
   onBack,
+  cameraRange,
+  onCameraRange,
   failure,
   coordinateFormat,
   waypoints
 }: {
   asset: Asset;
   onBack: () => void;
+  cameraRange?: number;
+  onCameraRange: (range: number | undefined) => void;
   failure?: Task;
   coordinateFormat: MapPreferences['coordinateFormat'];
   waypoints: TaskControls;
 }) {
-  const { position, battery } = asset.reports;
+  const { position, battery, camera } = asset.reports;
   return (
     <section className="asset-details">
       <button className="back-button" onClick={onBack}>
@@ -60,7 +64,20 @@ function AssetDetails({
         <dd>{position ? position.altitude + ' m' : 'Unreported'}</dd>
         <dt>Heading</dt>
         <dd>{position ? position.heading + '°' : 'Unreported'}</dd>
+        {camera && <>
+          <dt>Camera bearing</dt><dd>{camera.bearing}°</dd>
+          <dt>Camera elevation</dt><dd>{camera.elevation}°</dd>
+          <dt>Camera FOV</dt><dd>{camera.fovX}° × {camera.fovY}°</dd>
+        </>}
       </dl>
+      {camera && <label className="camera-range">Camera display range (m)
+        <input key={asset.assetId} type="number" min="0.01" step="any" placeholder="Unconfigured" defaultValue={cameraRange}
+          onBlur={event => {
+            const input = event.currentTarget;
+            if (input.validity.valid) onCameraRange(input.value === '' ? undefined : input.valueAsNumber);
+          }}
+          onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur(); }} />
+      </label>}
       <AssetControls asset={asset} controls={waypoints} />
       {(asset.description.commands.length > 0 || Boolean(waypoints.byAsset.get(asset.assetId)?.order.length)) && (
         <TaskQueuePanel asset={asset} controls={waypoints} coordinateFormat={coordinateFormat} />
@@ -80,6 +97,16 @@ export default function App({ onSignOut }: { onSignOut?: () => void }) {
   const [selection, select] = useState<string | null>(null);
   const selected = assets.find(asset => asset.assetId === selection);
   const selectedId = selected?.assetId ?? null;
+  const configuredRange = selected ? preferences.cameraRanges[selected.assetId] : undefined;
+  const cameraRange = typeof configuredRange === 'number' ? configuredRange
+    : Boolean(import.meta.env.ATLAS_SIMULATION) ? 500 : undefined;
+  function setCameraRange(range: number | undefined) {
+    if (!selected) return;
+    const cameraRanges = { ...preferences.cameraRanges };
+    if (range === undefined) delete cameraRanges[selected.assetId];
+    else cameraRanges[selected.assetId] = range;
+    update({ cameraRanges });
+  }
   if (selection && !selected && status === 'connected') select(null);
   const [panel, setPanel] = useState<Panel | null>('list');
   const [hiddenTypes, setHiddenTypes] = useState<ReadonlySet<ObservationType>>(new Set());
@@ -105,6 +132,8 @@ export default function App({ onSignOut }: { onSignOut?: () => void }) {
             (selectedId && row.assetId === selectedId) ||
             (panel === 'observations' && (feedKey(row) === preview || feedKey(row) === observation))),
     [observations, hiddenTypes, selectedId, panel, preview, observation]);
+  const focusedObservations = useMemo(() => panel === 'observations'
+    ? [preview, observation].filter(value => value !== null) : [], [panel, preview, observation]);
   const [visible, setVisible] = useState<readonly string[]>();
   const map = useRef<AssetMapHandle>(null);
   const failed = useMemo(() => {
@@ -180,6 +209,7 @@ export default function App({ onSignOut }: { onSignOut?: () => void }) {
           {panel === 'settings' && <Settings preferences={preferences} update={update} onSignOut={onSignOut} />}
           {panel === 'details' && selected && (
             <AssetDetails waypoints={taskQueue.controls} asset={selected} coordinateFormat={preferences.coordinateFormat}
+              cameraRange={cameraRange} onCameraRange={setCameraRange}
               failure={failed.get(selected.assetId)} onBack={() => setPanel('list')} />
           )}
           {(panel === 'list' || (panel === 'details' && !selected)) && (
@@ -201,6 +231,12 @@ export default function App({ onSignOut }: { onSignOut?: () => void }) {
         <AssetMap
           attentionIds={attentionIds}
           showAssetLabels={preferences.showAssetLabels}
+          coordinateFormat={preferences.coordinateFormat}
+          projection={preferences.projection}
+          terrain={preferences.terrain}
+          showAircraft3d={preferences.showAircraft3d}
+          cameraTerrainVisibility={preferences.cameraTerrainVisibility}
+          selectedCameraRange={cameraRange}
           basemapPreference={basemap}
           geoFeatures={geoFeatures}
           selectedGeoId={geoId}
@@ -208,6 +244,7 @@ export default function App({ onSignOut }: { onSignOut?: () => void }) {
           onGeoOpen={() => { setGeoId(null); select(null); setPanel('geo'); }}
           onGeoEditor={setGeoEditor}
           observations={visibleObservations}
+          focusedObservations={focusedObservations}
           ref={map}
           assets={assets}
           waypoints={taskQueue.controls}

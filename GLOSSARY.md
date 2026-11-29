@@ -8,6 +8,9 @@ Atlas is civilian field-coordination software. One person in a field watches dro
 A drone, sensor, or other equipment that Atlas watches and sends work to. An Asset holds its own state, such as its position.
 _Avoid_: device, vehicle, node
 
+**Camera report**:
+An Asset report giving the camera’s optical bearing clockwise from true north, elevation from horizontal, and horizontal and vertical fields of view. These values can change independently of the Asset’s position and heading.
+
 **Protocol**:
 The definitions of the shared records every part of Atlas builds and checks, plus the one validator for them. It does not define how programs talk.
 _Avoid_: schema, wire format

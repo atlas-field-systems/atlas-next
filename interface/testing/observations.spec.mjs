@@ -10,12 +10,59 @@ try {
   const reports = page.getByRole('list', { name: 'Observation feed' });
   const reading = reports.getByRole('button', { name: /^MeadowPoint|^Meadow Point/ });
   await reading.waitFor();
-  await reports.getByRole('button', { name: /Wind direction/ }).waitFor();
+  const wind = reports.getByRole('button', { name: /Wind direction/ });
+  await wind.waitFor();
+  await page.evaluate(async () => {
+    const resource = performance.getEntriesByType('resource').find(entry => new URL(entry.name).pathname.endsWith('/maplibre-gl.js'));
+    const { Map } = await import(resource.name);
+    const original = Map.prototype.getCanvas;
+    Map.prototype.getCanvas = function () {
+      window.atlasTestMap = this;
+      Map.prototype.getCanvas = original;
+      return original.call(this);
+    };
+    window.dispatchEvent(new Event('resize'));
+  });
+  const readGuides = () => page.evaluate(async () => {
+    const { features } = await window.atlasTestMap.getSource('observations-areas').getData();
+    return features.filter(feature => feature.properties.type === 'bearing-guide');
+  });
+  const waitForGuides = focused => page.waitForFunction(focused => {
+    const map = window.atlasTestMap;
+    return map?.getLayer('observations-areas-bearing') &&
+      map.queryRenderedFeatures({ layers: ['observations-areas-bearing'] })
+        .some(guide => guide.properties.focused === focused);
+  }, focused);
+  await waitForGuides(false);
+  const initialGuides = await readGuides();
+  assert.equal(initialGuides.length, 4);
+  const reach = ({ geometry: { coordinates } }) =>
+    Math.hypot(coordinates.at(-1)[0] - coordinates[0][0], coordinates.at(-1)[1] - coordinates[0][1]);
+  assert.ok(initialGuides.every(guide => guide.geometry.type === 'LineString' && reach(guide) > 0));
+  await wind.click();
+  await waitForGuides(true);
+  const followedGuides = await readGuides();
+  const followed = followedGuides.find(guide => guide.properties.focused);
+  const initial = initialGuides.find(guide => guide.geometry.coordinates[0].join() === followed?.geometry.coordinates[0].join());
+  assert.ok(initial && followed && reach(followed) > reach(initial));
+  await wind.click();
+  await page.getByRole('heading', { name: 'Observations' }).hover();
   await reports.getByRole('button', { name: /Rain curtain/ }).waitFor();
   await reports.getByRole('button', { name: /Fog boundary/ }).waitFor();
   const points = page.locator('.observation-point');
   await points.nth(1).waitFor();
-  assert.equal(await reports.getByRole('listitem').count(), 7);
+  assert.equal(await reports.getByRole('listitem').count(), 9);
+  for (const [name, altitude, elevation, coordinates] of [
+    [/Meadow trail from the quadcopter/, 400, -42, /72\.99160° W, 41\.99820° N/],
+    [/Tree line from the fixed wing/, 450, -31, /72\.99580° W, 42\.00110° N/]
+  ]) {
+    const airborne = reports.getByRole('button', { name });
+    await airborne.click();
+    assert.match(await airborne.innerText(), new RegExp('Observer altitude · ' + altitude + ' ± 1 m WGS84'));
+    assert.match(await airborne.innerText(), coordinates);
+    assert.match(await airborne.innerText(), new RegExp('Elevation · ' + elevation + '° ± 4°'));
+    await airborne.click();
+  }
   for (const label of ['Point ·', 'Bearing ·', 'Bearing + range ·', 'Range only ·', 'Area ·']) {
     await reports.getByText(label, { exact: false }).first().waitFor();
   }

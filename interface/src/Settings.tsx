@@ -31,6 +31,17 @@ export function Settings({ preferences, update, onSignOut }: {
       </>}
     </fieldset>
     <fieldset>
+      <legend>Map view</legend>
+      <label><input type="checkbox" checked={preferences.projection === 'globe'}
+        onChange={event => update({ projection: event.target.checked ? 'globe' : 'flat' })} />Globe</label>
+      <label><input type="checkbox" checked={preferences.terrain}
+        onChange={event => update({ terrain: event.target.checked })} />3D terrain</label>
+      <label><input type="checkbox" checked={preferences.showAircraft3d}
+        onChange={event => update({ showAircraft3d: event.target.checked })} />3D aircraft</label>
+      <label><input type="checkbox" checked={preferences.cameraTerrainVisibility} disabled={!preferences.showAircraft3d}
+        onChange={event => update({ cameraTerrainVisibility: event.target.checked })} />Camera terrain visibility</label>
+    </fieldset>
+    <fieldset>
       <legend>Map labels</legend>
       <label><input type="checkbox" checked={preferences.showAssetLabels}
         onChange={event => update({ showAssetLabels: event.target.checked })} />Asset names</label>

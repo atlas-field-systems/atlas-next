@@ -1,19 +1,31 @@
-import { attachDrawing, type DrawingPosition } from '@ridgeline/map';
+import { attachDrawing, type DrawingPosition, type DrawingTool } from '@ridgeline/map';
 import type { MapFeature, Viewport } from '@ridgeline/map';
-import { geoLabel, type GeoFeature, type GeoGeometry, type GeoKind, saveGeometry } from './geo-features';
+import { geoLabel, type GeoFeature, type GeoGeometry, saveGeometry } from './geo-features';
 
 export type { GeoFeature, GeoGeometry, GeoKind } from './geo-features';
 
 export type GeoProperties = { name?: string; kind?: 'geo' | 'asset' };
 
+export type GeoTool = 'point' | 'area' | Exclude<DrawingTool, 'polygon'>;
+export type GeoEditorState = {
+  active: boolean;
+  error?: string;
+  canUndo: boolean;
+  canRedo: boolean;
+  length: number;
+  area?: number;
+};
+
 export interface GeoEditor {
-  start: (kind: GeoKind, name?: string, at?: DrawingPosition) => void;
+  start: (kind: GeoTool, name?: string, at?: DrawingPosition) => void;
   edit: (id: string, name?: string) => void;
   setName: (name: string) => void;
   cancel: () => void;
   finish: () => Promise<boolean>;
   remove: (id: string) => void;
-  getState: () => { active: boolean; error?: string };
+  undo: () => void;
+  redo: () => void;
+  getState: () => GeoEditorState;
   subscribe: (listener: () => void) => () => boolean;
   sync: (features: readonly GeoFeature[]) => void;
   destroy: () => void;
@@ -61,7 +73,7 @@ export function createGeoEditor(
 ): GeoEditor {
   let name = '';
   let error: string | undefined;
-  let state = { active: false, error };
+  let state: GeoEditorState = { active: false, canUndo: false, canRedo: false, length: 0 };
   let pointRelease: (() => void) | undefined;
   let pointRequest: AbortController | undefined;
   let latest: readonly GeoFeature[] = [];
@@ -71,7 +83,8 @@ export function createGeoEditor(
   let disposed = false;
   const listeners = new Set<() => void>();
   const drawing = attachDrawing(viewport, {
-    tools: ['line', 'polygon'],
+    tools: ['line', 'polygon', 'rectangle', 'circle', 'arrow'],
+    snapping: { vertices: true, edges: true },
     defaults: { color: '#a5bd91', fillColor: '#a5bd91', fillOpacity: 0.16, lineWidth: 2 },
     createFeature() {
       tempId = crypto.randomUUID();
@@ -117,8 +130,11 @@ export function createGeoEditor(
     const draft = drawing.getState();
     const active = !!pointRelease || draft.phase !== 'idle';
     const message = error ?? draft.message ?? draft.validation;
-    if (active !== state.active || message !== state.error) {
-      state = { active, error: message };
+    const { length, area } = drawing.getMeasurements();
+    const { canUndo, canRedo } = draft;
+    if (active !== state.active || message !== state.error || length !== state.length || area !== state.area ||
+      canUndo !== state.canUndo || canRedo !== state.canRedo) {
+      state = { active, error: message, canUndo, canRedo, length, area };
       listeners.forEach(listener => listener());
     }
   }
@@ -135,6 +151,7 @@ export function createGeoEditor(
       });
     }
   });
+  const unsubscribePreview = drawing.onPreview(emit);
   function cancel() {
     error = undefined;
     pointRelease?.(); pointRelease = undefined;
@@ -171,7 +188,7 @@ export function createGeoEditor(
         pointRelease = viewport.acquireInteraction('geo-point');
         if (at) void placePoint(at);
       } else {
-        drawing.start(kind === 'area' ? 'polygon' : 'line');
+        drawing.start(kind === 'area' ? 'polygon' : kind);
         if (at) drawing.addPoint(at);
       }
       emit();
@@ -190,6 +207,8 @@ export function createGeoEditor(
       drawing.edit(id);
       void drawing.delete();
     },
+    undo: drawing.undo,
+    redo: drawing.redo,
     getState: () => state,
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
     sync,
@@ -200,6 +219,7 @@ export function createGeoEditor(
       viewport.container.removeEventListener('keydown', escape);
       viewport.map.off('click', pointClick);
       unsubscribe();
+      unsubscribePreview();
       drawing.destroy();
       listeners.clear();
     }

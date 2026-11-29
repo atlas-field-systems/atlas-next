@@ -263,6 +263,8 @@ Geo features may have an optional name shared with everyone in the Run. Core sto
 
 The owner approved the current visual direction and finishing the v1 Command Interface in one pass. Asset controls now use Core for commands and settings, including Pause and Resume.
 
+Atlas Assets may declare a camera Report with optical bearing clockwise from true north, elevation from horizontal (positive up), and horizontal and vertical fields of view. The Command Interface uses a configured maximum range when displaying camera coverage. Atlas keeps Protocol altitudes in WGS84 ellipsoid metres and converts them to the terrain's vertical reference for airborne display.
+
 ## Open questions
 
 | # | Question | Blocks |

@@ -8,6 +8,11 @@ export type MapPreferences = {
   customTileUrl: string;
   showAssetLabels: boolean;
   coordinateFormat: CoordinateFormat;
+  projection: 'flat' | 'globe';
+  terrain: boolean;
+  showAircraft3d: boolean;
+  cameraTerrainVisibility: boolean;
+  cameraRanges: Readonly<Record<string, number>>;
   selectionTreatment: SelectionTreatment;
 };
 
@@ -16,10 +21,24 @@ export const defaultMapPreferences: MapPreferences = {
   customTileUrl: '',
   showAssetLabels: true,
   coordinateFormat: 'dd',
+  projection: 'flat',
+  terrain: false,
+  showAircraft3d: false,
+  cameraTerrainVisibility: false,
+  cameraRanges: {},
   selectionTreatment: 'corners'
 };
 
 const storageKey = 'atlas.mapPreferences';
+
+function readCameraRanges(value: unknown): Record<string, number> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  const result = new Map<string, number>();
+  for (const [assetId, range] of Object.entries(value)) {
+    if (typeof range === 'number' && Number.isFinite(range) && range > 0) result.set(assetId, range);
+  }
+  return Object.fromEntries(result);
+}
 
 function readPreferences(): MapPreferences {
   try {
@@ -32,6 +51,11 @@ function readPreferences(): MapPreferences {
       customTileUrl: typeof record.customTileUrl === 'string' ? record.customTileUrl : '',
       showAssetLabels: record.showAssetLabels !== false,
       coordinateFormat: record.coordinateFormat === 'ddm' || record.coordinateFormat === 'dms' ? record.coordinateFormat : 'dd',
+      projection: record.projection === 'globe' ? 'globe' : 'flat',
+      terrain: record.terrain === true,
+      showAircraft3d: record.showAircraft3d === true,
+      cameraTerrainVisibility: record.cameraTerrainVisibility === true,
+      cameraRanges: readCameraRanges(record.cameraRanges),
       selectionTreatment: (record.selectionTreatment ?? localStorage.getItem('atlas.selectionTreatment')) === 'outline' ? 'outline' : 'corners'
     };
   } catch {

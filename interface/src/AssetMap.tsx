@@ -1,6 +1,8 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
-import { attachInteractions, createViewport } from '@ridgeline/map';
-import type { MapFeature, Viewport } from '@ridgeline/map';
+import { attachInteractions, attachMapControls, createViewport, parseCoordinate } from '@ridgeline/map';
+import type { CoordinateFormat, Entity, MapFeature, Viewport } from '@ridgeline/map';
+import { altitudeConversionUnavailable, useAircraftAltitude, terrainAltitude } from './geoid';
+import { attachEntities } from '@ridgeline/map/entities';
 import { LngLat, LngLatBounds, Marker, setWorkerUrl } from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { renderSymbol } from 'sidc-kit';
@@ -24,6 +26,7 @@ export interface AssetMapProps {
   onGeoOpen?: () => void;
   onGeoEditor?: (editor: GeoEditor | null) => void;
   observations?: Observation[];
+  focusedObservations: readonly string[];
   assets: readonly Asset[];
   selectedAssetId?: string | null;
   onSelect: (assetId: string | null) => void;
@@ -33,6 +36,12 @@ export interface AssetMapProps {
   selectionTreatment?: SelectionTreatment;
   basemapPreference?: BasemapPreference;
   showAssetLabels?: boolean;
+  coordinateFormat?: CoordinateFormat;
+  projection?: 'flat' | 'globe';
+  terrain?: boolean;
+  showAircraft3d?: boolean;
+  cameraTerrainVisibility?: boolean;
+  selectedCameraRange?: number;
   attentionIds?: ReadonlySet<string>;
   className?: string;
 }
@@ -92,7 +101,8 @@ function featureFor(
   asset: Asset,
   treatment: SelectionTreatment,
   state?: SelectionState,
-  attention = false
+  attention = false,
+  entity?: Entity
 ): MapFeature<AssetFeatureProperties> | undefined {
   const position = asset.reports.position;
   if (!position) return;
@@ -102,6 +112,7 @@ function featureFor(
     type: 'Feature',
     id: asset.assetId,
     geometry: { type: 'Point', coordinates: [position.longitude, position.latitude] },
+    ...(entity && { entity }),
     properties: {
       name,
       inContact,
@@ -109,6 +120,27 @@ function featureFor(
       attention,
       kind: 'asset'
     }
+  };
+}
+
+function aircraftEntity(asset: Asset, terrainVisibility: boolean, cameraRange?: number): Entity | undefined {
+  const { position, camera } = asset.reports;
+  const type = asset.description.type;
+  if (!position || (type !== 'quadcopter' && type !== 'fixed-wing')) return;
+  const altitude = terrainAltitude(position);
+  if (altitude === undefined) return;
+  const range = asset.inContact === true ? cameraRange : undefined;
+  return {
+    heading: position.heading,
+    altitude: { meters: altitude, reference: 'sea-level' },
+    ...(range && camera && {
+      attachments: [{
+        id: 'camera', name: 'Camera', type: 'camera',
+        ...camera, range,
+        outline: true, wireframe: true, color: '#9bd8d1', fillOpacity: 0.19,
+        volumeOpacity: 0.12, terrainVisibility
+      }]
+    })
   };
 }
 
@@ -132,6 +164,7 @@ export const AssetMap = forwardRef<AssetMapHandle, AssetMapProps>(function Asset
   {
     assets,
     observations,
+    focusedObservations,
     geoFeatures = [],
     selectedGeoId,
     onGeoSelect,
@@ -145,12 +178,20 @@ export const AssetMap = forwardRef<AssetMapHandle, AssetMapProps>(function Asset
     selectionTreatment = 'corners',
     basemapPreference = { kind: 'topographic' },
     showAssetLabels = true,
+    coordinateFormat = 'dd',
+    projection = 'flat',
+    terrain = false,
+    showAircraft3d = false,
+    cameraTerrainVisibility = false,
+    selectedCameraRange,
     attentionIds = new Set<string>(),
     className
   },
   ref
 ) {
   const [hoveredId, setHoveredId] = useState<string | undefined>();
+  const [coordinateError, setCoordinateError] = useState('');
+  const [cameraStatus, setCameraStatus] = useState('');
   const hostRef = useRef<HTMLDivElement>(null);
   const viewportRef = useRef<Viewport<AssetFeatureProperties> | null>(null);
   const selectedRef = useRef<string | null | undefined>(selectedAssetId);
@@ -165,6 +206,15 @@ export const AssetMap = forwardRef<AssetMapHandle, AssetMapProps>(function Asset
   const geoCallbacks = useRef({ onGeoOpen, onGeoSelect });
   geoCallbacks.current = { onGeoOpen, onGeoSelect };
   const selected = assets.find((asset) => asset.assetId === selectedAssetId);
+  const altitudeRevision = useAircraftAltitude(assets, showAircraft3d);
+  const selectedPosition = selected?.reports.position;
+  const heightUnavailable = showAircraft3d && selectedPosition &&
+    (selected.description.type === 'quadcopter' || selected.description.type === 'fixed-wing') &&
+    altitudeConversionUnavailable(selectedPosition);
+  const cameraAssetId = showAircraft3d && selected?.inContact === true &&
+    selected.reports.camera && selectedCameraRange &&
+    (selected.description.type === 'quadcopter' || selected.description.type === 'fixed-wing')
+    ? selected.assetId : undefined;
   const movable = selected?.inContact && selected.description.commands.includes('move-to')
     ? selected
     : undefined;
@@ -202,7 +252,8 @@ export const AssetMap = forwardRef<AssetMapHandle, AssetMapProps>(function Asset
     const viewport = createViewport<AssetFeatureProperties>({
       container: host,
       basemap: basemapFor(basemapPreference),
-      terrain: false,
+      terrain,
+      projection,
       hillshade: true,
       hillshadeOptions: { intensity: 0.2, shadowColor: '#202b24', highlightColor: '#b1b6a3' },
       camera: { center: [-98.5795, 39.8283], zoom: 3.2 },
@@ -213,7 +264,7 @@ export const AssetMap = forwardRef<AssetMapHandle, AssetMapProps>(function Asset
         }),
         icon: feature.properties.icon ?? '',
         iconSize: 0.75,
-        radius: feature.properties.inContact === false ? 7 : 9,
+        ...(feature.properties.kind === 'asset' && { circleVisible: false, pickRadius: 12 }),
           label: feature.properties.kind === 'geo'
             ? feature.properties.name ?? ''
             : labelsRef.current ? `${feature.properties.inContact === false || feature.properties.attention ? '⚠ ' : ''}${feature.properties.name ?? ''}` : '',
@@ -235,20 +286,7 @@ export const AssetMap = forwardRef<AssetMapHandle, AssetMapProps>(function Asset
       }),
       onError: (error) => console.warn('Atlas map error', error)
     });
-    // Ridgeline draws its point layer beneath icons. Keep its picking radius
-    // while letting the SIDC alone provide the visible marker.
-    const hidePointPaint = () => {
-      const map = viewport.map;
-      if (!map.getLayer('rl:points')) return;
-      for (const paint of ['circle-opacity', 'circle-stroke-opacity'] as const) {
-        const opacity: import('maplibre-gl').ExpressionSpecification = ['case', ['all', ['==', ['get', '_rl_icon'], ''],
-          ['!', ['boolean', ['feature-state', 'editing'], false]]], 1, 0];
-        if (JSON.stringify(map.getPaintProperty('rl:points', paint)) !== JSON.stringify(opacity))
-          map.setPaintProperty('rl:points', paint, opacity);
-      }
-    };
-    viewport.map.on('styledata', hidePointPaint);
-    hidePointPaint();
+    attachEntities(viewport);
     viewportRef.current = viewport;
     const geoEditor = createGeoEditor(viewport, saveGeometry, id => geoCallbacks.current.onGeoSelect?.(id));
     geoEditorRef.current = geoEditor;
@@ -258,7 +296,6 @@ export const AssetMap = forwardRef<AssetMapHandle, AssetMapProps>(function Asset
       picker: true,
       hover: true,
       visualFeedback: true,
-      anchorContextMenu: true,
       contextMenu({ lngLat, originalEvent, features }) {
         const { movable: asset, waypoints: controls } = waypointRef.current;
         if (!selectedRef.current && !features.length && geoCallbacks.current.onGeoOpen) {
@@ -275,7 +312,7 @@ export const AssetMap = forwardRef<AssetMapHandle, AssetMapProps>(function Asset
             };
             menu.append(button);
           }
-          return menu;
+          return { element: menu, anchor: 'geographic' };
         }
         if (!asset || !controls?.connected) return null;
         const point = { latitude: lngLat.lat, longitude: new LngLat(lngLat.lng, lngLat.lat).wrap().lng };
@@ -301,6 +338,7 @@ export const AssetMap = forwardRef<AssetMapHandle, AssetMapProps>(function Asset
         closeWaypointMenu.current = interactions.close;
         return {
           element: menu,
+          anchor: 'geographic',
           dispose: () => {
             marker.remove();
             closeWaypointMenu.current = undefined;
@@ -387,7 +425,6 @@ export const AssetMap = forwardRef<AssetMapHandle, AssetMapProps>(function Asset
     return () => {
       viewport.map.getCanvas().removeEventListener('mouseleave', clearHover);
       viewport.map.getCanvas().removeEventListener('dblclick', doubleClick);
-      viewport.map.off('styledata', hidePointPaint);
       observer.disconnect();
       subscriptions.forEach((unsubscribe) => unsubscribe());
       interactions.destroy();
@@ -399,6 +436,45 @@ export const AssetMap = forwardRef<AssetMapHandle, AssetMapProps>(function Asset
       setMap(null);
     };
   }, []);
+
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    if (!map || !viewport) return;
+    const controls = attachMapControls(viewport, {
+      navigation: true, scale: true, fullscreen: true,
+      coordinates: { format: coordinateFormat, precision: coordinateFormat === 'dd' ? 5 : 2 },
+      positions: { navigation: 'top-right', fullscreen: 'top-right', coordinates: 'bottom-left' }
+    });
+    return () => controls.destroy();
+  }, [map, coordinateFormat]);
+
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    if (!map || !viewport || !cameraAssetId) {
+      setCameraStatus('');
+      return;
+    }
+    const reportCoverage = () => {
+      const state = viewport.getEntityState(cameraAssetId);
+      if (state?.coverage === 'unavailable' || state?.placement === 'below-terrain') {
+        setCameraStatus('Camera coverage unavailable');
+      } else if (state?.placement === 'airborne' && state.coverage === 'ready') {
+        setCameraStatus('Camera coverage');
+      } else {
+        setCameraStatus('Loading camera coverage…');
+      }
+    };
+    reportCoverage();
+    return viewport.on('entitychange', ({ ids }) => {
+      if (ids.includes(cameraAssetId)) reportCoverage();
+    });
+  }, [map, cameraAssetId]);
+
+  useEffect(() => {
+    viewportRef.current?.configure({ projection, terrain,
+      entityVisibility: { footprints: true, zones: true, groundLines: showAircraft3d }
+    });
+  }, [projection, terrain, showAircraft3d]);
 
   useEffect(() => {
     viewportRef.current?.configure({ basemap: basemapFor(basemapPreference) });
@@ -419,7 +495,10 @@ export const AssetMap = forwardRef<AssetMapHandle, AssetMapProps>(function Asset
           asset,
           selectionTreatment,
           asset.assetId === selectedAssetId ? 'selected' : asset.assetId === hoveredId ? 'hover' : undefined,
-          attentionIds.has(asset.assetId)
+          attentionIds.has(asset.assetId),
+          showAircraft3d
+            ? aircraftEntity(asset, cameraTerrainVisibility, asset.assetId === selectedAssetId ? selectedCameraRange : undefined)
+            : undefined
         )
       )
       .filter((feature) => feature !== undefined);
@@ -440,7 +519,7 @@ export const AssetMap = forwardRef<AssetMapHandle, AssetMapProps>(function Asset
       }
       framedRef.current = true;
     }
-  }, [assets, selectionTreatment, selectedAssetId, hoveredId, attentionIds, showAssetLabels]);
+  }, [assets, selectionTreatment, selectedAssetId, hoveredId, attentionIds, showAssetLabels, showAircraft3d, cameraTerrainVisibility, selectedCameraRange, altitudeRevision]);
 
   useEffect(() => {
     viewportRef.current?.setSelection([selectedAssetId, selectedGeoId].filter((id): id is string => Boolean(id)));
@@ -448,7 +527,28 @@ export const AssetMap = forwardRef<AssetMapHandle, AssetMapProps>(function Asset
 
   return (
     <div ref={hostRef} className={['atlas-map', className].filter(Boolean).join(' ')} aria-label="Asset map">
-      {observations && <ObservationShapes map={map} rows={observations} />}
+      <form className="map-coordinate-entry" onSubmit={event => {
+        event.preventDefault();
+        const input = new FormData(event.currentTarget).get('coordinates');
+        if (typeof input !== 'string') return;
+        try {
+          const center = parseCoordinate(input);
+          const zoom = Math.max(map?.getZoom() ?? 0, 12);
+          viewportRef.current?.setCamera({ center, zoom });
+          setCoordinateError('');
+        } catch {
+          setCoordinateError('Enter longitude, latitude.');
+        }
+      }}>
+        <input name="coordinates" aria-label="Go to coordinates" placeholder="Longitude, latitude" required
+          onChange={() => setCoordinateError('')} />
+        <button type="submit">Go</button>
+        {coordinateError && <small role="alert">{coordinateError}</small>}
+      </form>
+      {(heightUnavailable || (cameraAssetId && cameraStatus)) && <output className="map-camera-status">
+        {heightUnavailable ? 'Aircraft height conversion unavailable' : cameraStatus}
+      </output>}
+      {observations && <ObservationShapes map={map} rows={observations} focused={focusedObservations} />}
       {observations && <ObservationPoints map={map} rows={observations} />}
       <WaypointLayer map={map} assets={assets} selectedAssetId={selectedAssetId} controls={waypoints} />
     </div>

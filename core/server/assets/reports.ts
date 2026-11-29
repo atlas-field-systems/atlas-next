@@ -6,7 +6,7 @@ import { validate } from '@atlas/protocol';
 interface Asset {
   assetId: string;
   description: { type: string; reports: string[]; settings: string[]; commands: string[] };
-  reports: { position?: unknown; battery?: unknown; settings?: Record<string, unknown> };
+  reports: { position?: unknown; battery?: unknown; camera?: unknown; settings?: Record<string, unknown> };
 }
 
 export class AssetPicture {
@@ -76,7 +76,7 @@ export class AssetPicture {
       entry.reportedContact = payload.inContact;
       return { status: 201, body: {} };
     }
-    if (!asset.description.reports.includes(kind) || (kind !== 'setting' && kind !== 'position' && kind !== 'battery' && kind !== 'observation')) {
+    if (!asset.description.reports.includes(kind) || (kind !== 'setting' && kind !== 'position' && kind !== 'battery' && kind !== 'observation' && kind !== 'camera')) {
       return { status: 400, body: { error: 'Unsupported report kind' } };
     }
     if (kind === 'observation') return this.observations.record({ assetId }, payload);
