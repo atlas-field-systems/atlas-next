@@ -44,7 +44,6 @@ jobs:
     env:
       ATLAS_INTERFACE_PORT: 4173
       ATLAS_INTERFACE_URL: http://127.0.0.1:4173
-      ATLAS_TEST_ARTIFACT_DIR: ${{ runner.temp }}/atlas-interface-tests
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -56,6 +55,8 @@ jobs:
       - run: npx playwright install --with-deps chrome
       - name: Run the full interface browser suite
         shell: bash
+        env:
+          ATLAS_TEST_ARTIFACT_DIR: ${{ runner.temp }}/atlas-interface-tests
         run: |
           mkdir -p "$ATLAS_TEST_ARTIFACT_DIR"
           setsid uv run --locked --project simulations python interface/testing/demo.py \
