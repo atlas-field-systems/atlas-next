@@ -202,10 +202,55 @@ hold the durable results; this log points to them.
 | D192 | 2026-11-28 | How do clients select the Picture stream and identify its frames? | Connect to `/events?stream=picture`. The snapshot has `type: "picture"`. Updates have `type: "pictureChange"` and contain `changed` records and `removed` IDs. | [ADR-0024](adr/0024-core-serves-the-shared-picture-as-a-live-stream.md) |
 | D193 | 2026-11-28 | How do the full checks run? | Every push and PR runs the Node and Python jobs in parallel. Locally, `npm run check` runs both. Aim for a normal PR run under three minutes. Five minutes is a signal to investigate. Keep full coverage | [#88](https://github.com/atlas-field-systems/atlas-next/issues/88) |
 | D194 | 2026-11-28 | How does CI account for new Scenarios? | Each Scenario has an automated test or an explicit exploratory designation. Keep automated Scenarios short (D153) | [#88](https://github.com/atlas-field-systems/atlas-next/issues/88) |
+| D195 | 2026-11-29 | Does an Observation carry the raw measurement (bearing, range, point or area, each with its error), not a shape worked out at the edge? | (Owner) Yes. Any shape, such as a polygon, is built from the raw measurement. The supported Observation types and their fields are settled one by one | `GLOSSARY.md` |
+| D196 | 2026-11-29 | Is a Track separate from an Observation? | (Owner) Yes. Data fusion takes in Observations and other data and puts out Tracks. For now, Observations are the only Asset-made data it takes in | `GLOSSARY.md` |
+| D197 | 2026-11-29 | Who builds Tracks? | (Owner) A data fusion module inside Core, not a Plugin. Fusion modules can be swapped, plugin-like, since fusion is core functionality | `GLOSSARY.md`, [ADR-0025](adr/0025-data-fusion-is-a-separate-package-core-runs.md) |
+| D198 | 2026-11-29 | Does every Observation carry when it was observed, set by the observer and separate from when Core received it? | Yes, required | this log |
+| D199 | 2026-11-29 | What is altitude in Protocol measured from? | The WGS84 ellipsoid, everywhere | this log |
+| D200 | 2026-11-29 | What does every ± error in Protocol mean? | A 95% bound: the truth lies inside it 95% of the time | this log |
+| D201 | 2026-11-29 | Does an Observation say what was seen, from a Protocol list? | (Owner) Optional. Camera Observations carry it; radio frequency ones do not. Replaced by D214 | this log |
+| D202 | 2026-11-29 | Is an Observation type set by what was measured (its geometry), not by which sensor measured it? | (Owner) Yes. The Observation still says what kind of thing was detected: an RF transmission at a bearing is very different from a person seen at that bearing | this log |
+| D203 | 2026-11-29 | Which Observation types are supported? | Point, Bearing, Bearing + range, Range only, Area. Fields for each are settled type by type | `GLOSSARY.md` |
+| D204 | 2026-11-29 | Are Tracks shared picture records, in the event log and on the Picture stream? | Yes | this log |
+| D205 | 2026-11-29 | How many fusion modules run, and how is one chosen? | (Owner) Exactly one per run, chosen in Core settings, swapped only on a Core restart (D40) | this log |
+| D206 | 2026-11-29 | Who creates or changes Tracks? | Only the data fusion module, for now | this log |
+| D207 | 2026-11-29 | What does fusion take in besides Observations? | Asset positions and terrain. Nothing else for now | this log |
+| D208 | 2026-11-29 | Does each Track list the Observations it was built from? | (Owner) Yes. There must be a clear paper trail | this log |
+| D209 | 2026-11-29 | Is fusion its own top-level package, like `protocol/`, that Core runs in its process? | (Owner) Yes. Kept separate from Core, still not a Plugin. Settles Q210 | [ADR-0025](adr/0025-data-fusion-is-a-separate-package-core-runs.md) |
+| D210 | 2026-11-29 | Does a fusion module see only plain inputs (Observations, Asset positions, terrain lookups, the time) and return only Track changes, with no network, Core API or event log access? | Yes | ADR-0025 |
+| D211 | 2026-11-29 | Is fusion deterministic: same inputs, order and clock give the same Tracks? | (Owner) Yes | ADR-0025 |
+| D212 | 2026-11-29 | Is the fusion system, including its harness and evaluations, built now? | (Owner) No. Deferred. The current work is the Observation system. The harness will do what a data fusion evaluation is expected to do | this log |
+| D213 | 2026-11-29 | Which language are fusion modules written in? | TypeScript in Core's process for v1. The seam is plain data, so a separate-process module in another language stays possible | ADR-0025 |
+| D214 | 2026-11-29 | Must every Observation say what was detected? | (Owner) Yes, required, from a Protocol list covering emissions and physical things, such as `rf-emission`, `person`, `vehicle`, `aircraft`, `vessel`, `unknown`. Replaces D201 | `GLOSSARY.md` |
+| D215 | 2026-11-29 | Is an API-mirroring source its own concept, not an Object? | (Owner) Yes: a Data feed. Objects stay files that are never edited (D49). Data feeds are designed later | `GLOSSARY.md` |
+| D216 | 2026-11-29 | Where does fusion's terrain come from? | The fusion seam offers terrain height at a point. v1 answers it from a local elevation file; Data feeds plug in behind the same call later. Settles Q209 | ADR-0025 |
+| D217 | 2026-11-29 | What is v1's list of what was detected? | `rf-emission`, `person`, `vehicle`, `aircraft`, `vessel`, `unknown`. More come through Protocol changes | this log |
+| D218 | 2026-11-29 | Is an Observation's free-text description optional now that "what" is required? | Yes | this log |
+| D219 | 2026-11-29 | Does an Observation say which kind of sensor made it? | (Owner) Yes, add it | this log |
+| D220 | 2026-11-29 | Does an Observation carry a confidence that the detection is real? | Yes, optional, 0 to 1, separate from position error | this log |
+| D221 | 2026-11-29 | What shape is a Point's horizontal error? | (Owner) A circle or an ellipse, in metres, as a 95% bound (D200) | this log |
+| D222 | 2026-11-29 | Is a Point's altitude optional? | Yes. When given, a vertical error in metres is required with it | this log |
+| D223 | 2026-11-29 | Does a Point carry velocity in v1? | No. Add it when fusion needs it | this log |
+| D224 | 2026-11-29 | Which sensor kinds can an Observation name? | Required, one of `camera`, `thermal`, `radar`, `rf`, `acoustic`, `lidar`, `human` (a person by eye), `other` | this log |
+| D225 | 2026-11-29 | Does an Observation that depends on where the observer was carry that position itself? | (Owner) Yes. Bearing and the other observer-relative types embed the observer's lat, lon and altitude at the moment observed, each with a required error | this log |
+| D226 | 2026-11-29 | What is azimuth measured from? | Degrees clockwise from true north. An Asset with a magnetic compass converts before sending | this log |
+| D227 | 2026-11-29 | Is a Bearing's elevation angle optional? | Yes. When given, its error is required, as with Point altitude (D222) | this log |
+| D228 | 2026-11-29 | Is there a separate "on the ground" flag? | No. Fusion works out ground, water or air from what was detected | this log |
+| D229 | 2026-11-29 | Is an Observation one moment, or one record updated as the thing moves? | One moment, never edited (D51). An Asset following something sends a new Observation each time, all carrying the same optional thread ID, unique per Asset per run. Joining different Assets' threads is fusion's job | `GLOSSARY.md` |
+| D230 | 2026-11-29 | What does a Bearing + range carry? | Everything a Bearing carries, plus range in metres with a required error | this log |
+| D231 | 2026-11-29 | What does a Range only carry? | The observer's position with errors (D225) and range in metres with a required error. No direction | this log |
+| D232 | 2026-11-29 | What is an Area? | One polygon of 3 or more lat/lon corners, meaning the thing is inside it 95% of the time (D200). No separate error | this log |
+| D233 | 2026-11-29 | Does an Area have altitude? | Optional bottom and top altitude on the WGS84 ellipsoid (D199) | this log |
+| D234 | 2026-11-29 | Can an Area have holes or several pieces? | No. Several areas are several Observations | this log |
+| D235 | 2026-11-29 | What does the shared picture hold of Observations? | The latest Observation of each thread, plus every unthreaded Observation. A thread's full history comes from a Core API call; the event log keeps everything | this log |
+| D236 | 2026-11-29 | Does Core limit how often Observations are sent? | No. The Asset and its Fieldlink decide (ADR-0018) | this log |
+| D237 | 2026-11-29 | Can Plugins send every Observation type? | Yes, under the same rules, including the observer's position for observer-relative types (D225) | this log |
+| D238 | 2026-11-29 | Does this work include Simulator sensors for every Observation type? | Yes, with Scenarios checking each type end to end through Core | this log |
+| D239 | 2026-11-29 | How does the Observation types work ship? | One spec issue, then tickets landed in order as PRs: Protocol records, Core storage and picture, thread history call, Simulator sensors and Scenarios | this log |
 
 ## Open questions
 
 | # | Question | Blocks |
 | --- | --- | --- |
 | Q151 | Should larger CI runs use faster-than-real time (D153)? Needs a fake clock in Core and the gateway | Nothing yet |
-| Q166 | (Owner, future) Tracks: a typed entity, like Assets and geo features. What is a track, and are Observations still entities? `GLOSSARY.md` lists "track" as a word to avoid for Observation | Nothing yet |
+| Q166 | (Owner, future) Tracks: a typed entity, like Assets and geo features. What is a track, and are Observations still entities? Partly settled by D195 to D197 | Nothing yet |
