@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-set -- 'protocol/**/*.test.ts' 'core/**/*.test.ts' 'gateway/**/*.test.ts' 'scripts/*.test.mjs'
+set -- 'protocol/**/*.test.ts' 'core/**/*.test.ts' 'gateway/**/*.test.ts' 'interface/testing/*.test.mjs' 'scripts/*.test.mjs'
 if [ -n "${ATLAS_TEST_ARTIFACT_DIR:-}" ]; then
   mkdir -p "$ATLAS_TEST_ARTIFACT_DIR"
   printf '%s\n' "Commit $(git rev-parse --verify HEAD 2>/dev/null || printf 'unknown')" \
