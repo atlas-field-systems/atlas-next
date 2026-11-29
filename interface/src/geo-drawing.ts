@@ -1,4 +1,4 @@
-import { attachDrawing, type DrawingPosition, type DrawingTool } from '@ridgeline/map';
+import { attachDrawing, RidgelineError, type DrawingPosition, type DrawingTool } from '@ridgeline/map';
 import type { MapFeature, Viewport } from '@ridgeline/map';
 import { LngLat } from 'maplibre-gl';
 import { geoLabel, type GeoFeature, type GeoGeometry, saveGeometry } from './geo-features';
@@ -32,6 +32,10 @@ export interface GeoEditor {
   destroy: () => void;
 }
 
+export const geoMapStyle = {
+  color: '#c9dbc4', fillColor: '#a5bd91', fillOpacity: 0.12, lineWidth: 2, dashed: true
+};
+
 export function mapGeometry(geometry: GeoGeometry): MapFeature<GeoProperties>['geometry'] {
   if (geometry.kind === 'point') {
     const [point] = geometry.vertices;
@@ -49,6 +53,20 @@ export function mapGeometry(geometry: GeoGeometry): MapFeature<GeoProperties>['g
       geometry.vertices[0].longitude,
       geometry.vertices[0].latitude
     ]]]
+  };
+}
+
+function dateLineDrawing(geometry: GeoGeometry, label: string): MapFeature<GeoProperties>['drawing'] {
+  if (geometry.kind === 'point') return;
+  const vertices = geometry.vertices.map(({ longitude, latitude }): DrawingPosition => [longitude, latitude]);
+  const crosses = vertices.some(([longitude], index) => {
+    const next = vertices[index + 1] ?? (geometry.kind === 'area' ? vertices[0] : undefined);
+    return next && Math.abs(longitude - next[0]) > 180;
+  });
+  if (crosses) return {
+    version: 1,
+    shape: { kind: geometry.kind === 'area' ? 'polygon' : 'line', vertices },
+    style: { ...geoMapStyle, label }
   };
 }
 
@@ -121,10 +139,27 @@ export function createGeoEditor(
     const changed = features.filter(row => applied.get(row.featureId) !== row);
     const removed = [...applied.keys()].filter(id => !next.has(id));
     applied = next;
-    if (changed.length) viewport.upsert(changed.map(row => ({
-      type: 'Feature', id: row.featureId, geometry: mapGeometry(row.geometry),
-      properties: { kind: 'geo', name: geoLabel(row) }
-    })));
+    const ordinary: MapFeature<GeoProperties>[] = [];
+    for (const row of changed) {
+      const name = geoLabel(row);
+      const feature: MapFeature<GeoProperties> = {
+        type: 'Feature', id: row.featureId, geometry: mapGeometry(row.geometry),
+        properties: { kind: 'geo', name }
+      };
+      const drawing = dateLineDrawing(row.geometry, name);
+      if (drawing) {
+        try {
+          viewport.upsert([{ ...feature, drawing }]);
+          continue;
+        } catch (problem) {
+          // Core can contain shapes that Ridgeline's drawing editor rejects.
+          if (!(problem instanceof RidgelineError) || problem.code !== 'INVALID_FEATURE' ||
+            problem.context.featureId !== row.featureId) throw problem;
+        }
+      }
+      ordinary.push(feature);
+    }
+    if (ordinary.length) viewport.upsert(ordinary);
     if (removed.length) viewport.remove(removed);
   }
   function emit() {
