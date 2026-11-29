@@ -59,6 +59,7 @@ export async function startCore(config: Config) {
     { method: 'GET', path: /^\/picture$/, handle: ({ reply }) => reply(200, readPicture()) },
     ...readRoutes('/assets', () => picture.assetIds(), id => picture.assetView(id)),
     ...readRoutes('/gateways', () => contact.ids(), id => contact.get(id)),
+    observations.historyRoute,
     ...readRoutes('/observations', () => observations.records.keys(), id => observations.records.get(id)),
     ...readRoutes('/geo-features', () => features.geoFeatures.keys(), id => features.geoFeatures.get(id)),
     ...readRoutes('/objects', () => objects.objects.keys(), id => objects.objects.get(id)),

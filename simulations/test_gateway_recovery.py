@@ -8,7 +8,7 @@ import pytest
 from websockets.asyncio.client import connect
 
 from operator_client import Operator
-from scenario import core, gateway, handshake, hello, process
+from scenario import core, gateway, handshake, hello, point_observation, process
 from scenarios._tasks import expect_value
 
 
@@ -184,7 +184,7 @@ globalThis.fetch = async (url, init) => {
             await expect_error("Core run changed")
             await expect_error("Core run changed")
 
-            observation = {"description": "Meadow", "latitude": 42, "longitude": -73}
+            observation = point_observation("Meadow", 42, -73, "camera")
             await battery(81)
             await socket.send(
                 json.dumps({"kind": "observation", "record": observation})

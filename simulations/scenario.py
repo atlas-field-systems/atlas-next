@@ -6,6 +6,7 @@ import ssl
 import subprocess
 from collections.abc import Awaitable, Callable
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 from pathlib import Path
 from shutil import copyfile
 from tempfile import TemporaryDirectory, mkdtemp
@@ -168,6 +169,25 @@ def hello(version: str = VERSION, *, identity: str = "quad-1", secret: str = "")
             },
         }
     )
+
+
+def observation_timestamp() -> str:
+    return datetime.now(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+def point_observation(description: str, latitude: float, longitude: float, sensor: str):
+    return {
+        "description": description,
+        "observedAt": observation_timestamp(),
+        "detectedKind": "unknown",
+        "sensor": sensor,
+        "measurement": {
+            "type": "point",
+            "latitude": latitude,
+            "longitude": longitude,
+            "horizontalError": {"type": "circle", "radius": 1},
+        },
+    }
 
 
 def connect_asset(link: str):

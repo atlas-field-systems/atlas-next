@@ -9,7 +9,7 @@ import setting from './definitions/asset/setting.json' with { type: 'json' };
 import contact from './definitions/reports/contact.json' with { type: 'json' };
 import battery from './definitions/reports/battery.json' with { type: 'json' };
 import position from './definitions/reports/position.json' with { type: 'json' };
-import { Ajv } from 'ajv';
+import { Ajv, type ValidateFunction } from 'ajv';
 import command from './definitions/tasks/command.json' with { type: 'json' };
 import assetDescription from './definitions/asset/asset-description.json' with { type: 'json' };
 import registration from './definitions/asset/registration.json' with { type: 'json' };
@@ -19,9 +19,16 @@ import task from './definitions/tasks/task.json' with { type: 'json' };
 import cancel from './definitions/tasks/cancel.json' with { type: 'json' };
 
 const ajv = new Ajv({ allErrors: true });
+ajv.addFormat("utc-milliseconds", value => {
+  const time = Date.parse(value);
+  return Number.isFinite(time) && new Date(time).toISOString() === value;
+});
+export type ObservationIndexFields = { observedAt: string; threadId?: string };
+export const isObservation = ajv.compile<ObservationIndexFields>(observation);
+
 const validators = {
   openRun: ajv.compile(openRun),
-  observation: ajv.compile(observation),
+  observation: isObservation,
   geoFeature: ajv.compile(geoFeature),
   objectDeleted: ajv.compile(objectDeletedSchema),
   object: ajv.compile(objectSchema),
@@ -40,6 +47,10 @@ const validators = {
 
 export function validate(kind: keyof typeof validators, record: unknown): string[] {
   const check = validators[kind];
-  return check(record) ? [] : (check.errors ?? []).map(error =>
+  return check(record) ? [] : validationErrors(check);
+}
+
+export function validationErrors(check: ValidateFunction): string[] {
+  return (check.errors ?? []).map(error =>
     [error.instancePath, error.message].filter(Boolean).join(' '));
 }

@@ -1,3 +1,4 @@
+import { pointObservation } from '../testing/point-observation.ts';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { writeFile } from 'node:fs/promises';
@@ -10,7 +11,7 @@ type TestCore = Awaited<ReturnType<typeof startTestCore>>;
 
 const registrationPath = '/plugins/registrations';
 const observationPath = '/plugins/observations';
-const point = { description: 'Vehicle', latitude: 42, longitude: -73 };
+const point = { ...pointObservation, detectedKind: 'vehicle', description: 'Vehicle' };
 
 function postAsPlugin(core: TestCore, key: string | null, pluginId: string, path: string, payload: unknown) {
   return core.client(key, { pluginId }).send(path, payload);

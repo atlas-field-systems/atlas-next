@@ -1,12 +1,372 @@
 {
   "$id": "urn:atlas:observation",
+  "description": "Errors are 95% bounds. Latitude, longitude, azimuth and elevation use degrees. Azimuth and elevation errors use degrees. Horizontal and vertical position errors, distances and altitudes use metres. Altitudes refer to the WGS84 ellipsoid. Azimuth and ellipse major-axis orientation are clockwise from true north.",
   "type": "object",
-  "required": ["description", "latitude", "longitude"],
+  "required": [
+    "observedAt",
+    "detectedKind",
+    "sensor",
+    "measurement"
+  ],
   "additionalProperties": false,
   "properties": {
-    "description": {"type": "string", "minLength": 1},
-    "latitude": {"type": "number", "minimum": -90, "maximum": 90},
-    "longitude": {"type": "number", "minimum": -180, "maximum": 180},
-    "objectId": {"type": "string", "minLength": 1}
+    "observedAt": {
+      "type": "string",
+      "format": "utc-milliseconds",
+      "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]\\.[0-9]{3}Z$",
+      "description": "UTC observation time set by the observer, in ISO 8601 format with millisecond precision."
+    },
+    "detectedKind": {
+      "enum": [
+        "rf-emission",
+        "person",
+        "vehicle",
+        "aircraft",
+        "vessel",
+        "unknown"
+      ]
+    },
+    "sensor": {
+      "enum": [
+        "camera",
+        "thermal",
+        "radar",
+        "rf",
+        "acoustic",
+        "lidar",
+        "human",
+        "other"
+      ]
+    },
+    "measurement": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "latitude",
+            "longitude",
+            "horizontalError"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "point"
+            },
+            "latitude": {
+              "$ref": "#/definitions/latitude"
+            },
+            "longitude": {
+              "$ref": "#/definitions/longitude"
+            },
+            "horizontalError": {
+              "$ref": "#/definitions/horizontalError"
+            },
+            "altitude": {
+              "$ref": "#/definitions/altitude"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "observer",
+            "azimuth"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "bearing"
+            },
+            "observer": {
+              "$ref": "#/definitions/observer"
+            },
+            "azimuth": {
+              "$ref": "#/definitions/azimuth"
+            },
+            "elevation": {
+              "$ref": "#/definitions/elevation"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "observer",
+            "azimuth",
+            "range"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "bearing-range"
+            },
+            "observer": {
+              "$ref": "#/definitions/observer"
+            },
+            "azimuth": {
+              "$ref": "#/definitions/azimuth"
+            },
+            "elevation": {
+              "$ref": "#/definitions/elevation"
+            },
+            "range": {
+              "$ref": "#/definitions/range"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "observer",
+            "range"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "range"
+            },
+            "observer": {
+              "$ref": "#/definitions/observer"
+            },
+            "range": {
+              "$ref": "#/definitions/range"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "corners"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "area"
+            },
+            "corners": {
+              "type": "array",
+              "minItems": 3,
+              "uniqueItems": true,
+              "items": {
+                "$ref": "#/definitions/corner"
+              }
+            },
+            "altitudeBand": {
+              "type": "object",
+              "required": [
+                "bottom",
+                "top"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "bottom": {
+                  "type": "number"
+                },
+                "top": {
+                  "type": "number"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "confidence": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1
+    },
+    "objectId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "threadId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    }
+  },
+  "definitions": {
+    "corner": {
+      "type": "object",
+      "required": [
+        "latitude",
+        "longitude"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "latitude": {
+          "$ref": "#/definitions/latitude"
+        },
+        "longitude": {
+          "$ref": "#/definitions/longitude"
+        }
+      }
+    },
+    "observer": {
+      "type": "object",
+      "required": [
+        "latitude",
+        "longitude",
+        "horizontalError",
+        "altitude"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "latitude": {
+          "$ref": "#/definitions/latitude"
+        },
+        "longitude": {
+          "$ref": "#/definitions/longitude"
+        },
+        "horizontalError": {
+          "$ref": "#/definitions/horizontalError"
+        },
+        "altitude": {
+          "$ref": "#/definitions/altitude"
+        }
+      }
+    },
+    "azimuth": {
+      "type": "object",
+      "required": [
+        "value",
+        "error"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "value": {
+          "type": "number",
+          "minimum": 0,
+          "exclusiveMaximum": 360
+        },
+        "error": {
+          "type": "number",
+          "minimum": 0
+        }
+      }
+    },
+    "elevation": {
+      "type": "object",
+      "required": [
+        "value",
+        "error"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "value": {
+          "type": "number",
+          "minimum": -90,
+          "maximum": 90
+        },
+        "error": {
+          "type": "number",
+          "minimum": 0
+        }
+      }
+    },
+    "range": {
+      "type": "object",
+      "required": [
+        "value",
+        "error"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "value": {
+          "type": "number",
+          "minimum": 0
+        },
+        "error": {
+          "type": "number",
+          "minimum": 0
+        }
+      }
+    },
+    "latitude": {
+      "type": "number",
+      "minimum": -90,
+      "maximum": 90
+    },
+    "longitude": {
+      "type": "number",
+      "minimum": -180,
+      "maximum": 180
+    },
+    "horizontalError": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "radius"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "circle"
+            },
+            "radius": {
+              "type": "number",
+              "minimum": 0
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "semiMajor",
+            "semiMinor",
+            "orientation"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "ellipse"
+            },
+            "semiMajor": {
+              "type": "number",
+              "minimum": 0
+            },
+            "semiMinor": {
+              "type": "number",
+              "minimum": 0
+            },
+            "orientation": {
+              "type": "number",
+              "minimum": 0,
+              "exclusiveMaximum": 360
+            }
+          }
+        }
+      ]
+    },
+    "altitude": {
+      "type": "object",
+      "required": [
+        "value",
+        "error"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "value": {
+          "type": "number"
+        },
+        "error": {
+          "type": "number",
+          "minimum": 0
+        }
+      }
+    }
   }
 }
