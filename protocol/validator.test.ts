@@ -21,3 +21,16 @@ test('openRun has only its type', () => {
   assert.deepEqual(validate('openRun', { type: 'openRun' }), []);
   assert.ok(validate('openRun', { type: 'openRun', open: false }).length);
 });
+
+test('observed time requires a real UTC date with millisecond precision', () => {
+  const record = {
+    detectedKind: 'unknown', sensor: 'other',
+    measurement: { type: 'point', latitude: 0, longitude: 0,
+      horizontalError: { type: 'circle', radius: 1 } },
+  };
+  assert.deepEqual(validate('observation', { ...record, observedAt: '2000-02-29T12:00:00.000Z' }), []);
+  for (const observedAt of ['1900-02-29T12:00:00.000Z', '2024-04-31T12:00:00.000Z',
+    '2024-02-29T12:00:00Z', '2024-02-29T12:00:00.000+00:00']) {
+    assert.match(validate('observation', { ...record, observedAt }).join(' '), /observedAt/);
+  }
+});
