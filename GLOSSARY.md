@@ -153,7 +153,7 @@ Something an Asset sees, or a Plugin works out, and where. Carries the raw measu
 _Avoid_: detection, sighting, track
 
 **Observation thread**:
-The Observations one Asset labels with the same thread ID: its own record of one thing seen over time. Each Observation in it is still one moment.
+The Observations one Asset or Plugin labels with the same thread ID during a Run. Each maker has its own threads, even when two makers use the same ID. Each Observation records one moment.
 _Avoid_: sensor track, track (alone)
 
 **Track**:

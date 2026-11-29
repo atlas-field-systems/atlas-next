@@ -1,5 +1,4 @@
-from datetime import UTC, datetime
-
+from scenario import observation_timestamp
 from scenarios._tasks import expect_value, registered_asset
 
 ASSETS = "sensor"
@@ -43,9 +42,7 @@ def sample_forms(asset):
 async def observation_forms(run):
     async with registered_asset(run, "sensor") as (asset_id, asset):
         asset.position = (42, -73, 50)
-        observed_at = (
-            datetime.now(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
-        )
+        observed_at = observation_timestamp()
         records = []
         for measurement in sample_forms(asset):
             record = {
