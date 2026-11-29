@@ -1,0 +1,41 @@
+diff --git a/src/interactions.ts b/src/interactions.ts
+index ac05323..0d14bc5 100644
+--- a/src/interactions.ts
++++ b/src/interactions.ts
+@@ -16,5 +16,7 @@ export type InteractionOptions<P extends Properties> = {
+   boxSelection?: boolean;
+   /** Own the markup while Ridgeline owns placement and lifetime. */
+   renderFeature?: FeatureContentRenderer<P>;
++  /** Keep the context menu beside its geographic anchor during camera movement. */
++  anchorContextMenu?: boolean;
+   contextMenu?: (interaction: Interaction<P>, close: () => void) => HTMLElement | OverlayContent | null;
+ };
+@@ -305,7 +307,19 @@ export function attachInteractions<P extends Properties>(viewport: Viewport<P>,
+     else { element.append(custom.element); if (custom.dispose) activeDisposers.push(custom.dispose); }
+     root.append(element);
+     if (!current()) return;
+-    position(element, event.point);
++    if (options.anchorContextMenu) {
++      const reposition = () => {
++        const point = viewport.map.project(event.lngLat);
++        const below = point.y + 12;
++        position(element, { x: point.x, y: below + element.offsetHeight <= viewport.container.clientHeight
++          ? below : point.y - element.offsetHeight - 12 });
++        element.hidden = point.x < 0 || point.y < 0 || point.x > viewport.container.clientWidth || point.y > viewport.container.clientHeight;
++      };
++      viewport.map.on('move', reposition);
++      viewport.map.on('resize', reposition);
++      activeDisposers.push(() => { viewport.map.off('move', reposition); viewport.map.off('resize', reposition); });
++      reposition();
++    } else position(element, event.point);
+     element.querySelector('button')?.focus({ preventScroll: true });
+   }));
+   subscriptions.push(viewport.on('datachange', event => {
+@@ -347,6 +361,7 @@ export function attachInteractions<P extends Properties>(viewport: Viewport<P>,
+   const closeOnMove = () => { sceneRevision++; cancelShift(); close(); };
+   const internals = getViewportAttachmentInternals(viewport);
+   if (internals) subscriptions.push(internals.onViewInvalidation(reason => {
++    if (options.anchorContextMenu && active?.classList.contains('rl-context')) { cancelShift(); return; }
+     if (reason.kind === 'resize' || reason.kind === 'camera' && reason.phase === 'start') closeOnMove();
+     else if (reason.kind !== 'camera' || reason.phase !== 'end') cancelShift();
+   }));

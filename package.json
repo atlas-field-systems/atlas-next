@@ -5,14 +5,15 @@
     "protocol",
     "core/server",
     "core/tui",
-    "gateway"
+    "gateway",
+    "interface"
   ],
   "engines": {
     "node": ">=24"
   },
   "scripts": {
     "check": "npm run check:node && npm run check:python",
-    "check:node": "tsc --noEmit && eslint . && node scripts/check-text.mjs && sh scripts/test-node.sh",
+    "check:node": "tsc --noEmit && npm run build -w interface && eslint . && node scripts/check-text.mjs && sh scripts/test-node.sh",
     "check:python": "sh scripts/check-python.sh"
   },
   "devDependencies": {

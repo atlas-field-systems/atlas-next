@@ -97,7 +97,9 @@ test('Core serves authenticated HTTPS from Compose and stops on request', async 
 
   // Keep building from the installation's saved checkout when its old Dockerfile still exists.
   const legacyCheckout = join(root, 'checkout');
-  for (const path of ['package.json', 'package-lock.json', 'core/server', 'core/tui/package.json', 'protocol']) {
+  for (const path of ['package.json', 'package-lock.json', 'tsconfig.json', 'core/server', 'core/tui/package.json',
+    'gateway/package.json', 'interface/index.html', 'interface/package.json', 'interface/src', 'interface/testing/fixtures',
+    'interface/tsconfig.json', 'interface/vendor', 'interface/vite.config.ts', 'protocol']) {
     cpSync(join(checkout, path), join(legacyCheckout, path), { recursive: true });
   }
   mkdirSync(join(legacyCheckout, 'tui'));

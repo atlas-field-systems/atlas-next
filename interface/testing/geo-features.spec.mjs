@@ -1,0 +1,103 @@
+import assert from 'node:assert/strict';
+import protocol from '../../protocol/package.json' with { type: 'json' };
+import { chromium } from 'playwright';
+
+const origin = process.env.ATLAS_INTERFACE_URL;
+if (!origin) throw new Error('Set ATLAS_INTERFACE_URL to the running demo URL.');
+
+const browser = await chromium.launch({
+  channel: process.env.ATLAS_BROWSER_CHANNEL ?? 'chrome',
+  args: ['--enable-unsafe-swiftshader']
+});
+
+const name = 'Meadow ' + crypto.randomUUID();
+const rowName = new RegExp('^' + name);
+let cleanupId;
+try {
+  const peer = await browser.newPage();
+  await peer.goto(new URL('/map', origin).href);
+  await peer.getByRole('button', { name: 'Geo features', exact: true }).click();
+  const peerRow = peer.getByRole('button', { name: rowName });
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  await page.goto(new URL('/map', origin).href);
+  await page.getByRole('button', { name: 'Geo features', exact: true }).click();
+
+  const panel = page.getByRole('complementary', { name: 'Geo features panel' });
+  await panel.getByRole('textbox', { name: 'Feature name' }).fill(name);
+  await panel.getByRole('button', { name: 'Area', exact: true }).click();
+
+  const canvas = page.locator('.atlas-map canvas');
+  const bounds = await canvas.boundingBox();
+  assert.ok(bounds);
+  const vertices = [
+    { x: bounds.x + bounds.width * 0.42, y: bounds.y + bounds.height * 0.40 },
+    { x: bounds.x + bounds.width * 0.58, y: bounds.y + bounds.height * 0.42 },
+    { x: bounds.x + bounds.width * 0.54, y: bounds.y + bounds.height * 0.59 }
+  ];
+  for (const vertex of vertices) await page.mouse.click(vertex.x, vertex.y);
+  const create = page.waitForResponse(response =>
+    response.url().includes('/geo-features') && response.request().method() === 'POST'
+  );
+  await panel.getByRole('button', { name: 'Finish', exact: true }).click();
+  const created = await create;
+  assert.equal(created.status(), 201);
+  const createdBody = await created.json();
+  assert.equal(typeof createdBody.featureId, 'string');
+  cleanupId = createdBody.featureId;
+  await peerRow.waitFor();
+  const createdGeometry = created.request().postDataJSON();
+  assert.equal(createdGeometry.kind, 'area');
+  assert.equal(createdGeometry.name, name);
+  assert.equal(createdGeometry.vertices.length, 3);
+
+  const row = panel.getByRole('button', { name: rowName });
+  await row.waitFor();
+  await page.reload();
+  await page.getByRole('button', { name: 'Geo features', exact: true }).click();
+  const reloadedPanel = page.getByRole('complementary', { name: 'Geo features panel' });
+  const reloadedRow = reloadedPanel.getByRole('button', { name: rowName });
+  await reloadedRow.waitFor();
+  await reloadedRow.click();
+  await reloadedPanel.getByRole('button', { name: /Edit geometry/ }).click();
+  const handle = page.locator('.rl-drawing-handle').first();
+  await handle.waitFor();
+  const handleBounds = await handle.boundingBox();
+  assert.ok(handleBounds);
+  const update = page.waitForResponse(response =>
+    response.url().includes('/geo-features/') && response.request().method() === 'PUT'
+  );
+  await page.mouse.move(handleBounds.x + handleBounds.width / 2, handleBounds.y + handleBounds.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(handleBounds.x + handleBounds.width / 2 + 22, handleBounds.y + handleBounds.height / 2 - 14, { steps: 4 });
+  await page.mouse.up();
+  await reloadedPanel.getByRole('button', { name: 'Finish', exact: true }).click();
+  const updated = await update;
+  assert.equal(updated.status(), 204);
+  const updatedGeometry = updated.request().postDataJSON();
+  assert.equal(updatedGeometry.kind, 'area');
+  assert.equal(updatedGeometry.vertices.length, 3);
+  assert.notDeepEqual(updatedGeometry.vertices, createdGeometry.vertices);
+
+  await reloadedPanel.getByRole('button', { name: rowName }).click();
+  await reloadedPanel.getByRole('button', { name: /Edit geometry/ }).click();
+  await reloadedPanel.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await reloadedPanel.getByRole('button', { name: rowName }).waitFor();
+
+  const deletion = page.waitForResponse(response =>
+    response.url().includes('/geo-features/') && response.request().method() === 'DELETE'
+  );
+  await reloadedPanel.getByRole('button', { name: rowName }).click();
+  await reloadedPanel.getByRole('button', { name: /Delete/ }).click();
+  const deleted = await deletion;
+  assert.equal(deleted.status(), 204);
+  await reloadedPanel.getByRole('button', { name: rowName }).waitFor({ state: 'detached' });
+
+  await peerRow.waitFor({ state: 'detached' });
+  cleanupId = undefined;
+  console.log('Verified named Geo feature creation, shared persistence, Ridgeline editing, cancel and deletion.');
+} finally {
+  if (cleanupId) {
+    await fetch(new URL('/geo-features/' + cleanupId, origin), { method: 'DELETE', headers: { 'Atlas-Protocol-Version': protocol.version } });
+  }
+  await browser.close();
+}

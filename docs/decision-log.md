@@ -255,6 +255,14 @@ hold the durable results; this log points to them.
 | D245 | 2026-11-29 | How do the docs describe what Atlas is? | (Owner) "Atlas is civilian field-coordination software. One person in a field watches drones, rovers and sensors in one shared picture and sends them work." No list of missions | `AGENTS.md`, `GLOSSARY.md` |
 | D246 | 2026-11-29 | Does the Command Interface keep SIDC Kit symbols? | (Owner) Yes, unchanged. NATO map symbology is widely used by civilian organizations | this log |
 
+The owner approved matte graphite panels, muted topographic terrain, warm-white selection, and amber for attention in the v1 Command Interface. [Map shell and styling in #90](https://github.com/atlas-field-systems/atlas-next/issues/90) records the details. The owner chose both corner marks and a silhouette outline for map selection and hover, switchable in Settings.
+
+Ridgeline owns the map context menu. Atlas supplies its single **Move To** action. It starts movement when the queue is empty and appends subsequent destinations in order. The Command Interface uses Core’s Task queue for this workflow, including in the Simulator demo. For this checkpoint, saved waypoint coordinates and altitude are read-only. Operators can reorder waiting Tasks or request cancellation. To change a destination, cancel the original Task and issue a new Move To.
+
+Geo features may have an optional name shared with everyone in the Run. Core stores the name alongside the geometry.
+
+The owner approved the current visual direction and finishing the v1 Command Interface in one pass. Asset controls now use Core for commands and settings, including Pause and Resume.
+
 ## Open questions
 
 | # | Question | Blocks |

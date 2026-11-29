@@ -13,6 +13,7 @@
         {
           "type": "object",
           "properties": {
+            "name": { "type": "string", "minLength": 1 },
             "kind": {
               "const": "point"
             },
@@ -34,6 +35,7 @@
         {
           "type": "object",
           "properties": {
+            "name": { "type": "string", "minLength": 1 },
             "kind": {
               "const": "line"
             },
@@ -54,6 +56,7 @@
         {
           "type": "object",
           "properties": {
+            "name": { "type": "string", "minLength": 1 },
             "kind": {
               "const": "area"
             },
