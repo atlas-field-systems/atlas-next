@@ -11,10 +11,15 @@ type ElevationFeature = Feature<Point, {
 
 type AreaCorner = Extract<Measurement, { type: 'area' }>['corners'][number];
 
+// Keep local geometry in the same world copy as its origin.
+function longitudeNear(longitude: number, origin: number): number {
+  return longitude + 360 * Math.round((origin - longitude) / 360);
+}
+
 export function areaCenter(corners: AreaCorner[]): AreaCorner {
   const origin = corners[0];
   const vertices = corners.map(point => ({
-    x: point.longitude - origin.longitude + 360 * Math.round((origin.longitude - point.longitude) / 360),
+    x: longitudeNear(point.longitude, origin.longitude) - origin.longitude,
     y: point.latitude - origin.latitude
   }));
   const edges = vertices.map((start, index) => [start, vertices[(index + 1) % vertices.length]]);
@@ -57,13 +62,13 @@ export function areaCenter(corners: AreaCorner[]): AreaCorner {
 
 export function destination(origin: [number, number], metres: number, bearing: number): [number, number] {
   const [lon, lat] = geographicDestination(origin, metres, bearing);
-  // Keep shapes on the same copy of the map as their origin at the date line.
-  return [lon + 360 * Math.round((origin[0] - lon) / 360), lat];
+  return [longitudeNear(lon, origin[0]), lat];
 }
 
 export function measurementGeometry(m: Exclude<Measurement, { type: 'point' | 'bearing' }>): Geometry {
   if (m.type === 'area') {
-    const ring = m.corners.map(p => [p.longitude, p.latitude]);
+    const origin = m.corners[0].longitude;
+    const ring = m.corners.map(point => [longitudeNear(point.longitude, origin), point.latitude]);
     return { type: 'Polygon', coordinates: [[...ring, ring[0]]] };
   }
   const origin: [number, number] = [m.observer.longitude, m.observer.latitude];
