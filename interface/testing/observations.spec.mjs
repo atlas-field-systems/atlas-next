@@ -32,6 +32,9 @@ try {
   await page.getByRole('tooltip').getByText('Meadow', { exact: true }).waitFor();
   await canvas.click();
   await reading.and(page.locator('[aria-pressed="true"]')).waitFor();
+  await centerAt(-73.02, 42.02);
+  await canvas.click();
+  await reading.and(page.locator('[aria-pressed="false"]')).waitFor();
 
   // Click well away from the Range marker, on the reported ring.
   await centerAt(-72.99260, 41.99671);
