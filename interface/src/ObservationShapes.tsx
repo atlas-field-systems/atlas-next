@@ -57,7 +57,7 @@ function bearingGuide(map: ViewportMap, measurement: Bearing, focused: boolean):
     const bounds = map.getBounds();
     const corners = [bounds.getNorthEast(), bounds.getNorthWest(), bounds.getSouthEast(), bounds.getSouthWest()];
     length = Math.min(10_000_000, Math.max(shortGuide,
-      ...corners.map(corner => geographicDistance(origin, [corner.lng, corner.lat]))));
+      ...corners.map(corner => geographicDistance(origin, corner.wrap().toArray()))));
   }
   const start = azimuth.value - azimuth.error;
   const end = azimuth.value + azimuth.error;
