@@ -137,6 +137,14 @@ class SimulatedAsset:
             self.uploads.pop(ref, None)
             stored.cancel()
 
+    def observer_position(self):
+        latitude, longitude, altitude = self.position
+        return {
+            "latitude": {"value": latitude, "error": 0.001},
+            "longitude": {"value": longitude, "error": 0.002},
+            "altitude": {"value": altitude, "error": 1},
+        }
+
     async def observe(self, record: dict):
         await self.send("observation", record)
 
