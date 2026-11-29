@@ -103,7 +103,12 @@ try {
   await page.getByRole('button', { name: 'Download attachment' }).click();
   const photo = await readFile(await (await download).path());
   assert.equal(photo.subarray(0, 15).toString(), 'P5\n256 256\n255\n');
-  console.log('Verified map selection, detection-zone marker placement, bearing reach, feed visibility, history and attachments.');
+
+  // Focusing a bearing still works when the viewport straddles the antimeridian.
+  await centerAt(-179.99999, 42);
+  await wind.click();
+  await wind.and(page.locator('[aria-pressed="true"]')).waitFor();
+  console.log('Verified map selection, bearing guides across the antimeridian, feed visibility, history and attachments.');
 } finally {
   await browser.close();
 }
