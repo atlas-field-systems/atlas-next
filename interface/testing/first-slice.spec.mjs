@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
+import { setInitialMapPreferences } from './map-preferences.mjs';
 
 const origin = process.env.ATLAS_INTERFACE_URL;
 if (!origin) throw new Error('Set ATLAS_INTERFACE_URL to the running demo URL.');
@@ -14,6 +15,7 @@ try {
     connection = route;
     route.connectToServer();
   });
+  await setInitialMapPreferences(page);
   await page.goto(new URL('/map', origin).href);
   const row = page.locator('.asset-row').first();
   await row.waitFor();

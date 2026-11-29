@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import protocol from '../../protocol/package.json' with { type: 'json' };
 import { chromium } from 'playwright';
+import { setInitialMapPreferences } from './map-preferences.mjs';
 
 const origin = process.env.ATLAS_INTERFACE_URL;
 if (!origin) throw new Error('Set ATLAS_INTERFACE_URL to an isolated running demo');
@@ -31,6 +32,7 @@ async function waitFor(check, timeout = 15000) {
 try {
   page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   page.setDefaultTimeout(12000);
+  await setInitialMapPreferences(page);
   await page.goto(new URL('/map', origin).href);
   await page.locator('header [role=status]').filter({ hasText: 'Core connected' }).waitFor();
 

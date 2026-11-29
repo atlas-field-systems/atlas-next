@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { chromium } from 'playwright';
+import { setInitialMapPreferences } from './map-preferences.mjs';
 import { createTestDirectory, startTestCore } from '../../core/server/testing/harness.ts';
 
 test('operators can cancel Tasks during lost Asset contact', async t => {
@@ -28,6 +29,7 @@ test('operators can cancel Tasks during lost Asset contact', async t => {
   try {
     const page = await browser.newPage({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 800 } });
     page.setDefaultTimeout(12000);
+    await setInitialMapPreferences(page);
     await page.goto(new URL('/map', core.url).href);
     await page.getByRole('button', { name: /^Quadcopter / }).click();
     await page.getByRole('button', { name: /^Inspect Quadcopter / }).click();

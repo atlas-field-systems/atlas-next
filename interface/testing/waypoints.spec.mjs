@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import protocol from '../../protocol/package.json' with { type: 'json' };
 import { chromium } from 'playwright';
+import { setInitialMapPreferences } from './map-preferences.mjs';
 
 const origin = process.env.ATLAS_INTERFACE_URL;
 if (!origin) throw new Error('Set ATLAS_INTERFACE_URL to an isolated running demo');
@@ -30,6 +31,7 @@ try {
       if (queues.some(q => q.awaitingAsset && q.wanted.join() === awaitingReorder.join())) hold = true;
     });
   });
+  await setInitialMapPreferences(page);
   await page.goto(new URL('/map', origin).href);
 
   const asset = page.locator('.asset-row').filter({ hasText: 'Quadcopter' }).first();
