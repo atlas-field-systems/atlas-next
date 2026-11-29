@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { assetName, feedKey, observationName, observationLabels, type ObservationType, observationRows, type Asset, type Observation } from './picture';
-import { coreFetch, coreUrl } from './auth';
+import { coreFetch } from './auth';
 import type { CoordinateFormat } from '@ridgeline/map';
 import { formatPosition } from './preferences';
 
@@ -27,24 +27,40 @@ async function download(id: string) {
 function ThreadHistory({ row, coordinateFormat }: { row: Observation; coordinateFormat: CoordinateFormat }) {
   const [samples, setSamples] = useState<Observation[]>([]);
   const [error, setError] = useState(false);
+  const refresh = useRef<() => void>(() => {});
+  const query = new URLSearchParams({ threadId: row.payload.threadId ?? '' });
+  if (row.assetId) query.set('assetId', row.assetId);
+  else if (row.pluginId) query.set('pluginId', row.pluginId);
+  const path = '/observations/history?' + query;
   useEffect(() => {
     const controller = new AbortController();
+    let loading = false;
+    let pending = false;
     async function load() {
-      const url = coreUrl('/observations/history');
-      url.searchParams.set('threadId', row.payload.threadId ?? '');
-      if (row.assetId) url.searchParams.set('assetId', row.assetId);
-      else if (row.pluginId) url.searchParams.set('pluginId', row.pluginId);
-      const response = await coreFetch(url.pathname + url.search, { signal: controller.signal });
-      if (!response.ok) throw new Error('History unavailable');
-      const history = observationRows(await response.json());
-      if (!controller.signal.aborted) {
-        setSamples(history);
-        setError(false);
-      }
+      // Picture updates during a fetch share one follow-up refresh.
+      pending = true;
+      if (loading) return;
+      loading = true;
+      do {
+        pending = false;
+        try {
+          const response = await coreFetch(path, { signal: controller.signal });
+          if (!response.ok) throw new Error('History unavailable');
+          const history = observationRows(await response.json());
+          if (!controller.signal.aborted) {
+            setSamples(history);
+            setError(false);
+          }
+        } catch {
+          if (!controller.signal.aborted) setError(true);
+        }
+      } while (pending && !controller.signal.aborted);
+      loading = false;
     }
-    void load().catch(() => { if (!controller.signal.aborted) setError(true); });
+    refresh.current = () => { void load(); };
     return () => controller.abort();
-  }, [row]);
+  }, [path]);
+  useEffect(() => refresh.current(), [row]);
   return <section className="observation-history" aria-label="Thread history">
     <strong>Thread history</strong>
     {error ? <p role="alert">History unavailable</p> : samples.length ? <ol>
