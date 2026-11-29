@@ -11,6 +11,20 @@ export class Observations {
   private readonly visible = new Map<string, Observation>();
   picture() { return Array.from(this.visible.values()); }
 
+  private history(maker: Maker, threadId: string) {
+    const rows = Array.from(this.stored.values()).filter(record =>
+      record.assetId === maker.assetId && record.pluginId === maker.pluginId && record.payload.threadId === threadId);
+    return rows.sort((a, b) => a.payload.observedAt.localeCompare(b.payload.observedAt));
+  }
+
+  readonly memberHistoryRoute: Route = {
+    method: 'GET', path: /^\/observations\/([^/?]+)\/history$/, handle: ({ reply }, [, id]) => {
+      const member = this.stored.get(id);
+      if (!member) return reply(404, {});
+      reply(200, member.payload.threadId === undefined ? [] : this.history(member, member.payload.threadId));
+    }
+  };
+
   readonly historyRoute: Route = {
     method: 'GET', path: /^\/observations\/history(?:\?(.*))?$/, handle: ({ reply }, [, query]) => {
       const params = new URLSearchParams(query);
@@ -20,9 +34,7 @@ export class Observations {
       if (asset.length + plugin.length !== 1 || !(asset[0] || plugin[0]) || thread.length !== 1 || !thread[0]) {
         return reply(400, { error: 'Supply one assetId or pluginId and one threadId' });
       }
-      const history = Array.from(this.stored.values()).filter(record =>
-        record.payload.threadId === thread[0] && (asset.length ? record.assetId === asset[0] : record.pluginId === plugin[0]));
-      reply(200, history.sort((a, b) => a.payload.observedAt.localeCompare(b.payload.observedAt)));
+      reply(200, this.history(asset.length ? { assetId: asset[0] } : { pluginId: plugin[0] }, thread[0]));
     }
   };
 

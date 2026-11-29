@@ -171,11 +171,14 @@ def hello(version: str = VERSION, *, identity: str = "quad-1", secret: str = "")
     )
 
 
+def observation_timestamp() -> str:
+    return datetime.now(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
 def point_observation(description: str, latitude: float, longitude: float, sensor: str):
-    observed_at = datetime.now(UTC).isoformat(timespec="milliseconds")
     return {
         "description": description,
-        "observedAt": observed_at.replace("+00:00", "Z"),
+        "observedAt": observation_timestamp(),
         "detectedKind": "unknown",
         "sensor": sensor,
         "measurement": {

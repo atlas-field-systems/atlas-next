@@ -7,3 +7,8 @@ Call `GET /observations/history` with a `threadId` and exactly one maker ID, eit
 Core returns a JSON array of full Observation records, oldest observed time first.
 Equal times keep arrival order. An unknown maker or thread returns an empty array.
 Missing, empty, duplicate or conflicting selectors return HTTP 400 with an `error` string.
+
+When you have an Observation from the picture or event log, call
+`GET /observations/{observationId}/history` with its Core-issued ID. This returns
+the same ordered history for any thread ID length. An unthreaded Observation
+returns an empty array. An unknown Observation ID returns HTTP 404.
