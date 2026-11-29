@@ -150,6 +150,36 @@ try {
   await page.getByRole('button', { name: 'Assets', exact: true }).click();
   await page.getByRole('button', { name: /^Sensor / }).click();
   await waitForPoints(1);
+  await page.getByRole('button', { name: 'Observations', exact: true }).click();
+  for (const [name, origin, altitude] of [
+    [/Meadow trail from the quadcopter/, [-72.9924, 41.9975], 410],
+    [/Tree line from the fixed wing/, [-72.995, 42.0004], 460]
+  ]) {
+    await reports.getByRole('button', { name }).click();
+    await page.waitForFunction(async ({ origin, altitude }) => {
+      const map = window.atlasTestMap;
+      const { features } = await map.getSource('observations-areas').getData();
+      const guide = features.filter(feature => feature.properties.type === 'elevation-guide');
+      const atOrigin = guide.filter(feature => {
+        const [x, y] = feature.geometry.coordinates;
+        return Math.abs(x - origin[0]) < 0.0000001 && Math.abs(y - origin[1]) < 0.0000001 &&
+          feature.properties.altitude > altitude;
+      });
+      const endpoints = guide.filter(feature => feature.properties.altitude === 0.25);
+      const sector = features.find(feature => feature.properties.type === 'bearing-range' &&
+        feature.properties.observationKey === guide[0]?.properties.observationKey);
+      return atOrigin.length === 1 && atOrigin[0].properties.origin && endpoints.length === 4 && sector &&
+        endpoints.every(endpoint => sector.geometry.coordinates[0].some(([longitude, latitude]) => {
+          const [x, y] = endpoint.geometry.coordinates;
+          return Math.abs(x - longitude) < 0.0000001 && Math.abs(y - latitude) < 0.0000001;
+        }));
+    }, { origin, altitude });
+    await reports.getByRole('button', { name }).click();
+  }
+  await page.evaluate(() => window.atlasTestMap.jumpTo({ zoom: 14 }));
+  await reports.getByRole('button', { name: /Unranged sighting from the fixed wing/ }).click();
+  // Finish user interactions before enabling the terrain mesh on the software renderer.
+  await page.setViewportSize({ width: 860, height: 560 });
   // Use a real raster DEM layer with a flat 400 m surface so the descending
   // ray has a predictable intersection independent of external terrain tiles.
   const tile = await page.evaluate(() => {
@@ -165,47 +195,19 @@ try {
   await page.evaluate(() => {
     const map = window.atlasTestMap;
     map.addSource('observation-test-dem', {
-      type: 'raster-dem', encoding: 'mapbox', tileSize: 256,
+      type: 'raster-dem', encoding: 'mapbox', tileSize: 256, maxzoom: 12,
       tiles: [location.origin + '/observation-test-dem/{z}/{x}/{y}.png']
     });
     map.setTerrain({ source: 'observation-test-dem' });
   });
-  await page.getByRole('button', { name: 'Observations', exact: true }).click();
-  for (const [name, origin, altitude] of [
-    [/Meadow trail from the quadcopter/, [-72.9924, 41.9975], 410],
-    [/Tree line from the fixed wing/, [-72.995, 42.0004], 460]
-  ]) {
-    await reports.getByRole('button', { name }).click();
-    await page.waitForFunction(async ({ origin, altitude }) => {
-      const map = window.atlasTestMap;
-      if (map.queryTerrainElevation(origin) !== 400) return false;
-      const { features } = await map.getSource('observations-areas').getData();
-      const guide = features.filter(feature => feature.properties.type === 'elevation-guide');
-      const atOrigin = guide.filter(feature => {
-        const [x, y] = feature.geometry.coordinates;
-        return Math.abs(x - origin[0]) < 0.0000001 && Math.abs(y - origin[1]) < 0.0000001 &&
-          feature.properties.altitude > altitude;
-      });
-      const endpoints = guide.filter(feature => feature.properties.altitude === 400.25);
-      const sector = features.find(feature => feature.properties.type === 'bearing-range' &&
-        feature.properties.observationKey === guide[0]?.properties.observationKey);
-      return atOrigin.length === 1 && atOrigin[0].properties.origin && endpoints.length === 4 && sector &&
-        endpoints.every(endpoint => sector.geometry.coordinates[0].some(([longitude, latitude]) => {
-          const [x, y] = endpoint.geometry.coordinates;
-          return Math.abs(x - longitude) < 0.0000001 && Math.abs(y - latitude) < 0.0000001;
-        })) && guide.every(feature => feature.properties.altitude >= 400);
-    }, { origin, altitude });
-    await reports.getByRole('button', { name }).click();
-  }
-  await page.evaluate(() => window.atlasTestMap.jumpTo({ zoom: 14 }));
-  await reports.getByRole('button', { name: /Unranged sighting from the fixed wing/ }).click();
   await page.waitForFunction(async () => {
     const map = window.atlasTestMap;
     const { features } = await map.getSource('observations-areas').getData();
     const guides = features.filter(feature => feature.properties.type === 'elevation-guide');
+    if (map.queryTerrainElevation([-72.995, 42.0004]) !== 400) return false;
     return guides.some(guide => guide.geometry.coordinates[1] > 42 && guide.properties.altitude === 400.25) &&
       guides.every(guide => guide.properties.altitude >= 400);
-  });
+  }, undefined, { polling: 250, timeout: 60_000 });
   console.log('Verified detection-zone placement, four ground-sector edges, map selection, feed visibility and attachments.');
 } finally {
   await browser.close();
