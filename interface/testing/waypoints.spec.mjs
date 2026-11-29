@@ -36,6 +36,10 @@ try {
   await asset.click();
   await page.getByRole('button', { name: /Inspect Quadcopter/ }).click();
   const queue = page.getByRole('region', { name: 'Task queue' });
+  // Keep the same Tasks waiting while the browser checks reorder and cancellation.
+  // On slower machines a moving Asset can otherwise finish and advance the queue.
+  await page.getByRole('button', { name: 'Pause', exact: true }).click();
+  await page.getByText('Paused', { exact: true }).waitFor();
   const canvas = page.locator('.atlas-map canvas');
   const locations = [
     { x: 360, y: 270 },
@@ -54,23 +58,22 @@ try {
   }
 
   assert.equal(await queue.locator('li').count(), 3);
-  await queue.getByText('Running', { exact: true }).waitFor();
-  await queue.getByText('Queued', { exact: true }).first().waitFor();
+  await queue.getByText('Queued', { exact: true }).nth(2).waitFor();
 
   const assetId = (await readTask(page, taskIds[0])).assetId;
   assert.ok(assetId);
   const initial = await readQueue(page, assetId);
-  assert.deepEqual(initial.wanted, taskIds.slice(1));
-  assert.deepEqual(initial.queue, taskIds.slice(1));
+  assert.deepEqual(initial.wanted, taskIds);
+  assert.deepEqual(initial.queue, taskIds);
 
-  awaitingReorder = [taskIds[2], taskIds[1]];
+  awaitingReorder = [taskIds[0], taskIds[2], taskIds[1]];
   const reorder = page.waitForResponse(response =>
     response.url().endsWith('/assets/' + assetId + '/queue') &&
     response.request().method() === 'PUT' && response.ok()
   );
   await queue.getByRole('button', { name: 'Move Task 3 up' }).click();
   const reordered = await reorder;
-  assert.deepEqual(reordered.request().postDataJSON().queue, [taskIds[2], taskIds[1]]);
+  assert.deepEqual(reordered.request().postDataJSON().queue, awaitingReorder);
   const requested = await reordered.json();
   assert.equal(requested.awaitingAsset, true);
   await queue.getByText('Awaiting Asset', { exact: true }).waitFor();
@@ -83,7 +86,7 @@ try {
     });
     const body = await response.json();
     return body.queue.join() === expected.join() && body.awaitingAsset === false;
-  }, { assetId, expected: [taskIds[2], taskIds[1]], version: protocol.version });
+  }, { assetId, expected: [taskIds[0], taskIds[2], taskIds[1]], version: protocol.version });
   await queue.getByText('Awaiting Asset', { exact: true }).waitFor({state: 'detached'});
 
   const cancel = page.waitForResponse(response =>
@@ -102,7 +105,7 @@ try {
   await queue.locator('li').nth(2).waitFor({ state: 'detached' });
 
   const finalQueue = await readQueue(page, assetId);
-  assert.deepEqual(finalQueue.wanted, [taskIds[2]]);
+  assert.deepEqual(finalQueue.wanted, [taskIds[0], taskIds[2]]);
   const survivingTasks = [await readTask(page, taskIds[0]), await readTask(page, taskIds[2])];
   const markers = page.locator('.atlas-waypoint-marker');
   assert.equal(await queue.locator('li').count(), 2);
@@ -113,6 +116,8 @@ try {
     const labels = await queue.locator('li').nth(index).innerText();
     assert.ok(labels.includes(task.command.longitude.toFixed(5).replace('-', '')));
   }
+  await page.getByRole('button', { name: 'Resume', exact: true }).click();
+  await queue.getByText('Running', { exact: true }).waitFor();
   console.log('Verified Core Move To Tasks, running and queued states, reorder confirmation, cancellation, and synchronized map numbering.');
 } finally {
   // The Core run is isolated, but cancel known Tasks so a failed browser run
