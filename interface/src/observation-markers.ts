@@ -47,6 +47,7 @@ function observationAnchor(measurement: Measurement): Coordinates {
   if (measurement.type === 'point') return measurement;
   if (measurement.type !== 'bearing-range' || measurement.azimuth.error >= 180) return measurement.observer;
   const { observer, azimuth, range } = measurement;
+  if (Math.abs(observer.latitude) === 90) return observer;
   const [longitude, latitude] = geographicDestination(
     [observer.longitude, observer.latitude], range.value, azimuth.value
   );

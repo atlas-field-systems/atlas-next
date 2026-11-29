@@ -116,10 +116,16 @@ function elevationGuide(map: ViewportMap, row: Observation): FeatureCollection['
   });
 }
 
-export function ObservationShapes({ map, rows, focused, altitudeRevision }: {
+export function ObservationShapes({ map, rows: observations, focused, altitudeRevision }: {
   map: ViewportMap | null; rows: Observation[]; focused: readonly string[]; altitudeRevision: number;
 }) {
   const [cameraRevision, setCameraRevision] = useState(0);
+  const rows = useMemo(() => observations.filter(({ payload: { measurement } }) => {
+    if (measurement.type === 'area') return true;
+    const origin = measurement.type === 'point' ? measurement : measurement.observer;
+    // Ridgeline cannot compute offsets in a north-based direction from a pole.
+    return Math.abs(origin.latitude) < 90;
+  }), [observations]);
   const bearings = useMemo(() => rows.flatMap(row =>
     row.payload.measurement.type === 'bearing' ? [{ id: feedKey(row), measurement: row.payload.measurement }] : []
   ), [rows]);
