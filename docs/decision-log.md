@@ -249,6 +249,8 @@ hold the durable results; this log points to them.
 | D239 | 2026-11-29 | How does the Observation types work ship? | One spec issue, then tickets landed in order as PRs: Protocol records, Core storage and picture, thread history call, Simulator sensors and Scenarios | this log |
 | D240 | 2026-11-29 | How are Observation measurements and their times encoded? | The owner approved the five measurement forms in the #94 draft. The observer supplies observedAt as a UTC ISO string with millisecond precision, matching Core event timestamps. | #94 |
 | D241 | 2026-11-29 | Does #93 reject inverted ellipse axes, inverted altitude bands or self-crossing Areas? | Keep the approved schema for #93. Defer stricter geometry rules and the date-line and pole conventions they would require. | owner review of #93 |
+| D242 | 2026-11-29 | How do observer-relative measurements encode position error? | The observer carries latitude and longitude plus the same horizontal error circle or ellipse as a Point, in metres. Observer altitude and vertical error in metres are required. Supersedes the per-coordinate errors in D225. | owner review of #99 |
+| D243 | 2026-11-29 | How is Observation thread history addressed? | Limit thread IDs to 128 characters. Use one lookup by maker and thread ID. Land #94 through #97 together in #99 and close the tickets on merge. | owner review of #99 |
 
 ## Open questions
 

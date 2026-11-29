@@ -140,8 +140,9 @@ class SimulatedAsset:
     def observer_position(self):
         latitude, longitude, altitude = self.position
         return {
-            "latitude": {"value": latitude, "error": 0.001},
-            "longitude": {"value": longitude, "error": 0.002},
+            "latitude": latitude,
+            "longitude": longitude,
+            "horizontalError": {"type": "circle", "radius": 5},
             "altitude": {"value": altitude, "error": 1},
         }
 

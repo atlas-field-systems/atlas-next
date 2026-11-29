@@ -6,7 +6,7 @@ import { pointObservation } from '../testing/point-observation.ts';
 test('history orders a maker’s thread by observed time and keeps arrival order for ties', async t => {
   const core = await startTestCore(t);
   const gateway = await core.registerGateway();
-  const threadId = 'camera/1 + &';
+  const threadId = '🌐'.repeat(123) + '/ + &';
   async function register() {
     const { body } = await gateway.register({ description: { type: 'sensor', commands: [], reports: ['observation'], settings: [] } });
     assert.ok(isRecord(body) && typeof body.assetId === 'string');
@@ -27,12 +27,6 @@ test('history orders a maker’s thread by observed time and keeps arrival order
   await record(assetId, 'another', pointObservation.observedAt);
   const path = '/observations/history?' + new URLSearchParams({ assetId, threadId });
   assert.deepEqual(await core.commandInterface.send(path), { status: 200, body: [earlier, later, tied] });
-  const longThread = 'a'.repeat(20 * 1024);
-  const last = await record(assetId, longThread, pointObservation.observedAt);
-  const first = await record(assetId, longThread, '2026-01-01T00:00:00.000Z');
-  await record(await register(), longThread, pointObservation.observedAt);
-  assert.deepEqual(await core.commandInterface.send('/observations/' + last.observationId + '/history'),
-    { status: 200, body: [first, last] });
 });
 
 test('Plugin history uses the maker kind and rejects an ambiguous maker', async t => {
@@ -44,12 +38,6 @@ test('Plugin history uses the maker kind and rejects an ambiguous maker', async 
   const receipt = await core.client(core.apiKey, { pluginId }).send('/plugins/observations', payload);
   assert.equal(receipt.status, 201);
   assert.ok(isRecord(receipt.body));
-  const client = core.client(core.apiKey, { pluginId });
-  const unthreaded = await client.send('/plugins/observations', pointObservation);
-  assert.ok(isRecord(unthreaded.body) && typeof unthreaded.body.observationId === 'string');
-  assert.deepEqual(await core.commandInterface.send('/observations/' + unthreaded.body.observationId + '/history'),
-    { status: 200, body: [] });
-  assert.equal((await core.commandInterface.send('/observations/missing/history')).status, 404);
   const path = '/observations/history?threadId=series&';
   assert.deepEqual(await core.commandInterface.send(path + 'pluginId=' + pluginId),
     { status: 200, body: [{ ...receipt.body, pluginId, payload }] });
