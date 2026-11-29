@@ -1,3 +1,4 @@
+import type { Route } from '../http/routing.ts';
 import { randomUUID } from 'node:crypto';
 import { isObservation, validationErrors, type ObservationPayload } from '@atlas/protocol';
 
@@ -9,6 +10,21 @@ export class Observations {
   readonly records: ReadonlyMap<string, Observation> = this.stored;
   private readonly visible = new Map<string, Observation>();
   picture() { return Array.from(this.visible.values()); }
+
+  readonly historyRoute: Route = {
+    method: 'GET', path: /^\/observations\/history(?:\?(.*))?$/, handle: ({ reply }, [, query]) => {
+      const params = new URLSearchParams(query);
+      const asset = params.getAll('assetId');
+      const plugin = params.getAll('pluginId');
+      const thread = params.getAll('threadId');
+      if (asset.length + plugin.length !== 1 || !(asset[0] || plugin[0]) || thread.length !== 1 || !thread[0]) {
+        return reply(400, { error: 'Supply one assetId or pluginId and one threadId' });
+      }
+      const history = Array.from(this.stored.values()).filter(record =>
+        record.assetId === asset[0] && record.pluginId === plugin[0] && record.payload.threadId === thread[0]);
+      reply(200, history.sort((a, b) => a.payload.observedAt.localeCompare(b.payload.observedAt)));
+    }
+  };
 
   private readonly append: (event: object) => void;
 
