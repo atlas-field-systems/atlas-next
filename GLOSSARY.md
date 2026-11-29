@@ -149,8 +149,24 @@ The terminal app that is the gateway: it runs the gateway, shows its link to Cor
 _Avoid_: TUI (alone), gateway CLI
 
 **Observation**:
-Something an Asset sees, or a Plugin works out, and where. Records who made it. A link to an Object is optional. Never edited or deleted.
+Something an Asset sees, or a Plugin works out, and where. Carries the raw measurement and its error, not a worked-out shape, and when it was observed, and what was detected. Its type is one of Point, Bearing, Bearing + range, Range only or Area. Records who made it. A link to an Object is optional. Never edited or deleted.
 _Avoid_: detection, sighting, track
+
+**Observation thread**:
+The Observations one Asset labels with the same thread ID: its own record of one thing seen over time. Each Observation in it is still one moment.
+_Avoid_: sensor track, track (alone)
+
+**Track**:
+Data fusion's best estimate of one real-world thing, built from many Observations and other data.
+_Avoid_: target, contact, entity
+
+**Data fusion module**:
+The swappable part, from the separate fusion package, that Core runs in its process to take in Observations, Asset positions and terrain and put out Tracks. Exactly one per run. Not a Plugin.
+_Avoid_: tracker, fusion plugin, fusion engine
+
+**Data feed**:
+An outside data source, such as an API, that Core mirrors: Core holds its credentials and may cache its data. Not an Object.
+_Avoid_: stream, API object, live Object
 
 **Geo feature**:
 A point, line or area on the map.
