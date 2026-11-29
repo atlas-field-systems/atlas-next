@@ -11,6 +11,7 @@ from websockets.asyncio.server import serve
 from operator_client import FailedExpectation
 from runner import execute
 from scenario import hello, run
+from scenarios._tasks import expect_value, registered_asset
 from scenarios.photograph import photograph
 
 
@@ -75,6 +76,70 @@ def test_photograph_fails_and_cleans_up_when_gateway_receipt_is_withheld():
     asyncio.run(exercise())
 
 
+def test_ip_gateway_preserves_all_five_measurements():
+    observer = {
+        "latitude": {"value": 42, "error": 0.001},
+        "longitude": {"value": -73, "error": 0.002},
+        "altitude": {"value": 50, "error": 1},
+    }
+    bearing = {"observer": observer, "azimuth": {"value": 12, "error": 2}}
+    distance = {"value": 20, "error": 3}
+    measurements = [
+        {
+            "type": "point",
+            "latitude": 42,
+            "longitude": -73,
+            "horizontalError": {
+                "type": "ellipse",
+                "semiMajor": 5,
+                "semiMinor": 2,
+                "orientation": 30,
+            },
+        },
+        {"type": "bearing", **bearing, "elevation": {"value": -3, "error": 1}},
+        {"type": "bearing-range", **bearing, "range": distance},
+        {"type": "range", "observer": observer, "range": distance},
+        {
+            "type": "area",
+            "corners": [
+                {"latitude": 42, "longitude": -73},
+                {"latitude": 42, "longitude": -72},
+                {"latitude": 41, "longitude": -73},
+            ],
+            "altitudeBand": {"bottom": 10, "top": 20},
+        },
+    ]
+    records = [
+        {
+            "observedAt": "2026-11-29T12:00:00.123Z",
+            "detectedKind": "unknown",
+            "sensor": "other",
+            "threadId": measurement["type"],
+            "confidence": 0.75,
+            "measurement": measurement,
+        }
+        for measurement in measurements
+    ]
+
+    async def scenario(run):
+        async with registered_asset(run, "sensor") as (asset_id, client):
+            for record in records:
+                await client.observe(record)
+            await expect_value(
+                run.operator,
+                "/picture",
+                lambda p: {
+                    observation["payload"]["threadId"]: observation["payload"]
+                    for observation in p["observations"]
+                    if observation["assetId"] == asset_id
+                },
+                {record["threadId"]: record for record in records},
+                name="Core preserves every Observation sent over the IP Fieldlink",
+            )
+
+    asyncio.run(execute(scenario, {}))
+
+
 def test_invalid_observation_returns_each_reason():
     async def invalid(url, link, directory):
         async with connect(link) as socket:
@@ -84,7 +149,10 @@ def test_invalid_observation_returns_each_reason():
             await socket.send(json.dumps({"kind": "observation", "record": {}}))
             error = json.loads(await socket.recv())
             assert error["kind"] == "error"
-            assert len(error["record"]["reasons"]) == 3
+            assert set(error["record"]["reasons"]) == {
+                f"must have required property '{field}'"
+                for field in ("observedAt", "detectedKind", "sensor", "measurement")
+            }
             await socket.send(
                 json.dumps(
                     {
