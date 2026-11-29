@@ -247,6 +247,7 @@ hold the durable results; this log points to them.
 | D237 | 2026-11-29 | Can Plugins send every Observation type? | Yes, under the same rules, including the observer's position for observer-relative types (D225) | this log |
 | D238 | 2026-11-29 | Does this work include Simulator sensors for every Observation type? | Yes, with Scenarios checking each type end to end through Core | this log |
 | D239 | 2026-11-29 | How does the Observation types work ship? | One spec issue, then tickets landed in order as PRs: Protocol records, Core storage and picture, thread history call, Simulator sensors and Scenarios | this log |
+| D240 | 2026-11-29 | How are Observation measurements and their times encoded? | The owner approved the five measurement forms in the #94 draft. The observer supplies observedAt as a UTC ISO string with millisecond precision, matching Core event timestamps. | #94 |
 
 ## Open questions
 
