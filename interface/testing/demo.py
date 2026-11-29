@@ -98,25 +98,47 @@ async def main() -> None:
                     observer = asset.observer_position()
                     observer["latitude"] -= 0.0007
                     observer["longitude"] += -0.0008 if quad else 0.0008
-                    measurement = {
-                        "type": "bearing-range" if quad else "bearing",
+                    direction = {
                         "observer": observer,
                         "azimuth": {"value": 76 if quad else 254, "error": 7},
                         "elevation": {"value": -42 if quad else -31, "error": 4},
                     }
-                    if quad:
-                        measurement["range"] = {"value": 170, "error": 25}
-                    await asset.observe(
-                        {
-                            "observedAt": observation_timestamp(),
-                            "detectedKind": "unknown",
-                            "sensor": "camera",
-                            "description": "Meadow trail from the quadcopter"
+                    readings = [
+                        (
+                            "Meadow trail from the quadcopter"
                             if quad
                             else "Tree line from the fixed wing",
-                            "measurement": measurement,
-                        }
-                    )
+                            {
+                                "type": "bearing-range",
+                                **direction,
+                                "range": {
+                                    "value": 170 if quad else 240,
+                                    "error": 25 if quad else 40,
+                                },
+                            },
+                        )
+                    ]
+                    if not quad:
+                        readings.append(
+                            (
+                                "Unranged sighting from the fixed wing",
+                                {
+                                    "type": "bearing",
+                                    **direction,
+                                    "azimuth": {"value": 294, "error": 7},
+                                },
+                            )
+                        )
+                    for description, measurement in readings:
+                        await asset.observe(
+                            {
+                                "observedAt": observation_timestamp(),
+                                "detectedKind": "unknown",
+                                "sensor": "camera",
+                                "description": description,
+                                "measurement": measurement,
+                            }
+                        )
                 if kind == "quadcopter":
                     meadow = point_observation(
                         "Meadow", latitude + 0.0006, longitude, "camera"
