@@ -44,3 +44,19 @@ test('a schema-valid self-crossing Area still has a bounded marker', () => {
   assert.ok(longitude >= -73 && longitude <= -72.9899999);
   assert.ok(latitude >= 42 && latitude <= 42.01);
 });
+
+test('an antimeridian Area outline encloses its marker on either map copy', () => {
+  const corners = [[179.9, 10], [-179.7, 10], [-179.7, 11], [179.9, 11]]
+    .map(([longitude, latitude]) => ({ longitude, latitude }));
+  for (const ring of [corners, corners.slice(1).concat(corners[0])]) {
+    const outline = measurementGeometry({ type: 'area', corners: ring });
+    const longitudes = outline.coordinates[0].map(([longitude]) => longitude);
+    const west = Math.min(...longitudes);
+    const east = Math.max(...longitudes);
+    assert.ok(east - west < 0.5, 'the outline takes the short path across the date line');
+    assert.deepEqual(outline.coordinates[0].at(-1), outline.coordinates[0][0]);
+    const marker = areaCenter(ring);
+    assert.ok([marker.longitude, marker.longitude + 360, marker.longitude - 360]
+      .some(longitude => longitude > west && longitude < east));
+  }
+});
