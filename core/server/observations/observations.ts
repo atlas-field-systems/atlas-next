@@ -21,7 +21,7 @@ export class Observations {
         return reply(400, { error: 'Supply one assetId or pluginId and one threadId' });
       }
       const history = Array.from(this.stored.values()).filter(record =>
-        record.assetId === asset[0] && record.pluginId === plugin[0] && record.payload.threadId === thread[0]);
+        record.payload.threadId === thread[0] && (asset.length ? record.assetId === asset[0] : record.pluginId === plugin[0]));
       reply(200, history.sort((a, b) => a.payload.observedAt.localeCompare(b.payload.observedAt)));
     }
   };
