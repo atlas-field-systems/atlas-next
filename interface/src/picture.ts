@@ -69,13 +69,16 @@ function assetRows(value: unknown): Asset[] {
 }
 
 type Reading = { value: number; error: number };
-type Observer = { latitude: number; longitude: number };
+type HorizontalError =
+  | { type: 'circle'; radius: number }
+  | { type: 'ellipse'; semiMajor: number; semiMinor: number; orientation: number };
+type Observer = { latitude: number; longitude: number; horizontalError: HorizontalError };
 export const observationLabels = {
   point: 'Points', bearing: 'Bearing', 'bearing-range': 'Bearing + range', range: 'Range only', area: 'Area'
 } as const;
 export type ObservationType = keyof typeof observationLabels;
 type Measurement =
-  | { type: 'point'; latitude: number; longitude: number }
+  | ({ type: 'point' } & Observer)
   | { type: 'bearing'; observer: Observer; azimuth: Reading }
   | { type: 'bearing-range'; observer: Observer; azimuth: Reading; range: Reading }
   | { type: 'range'; observer: Observer; range: Reading }
@@ -116,6 +119,31 @@ interface PictureState {
   error?: string;
 }
 
+function pictureCollection<T>(key: string, parse: (value: unknown) => T[], id: (row: T) => string) {
+  const rows = new Map<string, T>();
+  let values: T[] = [];
+  function apply(changed: unknown, removed: unknown) {
+    const updates = parse(changed);
+    if (!Array.isArray(removed) || !removed.every((value: unknown) => typeof value === 'string'))
+      throw new Error('Invalid removed IDs for ' + key);
+    for (const row of updates) rows.set(id(row), row);
+    for (const id of removed) rows.delete(id);
+    values = [...rows.values()];
+  }
+  return {
+    snapshot(message: Record<string, unknown>, required = false) {
+      rows.clear();
+      apply(required ? message[key] : message[key] ?? [], []);
+    },
+    update(changed: Record<string, unknown>, removed: Record<string, unknown>) {
+      if (!(key in changed || key in removed)) return false;
+      apply(changed[key] ?? [], removed[key] ?? []);
+      return true;
+    },
+    get values() { return values; }
+  };
+}
+
 export function usePicture(): PictureState {
   const [state, setState] = useState<PictureState>({ assets: [], observations: [], geoFeatures: [], tasks: [], taskQueues: [], status: 'connecting' });
   useEffect(() => {
@@ -146,84 +174,34 @@ export function usePicture(): PictureState {
         url.searchParams.set('ticket', ticket.ticket);
         const stream = new WebSocket(url);
         socket = stream;
-        let current: Map<string, Asset> | undefined;
-        let assets: Asset[] = [];
-        const geo = new Map<string, GeoFeature>();
-        let geoFeatures: GeoFeature[] = [];
-        const taskMap = new Map<string, TaskRow>();
-        let tasks: TaskRow[] = [];
-        const queueMap = new Map<string, TaskQueue>();
-        let taskQueues: TaskQueue[] = [];
-        const reports = new Map<string, Observation>();
+        let initialized = false;
+        const assets = pictureCollection('assets', assetRows, row => row.assetId);
+        const geo = pictureCollection('geoFeatures', geoRows, row => row.featureId);
+        const tasks = pictureCollection('tasks', taskRows, row => row.task.taskId);
+        const queues = pictureCollection('taskQueues', queueRows, row => row.assetId);
+        const reports = pictureCollection('observations', observationRows, row => row.observationId);
+        const collections = [assets, geo, tasks, queues, reports];
         let observations: Observation[] = [];
         stream.onmessage = (event) => {
           if (controller.signal.aborted) return;
           try {
             const message: unknown = JSON.parse(String(event.data));
             if (!record(message)) throw new Error('Invalid Picture');
+            const previousReports = reports.values;
             if (message.type === 'picture') {
-              geo.clear();
-              for (const row of geoRows(message.geoFeatures ?? [])) geo.set(row.featureId, row);
-              geoFeatures = [...geo.values()];
-              taskMap.clear();
-              for (const row of taskRows(message.tasks ?? [])) taskMap.set(row.task.taskId, row);
-              tasks = [...taskMap.values()];
-              queueMap.clear();
-              for (const row of queueRows(message.taskQueues ?? [])) queueMap.set(row.assetId, row);
-              taskQueues = [...queueMap.values()];
-              reports.clear();
-              for (const row of observationRows(message.observations ?? [])) reports.set(row.observationId, row);
-              observations = [...reports.values()].sort((a, b) => b.payload.observedAt.localeCompare(a.payload.observedAt));
-              assets = assetRows(message.assets);
-              current = new Map(assets.map((asset) => [asset.assetId, asset]));
-            } else if (
-              current &&
-              message.type === 'pictureChange' &&
-              record(message.changed) &&
-              record(message.removed)
-            ) {
-              const geoChanged = 'geoFeatures' in message.changed || 'geoFeatures' in message.removed;
-              const assetsChanged = 'assets' in message.changed || 'assets' in message.removed;
-              const tasksChanged = 'tasks' in message.changed || 'tasks' in message.removed;
-              if (tasksChanged) {
-                for (const row of taskRows(message.changed.tasks ?? [])) taskMap.set(row.task.taskId, row);
-                const removed = message.removed.tasks ?? [];
-                if (!Array.isArray(removed) || !removed.every((id: unknown) => typeof id === 'string')) throw new Error('Invalid Task IDs');
-                for (const id of removed) taskMap.delete(id);
-                tasks = [...taskMap.values()];
+              for (const collection of collections) collection.snapshot(message, collection === assets);
+              initialized = true;
+            } else if (initialized && message.type === 'pictureChange' && record(message.changed) && record(message.removed)) {
+              let updated = false;
+              for (const collection of collections) {
+                if (collection.update(message.changed, message.removed)) updated = true;
               }
-              const queuesChanged = 'taskQueues' in message.changed || 'taskQueues' in message.removed;
-              if (queuesChanged) {
-                for (const row of queueRows(message.changed.taskQueues ?? [])) queueMap.set(row.assetId, row);
-                const removed = message.removed.taskQueues ?? [];
-                if (!Array.isArray(removed) || !removed.every((id: unknown) => typeof id === 'string')) throw new Error('Invalid Task queue IDs');
-                for (const id of removed) queueMap.delete(id);
-                taskQueues = [...queueMap.values()];
-              }
-              if (geoChanged) {
-                for (const row of geoRows(message.changed.geoFeatures ?? [])) geo.set(row.featureId, row);
-                const removed = message.removed.geoFeatures ?? [];
-                if (!Array.isArray(removed) || !removed.every(id => typeof id === 'string')) throw new Error('Invalid Geo feature IDs');
-                for (const id of removed) geo.delete(id);
-                geoFeatures = [...geo.values()];
-              }
-              if ('observations' in message.changed || 'observations' in message.removed) {
-                for (const row of observationRows(message.changed.observations ?? [])) reports.set(row.observationId, row);
-                const removed = message.removed.observations ?? [];
-                if (!Array.isArray(removed) || !removed.every(id => typeof id === 'string')) throw new Error('Invalid Observation IDs');
-                for (const id of removed) reports.delete(id);
-                observations = [...reports.values()].sort((a, b) => b.payload.observedAt.localeCompare(a.payload.observedAt));
-              } else if (!geoChanged && !tasksChanged && !queuesChanged && !assetsChanged) return;
-              if (assetsChanged) {
-                for (const asset of assetRows(message.changed.assets ?? [])) current.set(asset.assetId, asset);
-                const ids: unknown = message.removed.assets ?? [];
-                if (!Array.isArray(ids) || !ids.every((id: unknown) => typeof id === 'string'))
-                  throw new Error('Invalid Asset IDs');
-                for (const id of ids) current.delete(id);
-                assets = [...current.values()];
-              }
+              if (!updated) return;
             } else throw new Error('Expected a Picture snapshot');
-            setState({ status: 'connected', observations, geoFeatures, tasks, taskQueues, assets });
+            if (reports.values !== previousReports)
+              observations = [...reports.values].sort((a, b) => b.payload.observedAt.localeCompare(a.payload.observedAt));
+            setState({ status: 'connected', observations, assets: assets.values, geoFeatures: geo.values,
+              tasks: tasks.values, taskQueues: queues.values });
           } catch {
             stream.close();
           }

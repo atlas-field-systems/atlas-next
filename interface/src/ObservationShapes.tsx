@@ -4,11 +4,38 @@ import type { Map as ViewportMap, GeoJSONSource } from 'maplibre-gl';
 import type { FeatureCollection, Geometry, Position } from 'geojson';
 import type { Observation } from './picture';
 
-const colors = { bearing: '#e4c58a', 'bearing-range': '#9ed8c7', range: '#b6bcdf', area: '#a5bd91' };
+const colors = { point: '#e3cd94', bearing: '#e4c58a', 'bearing-range': '#9ed8c7', range: '#b6bcdf', area: '#a5bd91' };
 const sourceId = 'observations-areas';
 // Only bounds the drawing of a direction with no reported distance.
 const bearingDisplayMetres = 180;
 type Measurement = Observation['payload']['measurement'];
+
+function destination(origin: [number, number], metres: number, bearing: number): Position {
+  const [lon, lat] = geographicDestination(origin, metres, bearing);
+  // Keep shapes on the same copy of the map as their origin at the date line.
+  return [lon + 360 * Math.round((origin[0] - lon) / 360), lat];
+}
+
+type MeasuredPosition = Extract<Measurement, { type: 'point' }>;
+
+function horizontalFootprint({ latitude, longitude, horizontalError }: Omit<MeasuredPosition, 'type'>): Geometry | undefined {
+  const origin: [number, number] = [longitude, latitude];
+  const major = horizontalError.type === 'circle' ? horizontalError.radius : horizontalError.semiMajor;
+  const minor = horizontalError.type === 'circle' ? horizontalError.radius : horizontalError.semiMinor;
+  const orientation = horizontalError.type === 'ellipse' ? horizontalError.orientation : 0;
+  if (!major && !minor) return;
+  if (!major || !minor) {
+    const bearing = major ? orientation : orientation + 90;
+    const radius = major || minor;
+    return { type: 'LineString', coordinates: [destination(origin, radius, bearing), destination(origin, radius, bearing + 180)] };
+  }
+  const ring = Array.from({ length: 90 }, (_, step) => {
+    const angle = -step * Math.PI / 45;
+    const along = major * Math.cos(angle), across = minor * Math.sin(angle);
+    return destination(origin, Math.hypot(along, across), orientation + Math.atan2(across, along) * 180 / Math.PI);
+  });
+  return { type: 'Polygon', coordinates: [[...ring, ring[0]]] };
+}
 
 export function measurementGeometry(m: Exclude<Measurement, { type: 'point' }>): Geometry {
   if (m.type === 'area') {
@@ -22,9 +49,7 @@ export function measurementGeometry(m: Exclude<Measurement, { type: 'point' }>):
   const inner = 'range' in m ? Math.max(0, m.range.value - m.range.error) : 0;
 
   function at(radius: number, angle: number): Position {
-    const [lon, lat] = geographicDestination(origin, radius, angle);
-    // Keep a footprint crossing the date line on the observer's copy of the map.
-    return [lon + 360 * Math.round((origin[0] - lon) / 360), lat];
+    return destination(origin, radius, angle);
   }
   function arc(radius: number) {
     const steps = Math.ceil(2 * halfAngle / 4);
@@ -45,11 +70,19 @@ export function measurementGeometry(m: Exclude<Measurement, { type: 'point' }>):
 export function ObservationShapes({ map, rows }: { map: ViewportMap | null; rows: Observation[] }) {
   const data = useMemo<FeatureCollection>(() => ({
     type: 'FeatureCollection',
-    features: rows.flatMap(({ payload: { measurement }, observationId }) =>
-      measurement.type === 'point' ? [] : [{
-        type: 'Feature', id: observationId, geometry: measurementGeometry(measurement),
-        properties: { color: colors[measurement.type], type: measurement.type }
-      }])
+    features: rows.flatMap(({ payload: { measurement }, observationId }) => {
+      const properties = { color: colors[measurement.type], type: measurement.type };
+      const shapes: FeatureCollection['features'] = [];
+      if (measurement.type !== 'point')
+        shapes.push({ type: 'Feature', id: observationId, geometry: measurementGeometry(measurement), properties });
+      if (measurement.type !== 'area') {
+        // Show uncertainty around the observer separately from uncertainty in its measurement.
+        const geometry = horizontalFootprint(measurement.type === 'point' ? measurement : measurement.observer);
+        if (geometry) shapes.push({ type: 'Feature', id: observationId + ':position', geometry,
+          properties: { ...properties, type: 'position-error' } });
+      }
+      return shapes;
+    })
   }), [rows]);
   const latest = useRef(data);
   useEffect(() => {

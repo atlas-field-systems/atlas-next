@@ -102,12 +102,16 @@ try {
   await queue.locator('li').nth(2).waitFor({ state: 'detached' });
 
   const finalQueue = await readQueue(page, assetId);
-  assert.ok(!finalQueue.wanted.includes(taskIds[1]));
+  assert.deepEqual(finalQueue.wanted, [taskIds[2]]);
+  const survivingTasks = [await readTask(page, taskIds[0]), await readTask(page, taskIds[2])];
   const markers = page.locator('.atlas-waypoint-marker');
-  assert.equal(await markers.count(), await queue.locator('li').count());
-  const markerCircles = page.locator('.atlas-waypoint-marker circle');
-  for (let index = 0; index < await markerCircles.count(); index++) {
-    assert.equal(await markerCircles.nth(index).getAttribute('aria-label'), `Waypoint ${index + 1}`);
+  assert.equal(await queue.locator('li').count(), 2);
+  assert.equal(await markers.count(), 2);
+  assert.deepEqual(await markers.locator('circle').evaluateAll(circles =>
+    circles.map(circle => circle.getAttribute('aria-label'))), ['Waypoint 1', 'Waypoint 2']);
+  for (const [index, task] of survivingTasks.entries()) {
+    const labels = await queue.locator('li').nth(index).innerText();
+    assert.ok(labels.includes(task.command.longitude.toFixed(5).replace('-', '')));
   }
   console.log('Verified Core Move To Tasks, running and queued states, reorder confirmation, cancellation, and synchronized map numbering.');
 } finally {

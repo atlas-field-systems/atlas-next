@@ -59,7 +59,7 @@ function AuthGate() {
   if (state === 'checking' || state === 'reconnecting')
     return <main className="login-shell"><p role="status">{state === 'checking' ? 'Connecting to Core…' : 'Reconnecting to Core…'}</p></main>;
   if (state === 'login') return <Login next={nextPath()} onAuthenticated={() => setState('authenticated')} />;
-  return new URLSearchParams(location.search).has('symbols') ? <SymbolPreview /> :
+  return Boolean(import.meta.env.ATLAS_SIMULATION) && new URLSearchParams(location.search).has('symbols') ? <SymbolPreview /> :
     <App onSignOut={state === 'authenticated' ? () => signOut(nextPath()) : undefined} />;
 }
 
