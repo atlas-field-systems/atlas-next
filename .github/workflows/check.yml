@@ -57,6 +57,7 @@ jobs:
         shell: bash
         env:
           ATLAS_TEST_ARTIFACT_DIR: ${{ runner.temp }}/atlas-interface-tests
+          NO_COLOR: "1"
         run: |
           mkdir -p "$ATLAS_TEST_ARTIFACT_DIR"
           setsid uv run --locked --project simulations python interface/testing/demo.py \
