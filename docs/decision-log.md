@@ -251,6 +251,9 @@ hold the durable results; this log points to them.
 | D241 | 2026-11-29 | Does #93 reject inverted ellipse axes, inverted altitude bands or self-crossing Areas? | Keep the approved schema for #93. Defer stricter geometry rules and the date-line and pole conventions they would require. | owner review of #93 |
 | D242 | 2026-11-29 | How do observer-relative measurements encode position error? | The observer carries latitude and longitude plus the same horizontal error circle or ellipse as a Point, in metres. Observer altitude and vertical error in metres are required. Supersedes the per-coordinate errors in D225. | owner review of #99 |
 | D243 | 2026-11-29 | How is Observation thread history addressed? | Limit thread IDs to 128 characters. Use one lookup by maker and thread ID. Land #94 through #97 together in #99 and close the tickets on merge. | owner review of #99 |
+| D244 | 2026-11-29 | What is the layer from a gateway through its Fieldlinks to its Assets called? | (Owner) The edge layer. Replaces "tactical layer" from D21 and D178. Operational and strategic keep their names | `GLOSSARY.md`, ADR-0018 |
+| D245 | 2026-11-29 | How do the docs describe what Atlas is? | (Owner) "Atlas is civilian field-coordination software. One person in a field watches drones, rovers and sensors in one shared picture and sends them work." No list of missions | `AGENTS.md`, `GLOSSARY.md` |
+| D246 | 2026-11-29 | Does the Command Interface keep SIDC Kit symbols? | (Owner) Yes, unchanged. NATO map symbology is widely used by civilian organizations | this log |
 
 ## Open questions
 
