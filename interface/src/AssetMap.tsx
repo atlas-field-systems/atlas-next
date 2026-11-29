@@ -13,7 +13,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import '@ridgeline/map/style.css';
 import './map.css';
 import { ObservationShapes, observationAt } from './ObservationShapes';
-import { observationAnchor, observationColors, observationFeature, observationFeatureId, observationIcon, observationIconDefinition } from './observation-markers';
+import { altitudeAnchor, observationColors, observationFeature, observationFeatureId, observationIcon, observationIconDefinition } from './observation-markers';
 import { feedKey, type Observation, type ObservationType } from './picture';
 import { WaypointLayer, type TaskControls } from './WaypointLayer';
 import { createGeoEditor, type GeoEditor, type GeoFeature } from './geo-drawing';
@@ -214,7 +214,10 @@ export const AssetMap = forwardRef<AssetMapHandle, AssetMapProps>(function Asset
   const observationSelectRef = useRef(onObservationSelect);
   observationSelectRef.current = onObservationSelect;
   const altitudePositions = useMemo(() => [
-    ...observations.map(observationAnchor).filter(position => position.altitude !== undefined),
+    ...observations.flatMap(row => {
+      const anchor = altitudeAnchor(row);
+      return anchor ? [anchor] : [];
+    }),
     ...(showAircraft3d ? assets.flatMap(({ description, reports: { position } }) =>
       position && (description.type === 'quadcopter' || description.type === 'fixed-wing') ? [position] : []) : [])
   ], [assets, observations, showAircraft3d]);
