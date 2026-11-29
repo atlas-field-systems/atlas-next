@@ -14,7 +14,7 @@ export function pictureReader(contact: GatewayContact, picture: AssetPicture, ta
       assets: picture.assetViews().filter(row => visible(row.assetId)),
       tasks: tasks.list().filter(row => visible(row.task.assetId)),
       taskQueues: tasks.listQueues().filter(row => visible(row.assetId)),
-      observations: gatewayId ? [] : Array.from(observations.records.values()),
+      observations: gatewayId ? [] : observations.picture(),
       geoFeatures: gatewayId ? [] : Array.from(features.geoFeatures.values()),
       objects: gatewayId ? [] : Array.from(objects.objects.values())
     };
