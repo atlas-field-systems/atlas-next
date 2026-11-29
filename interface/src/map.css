@@ -1,0 +1,88 @@
+.atlas-map {
+  position: relative;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #303a34;
+}
+
+.atlas-map .maplibregl-canvas {
+  outline: none;
+}
+
+.atlas-map .rl-tooltip,
+.atlas-map .rl-picker,
+.atlas-map .rl-context {
+  z-index: 3;
+}
+
+.atlas-destination-pin {
+  position: absolute;
+  z-index: 3;
+  pointer-events: none;
+  width: 5px;
+  height: 5px;
+  background: #f5f2e9;
+  border: 2px solid #262b27;
+  box-sizing: content-box;
+  border-radius: 50%;
+  outline: 1px solid #f5f2e9;
+  transform: translate(-50%, -50%);
+}
+
+.observation-point {
+  width: 9px;
+  height: 9px;
+  background: #e3cd94;
+  border: 2px solid #32352d;
+  outline: 1px solid #e3cd94;
+  pointer-events: none;
+  border-radius: 50%;
+}
+
+.map-settings {
+  padding: 8px 12px 18px;
+}
+
+.map-settings fieldset {
+  margin: 0;
+  padding: 12px 0;
+  border: 0;
+  border-top: 1px solid var(--trim);
+}
+
+.map-settings legend {
+  padding: 0;
+  color: var(--quiet);
+  font-size: 11px;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
+.map-settings label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+}
+
+.map-settings input[type='radio'],
+.map-settings input[type='checkbox'] {
+  width: auto;
+  margin: 0;
+  accent-color: var(--ink);
+}
+
+.map-settings input[aria-label='Custom tile URL'] {
+  width: 100%;
+  margin: 7px 0 0;
+}
+
+.settings-signout {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--trim);
+  color: var(--warning);
+  text-align: left;
+}

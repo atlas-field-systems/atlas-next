@@ -1,0 +1,42 @@
+diff --git a/src/viewport.ts b/src/viewport.ts
+index 6e76297..dcda495 100644
+--- a/src/viewport.ts
++++ b/src/viewport.ts
+@@ -238,12 +238,14 @@ export function createViewport<P extends Properties = Properties>(options: Viewp
+     const marker = entityRuntime.marker(feature), key = feature.entity ? markerKey(feature, style) : undefined;
+     const record: NativeRecord<P> = { feature, style, markerKey: key };
+     native.stage(record); refreshStyleArrays();
++    const { _rl_label_offset: [offsetX, offsetY], _rl_label_stamp } = entityRuntime.labelProperties(feature.id, style.labelStyle);
+     return { record, source: {
+       type: 'Feature', id: feature.id,
+       geometry: feature.drawing ? shapeGeometry(feature.drawing.shape, true)
+         : marker.position ? { type: 'Point', coordinates: marker.position } : feature.geometry,
+       properties: {
+-        ...entityRuntime.labelProperties(feature.id, style.labelStyle),
++        // Vector tiles preserve scalar properties but stringify arrays.
++        _rl_offset_x: offsetX, _rl_offset_y: offsetY, _rl_label_stamp,
+         ...styleProperties(style),
+         _rl_id: sourceFeatureId(feature.id), _rl_feature_id: feature.id, ...(key ? { _rl_marker: key } : {}),
+         _rl_icon: style.icon && icons.has(style.icon) ? `rl:icon:${style.icon}` : '',
+@@ -365,7 +367,7 @@ export function createViewport<P extends Properties = Properties>(options: Viewp
+           'icon-opacity': ['case', ['any', ['boolean', ['feature-state', 'editing'], false], ['boolean', ['feature-state', 'model'], false]], 0, nativeExpressions.iconOpacity] } })),
+         { id: 'rl:labels', type: 'symbol', source: SOURCE, filter: ['!=', '_rl_hidden', true], layout: {
+           'symbol-sort-key': labelPriority(), 'text-field': ['get', '_rl_label'], 'text-font': fontExpression(native.styles()), 'text-size': ['get', '_rl_label_size'],
+-          'text-offset': ['get', '_rl_label_offset'], 'text-anchor': ['get', '_rl_label_anchor'], 'symbol-height-offset': ['get', '_rl_height'] }, paint: {
++          'text-offset': ['semiliteral', [['number', ['get', '_rl_offset_x']], ['number', ['get', '_rl_offset_y']]]], 'text-anchor': ['get', '_rl_label_anchor'], 'symbol-height-offset': ['get', '_rl_height'] }, paint: {
+           'text-opacity': ['case', ['boolean', ['feature-state', 'editing'], false], 0, ['==', ['coalesce', ['get', '_rl_label_stamp'], ''], ['coalesce', ['feature-state', 'labelStamp'], '']], 1, 0],
+           'text-color': nativeExpressions.labelColor, 'text-halo-color': ['get', '_rl_label_halo_color'], 'text-halo-width': ['get', '_rl_label_halo_width'] } },
+       ];
+diff --git a/tests/browser/workflow-selection.browser.ts b/tests/browser/workflow-selection.browser.ts
+index e256823..32b2b02 100644
+--- a/tests/browser/workflow-selection.browser.ts
++++ b/tests/browser/workflow-selection.browser.ts
+@@ -904,7 +904,7 @@ export const selectionWorkflowCases = {
+       await context.until(() => viewport.getEntityState('model')?.representation === 'model', 'model rectangle subject'); await idle(viewport);
+       const all = viewport.queryFeatures([{ x: 0, y: 0 }, { x: context.container.clientWidth, y: context.container.clientHeight }]);
+       check(all.features.some(feature => feature.id === 'model') && all.attachments.some(hit => hit.entityId === 'model' && hit.attachmentId === 'sphere'), 'Rectangle missed model or physical attachment representations');
+-      check(viewport.map.querySourceFeatures('rl:features').filter(feature => feature.properties?._rl_feature_id === 'model').every(feature => feature.properties._rl_label_offset[0] < -1), 'Configured model label did not clear the body on the left');
++      check(viewport.map.querySourceFeatures('rl:features').filter(feature => feature.properties?._rl_feature_id === 'model').every(feature => feature.properties._rl_offset_x < -1), 'Configured model label did not clear the body on the left');
+       check(!diagnostics.some(code => code === 'STYLE_FAILED' || code === 'ASSET_FAILED'), `Renderer diagnostics during presentation: ${diagnostics}`);
+     } finally { viewport.destroy(); }
+   },

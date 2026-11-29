@@ -170,7 +170,7 @@ An outside data source, such as an API, that Core mirrors: Core holds its creden
 _Avoid_: stream, API object, live Object
 
 **Geo feature**:
-A point, line or area on the map.
+A point, line or area on the map. Its optional name is shared across the Run.
 _Avoid_: place, location, shape, zone
 
 **Object**:

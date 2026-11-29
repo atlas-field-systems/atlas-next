@@ -1,0 +1,207 @@
+import { attachDrawing, type DrawingPosition } from '@ridgeline/map';
+import type { MapFeature, Viewport } from '@ridgeline/map';
+import { geoLabel, type GeoFeature, type GeoGeometry, type GeoKind, saveGeometry } from './geo-features';
+
+export type { GeoFeature, GeoGeometry, GeoKind } from './geo-features';
+
+export type GeoProperties = { name?: string; kind?: 'geo' | 'asset' };
+
+export interface GeoEditor {
+  start: (kind: GeoKind, name?: string, at?: DrawingPosition) => void;
+  edit: (id: string, name?: string) => void;
+  setName: (name: string) => void;
+  cancel: () => void;
+  finish: () => Promise<boolean>;
+  remove: (id: string) => void;
+  getState: () => { active: boolean; error?: string };
+  subscribe: (listener: () => void) => () => boolean;
+  sync: (features: readonly GeoFeature[]) => void;
+  destroy: () => void;
+}
+
+export function mapGeometry(geometry: GeoGeometry): MapFeature<GeoProperties>['geometry'] {
+  if (geometry.kind === 'point') {
+    const [point] = geometry.vertices;
+    return { type: 'Point', coordinates: [point.longitude, point.latitude] };
+  }
+  if (geometry.kind === 'line') {
+    return {
+      type: 'LineString',
+      coordinates: geometry.vertices.map(point => [point.longitude, point.latitude])
+    };
+  }
+  return {
+    type: 'Polygon',
+    coordinates: [[...geometry.vertices.map(point => [point.longitude, point.latitude]), [
+      geometry.vertices[0].longitude,
+      geometry.vertices[0].latitude
+    ]]]
+  };
+}
+
+function geoGeometry(feature: MapFeature<GeoProperties>): GeoGeometry | null {
+  const geometry = feature.geometry;
+  if (geometry.type === 'Point') {
+    return { kind: 'point', vertices: [{ longitude: geometry.coordinates[0], latitude: geometry.coordinates[1] }], name: feature.properties.name };
+  }
+  if (geometry.type === 'LineString') {
+    return { kind: 'line', vertices: geometry.coordinates.map(([longitude, latitude]) => ({ longitude, latitude })), name: feature.properties.name };
+  }
+  if (geometry.type === 'Polygon') {
+    const ring = geometry.coordinates[0] ?? [];
+    return { kind: 'area', vertices: ring.slice(0, -1).map(([longitude, latitude]) => ({ longitude, latitude })), name: feature.properties.name };
+  }
+  return null;
+}
+
+export function createGeoEditor(
+  viewport: Viewport<GeoProperties>,
+  persist: typeof saveGeometry,
+  onSaved: (id: string | null) => void
+): GeoEditor {
+  let name = '';
+  let error: string | undefined;
+  let state = { active: false, error };
+  let pointRelease: (() => void) | undefined;
+  let pointRequest: AbortController | undefined;
+  let latest: readonly GeoFeature[] = [];
+  let applied = new Map<string, GeoFeature>();
+  let tempId: string | undefined;
+  let submitting = false;
+  let disposed = false;
+  const listeners = new Set<() => void>();
+  const drawing = attachDrawing(viewport, {
+    tools: ['line', 'polygon'],
+    defaults: { color: '#a5bd91', fillColor: '#a5bd91', fillOpacity: 0.16, lineWidth: 2 },
+    createFeature() {
+      tempId = crypto.randomUUID();
+      return { id: tempId, properties: { kind: 'geo' as const } };
+    },
+    canEdit: feature => feature.properties.kind === 'geo',
+    async submit(change, signal) {
+      const id = change.before?.id ?? null;
+      const geometry = change.after && geoGeometry(change.after);
+      if (change.kind !== 'delete' && !geometry) return { accepted: false, reason: 'Unsupported geometry' };
+      if (geometry) {
+        if (name.trim()) geometry.name = name.trim();
+        else delete geometry.name;
+      }
+      submitting = true;
+      try {
+        const saved = await persist(id, geometry ?? null, signal);
+        if (!signal.aborted) onSaved(change.kind === 'delete' ? null : saved);
+        return { accepted: true };
+      } catch (problem) {
+        return { accepted: false, reason: problem instanceof Error ? problem.message : 'Save failed' };
+      } finally {
+        submitting = false;
+      }
+    }
+  });
+
+  function sync(features: readonly GeoFeature[]) {
+    latest = features;
+    if (submitting || drawing.getState().phase === 'pending' || disposed) return;
+    const next = new Map(features.map(row => [row.featureId, row]));
+    const changed = features.filter(row => applied.get(row.featureId) !== row);
+    const removed = [...applied.keys()].filter(id => !next.has(id));
+    applied = next;
+    if (changed.length) viewport.upsert(changed.map(row => ({
+      type: 'Feature', id: row.featureId, geometry: mapGeometry(row.geometry),
+      properties: { kind: 'geo', name: geoLabel(row) }
+    })));
+    if (removed.length) viewport.remove(removed);
+  }
+  function emit() {
+    if (disposed) return;
+    const draft = drawing.getState();
+    const active = !!pointRelease || draft.phase !== 'idle';
+    const message = error ?? draft.message ?? draft.validation;
+    if (active !== state.active || message !== state.error) {
+      state = { active, error: message };
+      listeners.forEach(listener => listener());
+    }
+  }
+  const unsubscribe = drawing.onChange(() => {
+    emit();
+    if (drawing.getState().phase === 'idle') {
+      // Acceptance inserts Ridgeline's temporary ID. Core assigns the shared ID.
+      const temporary = tempId;
+      tempId = undefined;
+      queueMicrotask(() => {
+        if (disposed) return;
+        if (temporary && viewport.getFeature(temporary)) viewport.remove([temporary]);
+        sync(latest);
+      });
+    }
+  });
+  function cancel() {
+    error = undefined;
+    pointRelease?.(); pointRelease = undefined;
+    pointRequest?.abort(); pointRequest = undefined;
+    drawing.cancel();
+    emit();
+  }
+  async function placePoint([longitude, latitude]: DrawingPosition) {
+    if (!pointRelease || pointRequest) return;
+    const controller = new AbortController();
+    pointRequest = controller;
+    try {
+      const saved = await persist(null, { kind: 'point', vertices: [{longitude, latitude}],
+        ...(name.trim() && { name: name.trim() }) }, controller.signal);
+      if (!controller.signal.aborted) { cancel(); onSaved(saved); }
+    } catch (problem) {
+      if (!controller.signal.aborted) error = problem instanceof Error ? problem.message : 'Save failed';
+    } finally {
+      if (pointRequest === controller) pointRequest = undefined;
+      emit();
+    }
+  }
+  const pointClick = (event: { lngLat: { lng: number; lat: number } }) => {
+    if (pointRelease) void placePoint([event.lngLat.lng, event.lngLat.lat]);
+  };
+  const escape = (event: KeyboardEvent) => { if (pointRelease && event.key === 'Escape') cancel(); };
+  viewport.map.on('click', pointClick);
+  viewport.container.addEventListener('keydown', escape);
+  return {
+    start(kind, requestedName, at) {
+      cancel();
+      name = requestedName ?? '';
+      if (kind === 'point') {
+        pointRelease = viewport.acquireInteraction('geo-point');
+        if (at) void placePoint(at);
+      } else {
+        drawing.start(kind === 'area' ? 'polygon' : 'line');
+        if (at) drawing.addPoint(at);
+      }
+      emit();
+    },
+    edit(id, requestedName) {
+      if (!viewport.getFeature(id)) return;
+      error = undefined;
+      name = requestedName ?? latest.find(row => row.featureId === id)?.geometry.name ?? '';
+      drawing.edit(id);
+    },
+    setName(value) { name = value; },
+    cancel,
+    finish: () => pointRelease || drawing.getState().phase === 'pending' ? Promise.resolve(false) : drawing.finish(),
+    remove(id) {
+      if (!viewport.getFeature(id)) return;
+      drawing.edit(id);
+      void drawing.delete();
+    },
+    getState: () => state,
+    subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
+    sync,
+    destroy() {
+      disposed = true;
+      pointRelease?.();
+      pointRequest?.abort();
+      viewport.container.removeEventListener('keydown', escape);
+      viewport.map.off('click', pointClick);
+      unsubscribe();
+      drawing.destroy();
+      listeners.clear();
+    }
+  };
+}

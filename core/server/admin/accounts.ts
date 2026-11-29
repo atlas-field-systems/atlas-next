@@ -35,6 +35,10 @@ export class Accounts {
     return this.open || Boolean(this.sessionAccount(session));
   }
 
+  logout(session: string) {
+    return this.sessions.delete(session);
+  }
+
   adminStatus(session: string | undefined) {
     if (this.open) return 200;
     const actor = this.sessionAccount(session);
@@ -116,9 +120,13 @@ export class Accounts {
 
 export function accountRoutes(accounts: Accounts): Route[] {
   return [{
-    method: 'POST', path: /^\/(?:login|accounts\/(?:create|remove|role|password))$/,
+    method: 'POST', path: /^\/(?:login|logout|accounts\/(?:create|remove|role|password))$/,
     handle({ req, withJson, requireKey, reply }, [path]) {
       const session = req.headers['x-atlas-session'];
+      if (path === '/logout') {
+        if (typeof session !== 'string' || !accounts.logout(session)) return reply(401, {});
+        return reply(200, {});
+      }
       return withJson(body => accounts.handle(path, body, typeof session === 'string' ? session : undefined, requireKey, reply));
     }
   }];

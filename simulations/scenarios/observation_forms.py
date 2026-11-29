@@ -39,20 +39,25 @@ def sample_forms(asset):
     ]
 
 
+async def report_forms(asset):
+    observed_at = observation_timestamp()
+    records = []
+    for measurement in sample_forms(asset):
+        record = {
+            "observedAt": observed_at,
+            "detectedKind": "unknown",
+            "sensor": "other",
+            "measurement": measurement,
+        }
+        records.append(record)
+        await asset.observe(record)
+    return records
+
+
 async def observation_forms(run):
     async with registered_asset(run, "sensor") as (asset_id, asset):
         asset.position = (42, -73, 50)
-        observed_at = observation_timestamp()
-        records = []
-        for measurement in sample_forms(asset):
-            record = {
-                "observedAt": observed_at,
-                "detectedKind": "unknown",
-                "sensor": "other",
-                "measurement": measurement,
-            }
-            records.append(record)
-            await asset.observe(record)
+        records = await report_forms(asset)
         await expect_value(
             run.operator,
             "/picture",

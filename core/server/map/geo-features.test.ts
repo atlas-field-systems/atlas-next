@@ -21,7 +21,7 @@ test('clients and gateways share geo features and preserve each change in order'
     });
   }
   const point = { kind: 'point', vertices: [{ latitude: 30, longitude: 50 }] };
-  const line = { kind: 'line', vertices: [...point.vertices, { latitude: 31, longitude: 50 }] };
+  const line = { name: 'Meadow boundary', kind: 'line', vertices: [...point.vertices, { latitude: 31, longitude: 50 }] };
   assert.equal((await call(client, 'POST', '/geo-features', { ...point, vertices: line.vertices })).status, 400);
   const expected: object[] = [];
   for (const [creator, editor] of [[core.apiKey, client], [client, core.apiKey]]) {
