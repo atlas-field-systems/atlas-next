@@ -92,13 +92,7 @@ test('an elevation band that crosses level keeps the full range as the far edge'
   close(groundRange(measurement).outer, 110);
 });
 
-test('a range with no elevation uses the observer height above terrain and its altitude error', () => {
-  const measurement = { type: 'range', observer: { ...observer, altitude: { value: 900, error: 5 } },
-    range: { value: 500, error: 20 } };
-  const ground = groundRange(measurement, 300);
-  close(ground.middle, 400);
-  close(ground.inner, Math.sqrt(480 ** 2 - 305 ** 2));
-  close(ground.outer, Math.sqrt(520 ** 2 - 295 ** 2));
-  assert.deepEqual(groundRange(measurement), { inner: 480, middle: 500, outer: 520 },
-    'without terrain the range stands in for the ground distance');
+test('a range with no elevation stands in for the ground distance until Core works out the area', () => {
+  const measurement = { type: 'range', observer, range: { value: 500, error: 20 } };
+  assert.deepEqual(groundRange(measurement), { inner: 480, middle: 500, outer: 520 });
 });

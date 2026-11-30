@@ -68,13 +68,12 @@ export function destination(origin: [number, number], metres: number, bearing: n
 type RangedMeasurement = Extract<Measurement, { type: 'bearing-range' | 'range' }>;
 
 /**
- * Range is the straight-line distance from the observer (D260). The map draws
- * the distance over the ground: from the elevation angle when one is reported,
- * otherwise from the observer's height above the terrain. Range, elevation and
- * observer altitude errors all widen the band (D261). With neither, the range
- * stands in for the ground distance.
+ * Range is the straight-line distance from the observer (D260). With a
+ * reported elevation the map draws the distance over the ground, widened by
+ * the range and elevation errors (D261). Without one, the range stands in for
+ * the ground distance. A stopgap until Core works out the area (#115).
  */
-export function groundRange(m: RangedMeasurement, observerHeight?: number) {
+export function groundRange(m: RangedMeasurement) {
   const { value, error } = m.range;
   const near = Math.max(0, value - error), far = value + error;
   const elevation = 'elevation' in m ? m.elevation : undefined;
@@ -85,17 +84,10 @@ export function groundRange(m: RangedMeasurement, observerHeight?: number) {
     const steep = Math.min(Math.cos(low), Math.cos(high));
     return { inner: near * steep, middle: value * Math.cos(radians(elevation.value)), outer: far * level };
   }
-  if (observerHeight === undefined) return { inner: near, middle: value, outer: far };
-  const height = Math.abs(observerHeight), heightError = m.observer.altitude.error;
-  const across = (slant: number, drop: number) => Math.sqrt(Math.max(0, slant * slant - drop * drop));
-  return {
-    inner: across(near, height + heightError),
-    middle: across(value, height),
-    outer: across(far, Math.max(0, height - heightError))
-  };
+  return { inner: near, middle: value, outer: far };
 }
 
-export function measurementGeometry(m: Exclude<Measurement, { type: 'point' | 'bearing' }>, observerHeight?: number): Geometry {
+export function measurementGeometry(m: Exclude<Measurement, { type: 'point' | 'bearing' }>): Geometry {
   if (m.type === 'area') {
     const origin = m.corners[0].longitude;
     const ring = m.corners.map(point => [longitudeNear(point.longitude, origin), point.latitude]);
@@ -104,7 +96,7 @@ export function measurementGeometry(m: Exclude<Measurement, { type: 'point' | 'b
   const origin: [number, number] = [m.observer.longitude, m.observer.latitude];
   const halfAngle = 'azimuth' in m ? Math.min(180, m.azimuth.error) : 180;
   const start = ('azimuth' in m ? m.azimuth.value : 0) - halfAngle;
-  const { inner, outer } = groundRange(m, observerHeight);
+  const { inner, outer } = groundRange(m);
 
   function at(radius: number, angle: number): Position {
     return destination(origin, radius, angle);
@@ -136,9 +128,9 @@ export function elevationGeometry(measurement: DirectionalMeasurement, {
   const origin: [number, number] = [observer.longitude, observer.latitude];
   const groundAt = (position: [number, number]) => terrain?.(position) ?? null;
   if (measurement.type === 'bearing-range') {
-    const observerGround = groundAt(origin);
-    if (altitude <= (observerGround ?? 0)) return [];
-    const { inner, outer } = groundRange(measurement, observerGround === null ? undefined : altitude - observerGround);
+    const observerGround = groundAt(origin) ?? 0;
+    if (altitude <= observerGround) return [];
+    const { inner, outer } = groundRange(measurement);
     const radii = new Set([inner, outer]);
     const bearings = new Set([azimuth.value - azimuth.error, azimuth.value + azimuth.error]);
     const guide: ElevationFeature[] = [{
