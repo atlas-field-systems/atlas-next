@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
-import { AssetMap, assetSymbolUrl, type AssetMapHandle } from './AssetMap';
+import { AssetMap, type AssetMapHandle } from './AssetMap';
+import { assetSymbolUrl } from './asset-symbols';
 import { type ObservationType, assetName, feedKey, usePicture, type Asset } from './picture';
 
 import { useTaskQueue, type TaskControls } from './task-queue';
@@ -259,7 +260,6 @@ export default function App({ onSignOut }: { onSignOut?: () => void }) {
           ref={map}
           assets={assets}
           waypoints={taskQueue.controls}
-          selectionTreatment={preferences.selectionTreatment}
           selectedAssetId={selectedId}
           onSelect={id => { select(id); setObservation(null); if (id) setGeoId(null); }}
           onOpenAsset={inspect}
