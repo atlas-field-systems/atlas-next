@@ -126,7 +126,7 @@ The local scale at the edge: one gateway, its Fieldlinks and the Assets they rea
 _Avoid_: tactical layer
 
 **Administrative data**:
-What carries over between runs: accounts and API keys.
+What carries over between runs: accounts, API keys and the operating area.
 _Avoid_: config, settings
 
 **Account**:
@@ -173,8 +173,12 @@ The swappable part, from the separate fusion package, that Core runs in its proc
 _Avoid_: tracker, fusion plugin, fusion engine
 
 **Data feed**:
-An outside data source, such as an API, that Core mirrors: Core holds its credentials and may cache its data. Not an Object.
+An outside data source Core serves to the rest of Atlas: either an API Core mirrors, or a dataset an Admin downloads by hand, such as state terrain. Core holds any credentials and caches the data. Not an Object.
 _Avoid_: stream, API object, live Object
+
+**Operating area**:
+The one area an Admin tells Core to prepare map data for before going into the field. Core keeps that area's data at full detail.
+_Avoid_: AO, region, zone
 
 **Geo feature**:
 A point, line or area on the map. Its optional name is shared across the Run.
