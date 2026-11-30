@@ -32,7 +32,7 @@ export function unavailable(error: unknown) {
 }
 
 // Keep a failed transfer at the front until Core answers or its run changes.
-export function outbox(currentRun: () => string | undefined, ready: () => Promise<void>,
+export function outbox(currentRun: () => string | undefined, ready: () => Promise<string>,
   recover: (run: string) => Promise<void>) {
   let tail = Promise.resolve();
   return function enqueue<T>(send: (run: string, key: string) => Promise<T>): Promise<T> {
@@ -41,8 +41,7 @@ export function outbox(currentRun: () => string | undefined, ready: () => Promis
     const result = tail.then(async () => {
       while (run && run === currentRun()) {
         try {
-          await ready();
-          if (run !== currentRun()) break;
+          if (await ready() !== run || run !== currentRun()) break;
           const value = await send(run, key);
           if (run !== currentRun()) break;
           return value;

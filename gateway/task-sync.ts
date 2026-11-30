@@ -75,21 +75,26 @@ function gatewayPicture() {
   return { apply, get };
 }
 
-export function taskSync(coreUrl: string, headers: () => Record<string, string>, contact: (online: boolean) => void,
+export function taskSync(coreUrl: string, headers: () => Record<string, string> | undefined, contact: (online: boolean) => void,
   unknownGateway: (registeredGatewayId: string) => Promise<void>) {
   const listeners = new Map<string, (state: AssetState) => void>();
-  let events: WebSocket;
+  let events: WebSocket | undefined;
   let picture = gatewayPicture();
   let closed = false;
   let retry: NodeJS.Timeout | undefined;
+  function reconnect() {
+    if (!closed) retry = setTimeout(listen, 500).unref();
+  }
   function listen() {
     const requestHeaders = headers();
-    events = new WebSocket(new URL('/events?stream=picture', coreUrl), {
+    if (!requestHeaders) return reconnect();
+    const socket = new WebSocket(new URL('/events?stream=picture', coreUrl), {
       headers: requestHeaders, maxPayload: 0, handshakeTimeout: 10000
     });
+    events = socket;
     let heartbeat: NodeJS.Timeout | undefined;
     let answered = true;
-    events.on('unexpected-response', async (_request, response) => {
+    socket.on('unexpected-response', async (_request, response) => {
       try {
         const registeredGatewayId = requestHeaders['atlas-gateway-id'];
         if (registeredGatewayId && response.statusCode === 404 && isUnknownGateway(await json(response))) {
@@ -99,26 +104,27 @@ export function taskSync(coreUrl: string, headers: () => Record<string, string>,
         console.error('Core event reconnect failed', error);
       } finally {
         response.destroy();
-        events.terminate();
+        socket.terminate();
       }
     });
-    events.on('open', () => {
+    socket.on('open', () => {
       heartbeat = setInterval(() => {
-        if (!answered) return events.terminate();
+        if (!answered) return socket.terminate();
         answered = false;
-        events.ping();
+        socket.ping();
       }, heartbeatMs).unref();
       contact(true);
     });
-    events.on('pong', () => { answered = true; });
-    events.on('error', () => events.terminate());
-    events.on('close', () => {
+    socket.on('pong', () => { answered = true; });
+    socket.on('error', () => socket.terminate());
+    socket.on('close', () => {
+      events = undefined;
       clearInterval(heartbeat);
       picture = gatewayPicture();
       contact(false);
-      if (!closed) retry = setTimeout(listen, 500).unref();
+      reconnect();
     });
-    events.on('message', data => {
+    socket.on('message', data => {
       try {
         const frame: unknown = JSON.parse(data.toString());
         if (!isObject(frame) || (frame.type !== 'picture' && frame.type !== 'pictureChange')) {
@@ -135,7 +141,7 @@ export function taskSync(coreUrl: string, headers: () => Record<string, string>,
         }
       } catch (error) {
         console.error('Could not synchronize Asset', error);
-        events.terminate();
+        socket.terminate();
       }
     });
   }
@@ -154,6 +160,6 @@ export function taskSync(coreUrl: string, headers: () => Record<string, string>,
   return { subscribe, close() {
     closed = true;
     clearTimeout(retry);
-    events.terminate();
+    events?.terminate();
   } };
 }

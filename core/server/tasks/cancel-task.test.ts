@@ -32,3 +32,28 @@ for (const state of ['pending', 'queued', 'running']) {
     assert.equal((await gateway.send(reports, { state: 'failed', reason: 'late' })).status, 409);
   });
 }
+
+test('A cancellation request follows Task progress until the Asset reports an outcome', async t => {
+  const core = await startTestCore(t);
+  const gateway = await core.registerGateway();
+  const operator = core.commandInterface;
+  const { body: asset } = await gateway.register({ description: { type: 'quadcopter', commands: ['land'], reports: [], settings: [] } });
+  assert.ok(asset && typeof asset === 'object' && 'assetId' in asset);
+  const { assetId } = asset;
+  const command = { name: 'land' };
+  const { body: task } = await operator.send('/tasks', { assetId, command });
+  assert.ok(task && typeof task === 'object' && 'taskId' in task);
+  const { taskId } = task;
+  const path = '/tasks/' + taskId;
+
+  assert.equal((await operator.send(path + '/cancel', {})).status, 202);
+  assert.equal((await gateway.send('/assets/' + assetId + '/queue/reports', { queue: [taskId] })).status, 200);
+  assert.deepEqual((await operator.send(path)).body,
+    { task: { taskId, assetId, command, state: 'queued' }, requests: { cancelRequested: true } });
+  assert.equal((await gateway.send(path + '/reports', { state: 'running' })).status, 200);
+  assert.deepEqual((await operator.send(path)).body,
+    { task: { taskId, assetId, command, state: 'running' }, requests: { cancelRequested: true } });
+  assert.equal((await gateway.send(path + '/reports', { state: 'done' })).status, 200);
+  assert.deepEqual((await operator.send(path)).body,
+    { task: { taskId, assetId, command, state: 'done' }, requests: {} });
+});

@@ -28,3 +28,4 @@ Commit as `the-Drunken-coder` with `183743141+the-Drunken-coder@users.noreply.gi
 - Use `gh` for GitHub issues. Read `docs/agents/issue-tracker.md`.
 - For triage labels, read `docs/agents/triage-labels.md`.
 - For glossary and ADR conventions, read `docs/agents/domain.md`.
+- For lifecycle ownership and transitions, see [Atlas state machines](docs/state-machines.md).
