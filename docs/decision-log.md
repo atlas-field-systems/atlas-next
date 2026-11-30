@@ -267,6 +267,8 @@ hold the durable results; this log points to them.
 | D257 | 2026-11-29 | Does the map draw observer-position uncertainty? | (Owner) No. Only bearing, elevation and range uncertainty are drawn. The Protocol still carries observer error (D242) | this log |
 | D258 | 2026-11-29 | How long is a Bearing guide with no range? | (Owner) Open-ended, with no fixed display length. It spans a fixed width on screen and extends across the view on hover or selection. Replaces the 180 m display length in #90. Elevation stays optional (D227) | #90 |
 | D259 | 2026-11-29 | Which Ridgeline drawing tools does the Command Interface offer? | (Owner) All of them: point, line, area, circle, rectangle and arrow, with snapping, undo and redo, and live measurements. Core saves ordinary point, line and area geometry, so no Protocol change | this log |
+| D260 | 2026-11-30 | Is a Bearing + range or Range only `range` the straight-line distance or the distance over the ground? | (Owner) Straight-line. From a UAV in the air pointing down, it is the distance along the line of sight to the target. The map works out the ground distance from the elevation angle, or from the observer's height above terrain when there is no elevation | `GLOSSARY.md` |
+| D261 | 2026-11-30 | Does the map draw vertical uncertainty? | (Owner) Yes. Vertical error changes where on the ground the thing could be: someone on a hillside at an altitude ± 5 ft could be that far up or down the slope. Elevation, range and observer altitude errors widen range sectors and rings. Point altitude error and Area altitude bands also narrow the ground area to the terrain inside the band | this log |
 
 ## Open questions
 
@@ -274,5 +276,3 @@ hold the durable results; this log points to them.
 | --- | --- | --- |
 | Q151 | Should larger CI runs use faster-than-real time (D153)? Needs a fake clock in Core and the gateway | Nothing yet |
 | Q166 | (Owner, future) Tracks: a typed entity, like Assets and geo features. What is a track, and are Observations still entities? Partly settled by D195 to D197 | Nothing yet |
-| Q260 | Is a Bearing + range `range` the slant distance along the line of sight or the distance over the ground? The map treats it as ground distance and ignores elevation when placing the sector. Protocol does not say | Correct sector placement for steep camera angles |
-| Q261 | Should the map draw vertical uncertainty: a Point's altitude error and an Area's optional altitude band? Today it draws the reported altitude only | Nothing yet |

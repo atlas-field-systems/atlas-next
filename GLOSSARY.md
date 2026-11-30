@@ -156,6 +156,10 @@ _Avoid_: TUI (alone), gateway CLI
 Something an Asset sees, or a Plugin works out, and where. Carries the raw measurement and its error, not a worked-out shape, and when it was observed, and what was detected. Its type is one of Point, Bearing, Bearing + range, Range only or Area. Records who made it. A link to an Object is optional. Never edited or deleted.
 _Avoid_: detection, sighting, track
 
+**Range**:
+In a Bearing + range or Range only Observation, the straight-line distance in metres from the observer to the thing detected, not the distance over the ground. From an aircraft looking down, it runs along the line of sight (D260).
+_Avoid_: ground range, distance (alone)
+
 **Observation thread**:
 The Observations one Asset or Plugin labels with the same thread ID during a Run. Each maker has its own threads, even when two makers use the same ID. Each Observation records one moment.
 _Avoid_: sensor track, track (alone)

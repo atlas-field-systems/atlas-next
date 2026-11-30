@@ -13,7 +13,7 @@ import { basemapFor, type BasemapPreference } from './basemap';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import '@ridgeline/map/style.css';
 import './map.css';
-import { ObservationShapes, observationAt } from './ObservationShapes';
+import { ObservationShapes, observationAt, observerHeight } from './ObservationShapes';
 import { altitudeAnchor, observationColors, observationFeature, observationFeatureId, observationIcon, observationIconDefinition } from './observation-markers';
 import { feedKey, type Observation, type ObservationType } from './picture';
 import { WaypointLayer, type TaskControls } from './WaypointLayer';
@@ -419,8 +419,9 @@ export const AssetMap = forwardRef<AssetMapHandle, AssetMapProps>(function Asset
   }, [assets, selectedAssetId, hoveredId, attentionIds, showAssetLabels, showAircraft3d, cameraTerrainVisibility, selectedCameraRange, altitudeRevision]);
 
   const observationFeatures = useMemo(() => observations.map(row => observationFeature(row,
-    focusedObservations.includes(feedKey(row)) || hoveredId === observationFeatureId(row)
-  )), [observations, focusedObservations, hoveredId, altitudeRevision]);
+    focusedObservations.includes(feedKey(row)) || hoveredId === observationFeatureId(row),
+    map ? observer => observerHeight(map, observer) : undefined
+  )), [map, observations, focusedObservations, hoveredId, altitudeRevision]);
   useEffect(() => {
     const viewport = viewportRef.current;
     if (!viewport) return;
