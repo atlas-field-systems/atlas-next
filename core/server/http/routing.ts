@@ -66,7 +66,7 @@ export function dispatch(routes: Route[], authenticate: (header?: string) => str
   const registrations = new Map<string, Result>();
   const inFlight = new Map<string, Promise<Result>>();
   function diagnose(message: string) {
-    try { diagnostic(message); } catch { /* Diagnostics are best effort. */ }
+    try { diagnostic(message); } catch { /* Still send the error response or close the stream. */ }
   }
   return async (req, res) => {
     const reply: Reply = (status, body) => {

@@ -131,7 +131,7 @@ def test_contact_expires_within_one_tolerance_after_last_pong(tmp_path):
             )
             socket.transport.pause_reading()
             try:
-                # Allow Core a little time to publish the gateway's contact event.
+                # Allow 700 ms beyond the gateway's tolerance for Core to receive the report and update the Picture.
                 await expect_value(
                     operator,
                     "/picture",
