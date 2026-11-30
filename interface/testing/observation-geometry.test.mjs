@@ -30,6 +30,15 @@ for (const [name, azimuth, range] of [
   });
 }
 
+test('bearing + range guides stop where a ridge blocks the line of sight', () => {
+  const measurement = { type: 'bearing-range', observer, azimuth: { value: 90, error: 7 }, range: { value: 170, error: 25 }, elevation };
+  const ridgeEast = observer.longitude + 0.0008;
+  const ridge = ([longitude]) => longitude > observer.longitude + 0.0005 && longitude < ridgeEast ? 600 : 400;
+  const points = elevationGeometry(measurement, { altitude: 480, metresPerPixel: 2, key: 'ridge', terrain: ridge });
+  assert.ok(points.length > 1, 'the guide starts at the observer');
+  assert.ok(points.every(point => point.geometry.coordinates[0] < ridgeEast), 'no guide point resumes beyond the ridge');
+});
+
 test('descending bearing guides terminate at the surface without continuing underground', () => {
   const measurement = { type: 'bearing', observer, azimuth: { value: 294, error: 7 }, elevation };
   const points = elevationGeometry(measurement, { altitude: 480, metresPerPixel: 3, key: 'sighting', terrain });
