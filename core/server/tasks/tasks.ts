@@ -3,27 +3,8 @@ import type { GatewayId } from '../assets/contact.ts';
 import type { Route } from '../http/routing.ts';
 import { randomUUID } from 'node:crypto';
 import { validate } from '@atlas/protocol';
+import { isWaiting, readProgress, transitionTask, type Task } from './task-lifecycle.ts';
 
-const states = ['pending', 'queued', 'running', 'done', 'failed', 'cancelled'] as const;
-type State = typeof states[number];
-
-function isState(value: unknown): value is State {
-  return states.some(state => state === value);
-}
-function finished(state: State) {
-  return state === 'done' || state === 'failed' || state === 'cancelled';
-}
-function waiting(state: State) {
-  return state === 'pending' || state === 'queued';
-}
-interface Task {
-  taskId: string;
-  assetId: string;
-  command: object;
-  state: State;
-  reason?: string;
-  cancelRequested?: true;
-}
 // `wanted` is the wanted order: every waiting Task, sent whole to the gateway. `reported` is the
 // order the Asset holds, kept exactly as its gateway last reported it (ADR-0006, ADR-0019).
 interface Queue {
@@ -82,8 +63,8 @@ export class Tasks {
   }
 
   private isWaiting(id: string) {
-    const state = this.tasks.get(id)?.state;
-    return state !== undefined && waiting(state);
+    const task = this.tasks.get(id);
+    return task !== undefined && isWaiting(task);
   }
 
   // Reads a Task queue record, `{ queue }` or the whole `{ assetId, queue }`, naming only this Asset's Tasks.
@@ -176,8 +157,6 @@ export class Tasks {
     this.queue(assetId, reply);
   }
 
-  // A pending Task becomes queued once the Asset reports holding it. A Task the Asset later
-  // leaves out stays queued and shows only as a difference: Task state never moves backward.
   reportQueue(assetId: string, gatewayId: GatewayId, body: unknown, reply: Reply) {
     if (!this.picture.get(assetId)) return reply(404, {});
     if (this.picture.gatewayFor(assetId) !== gatewayId) return reply(403, {});
@@ -185,7 +164,8 @@ export class Tasks {
     if (!reported) return;
     const queued = reported.flatMap((id): Task[] => {
       const task = this.tasks.get(id);
-      return task?.state === 'pending' ? [{ ...task, state: 'queued' }] : [];
+      const next = task && transitionTask(task, { kind: 'queueReported' });
+      return next && next !== task ? [next] : [];
     });
     this.commit(assetId, queued, { reported });
     this.queue(assetId, reply);
@@ -211,8 +191,9 @@ export class Tasks {
     if (!task) return reply(404, {});
     if (!body || typeof body !== 'object' || Array.isArray(body) || 'taskId' in body ||
         validate('cancel', { taskId: id, ...body }).length) return reply(400, {});
-    if (finished(task.state)) return reply(409, { error: 'Task is already finished' });
-    this.commit(task.assetId, [{ ...task, cancelRequested: true }]);
+    const next = transitionTask(task, { kind: 'cancelRequested' });
+    if (!next) return reply(409, { error: 'Task is already finished' });
+    if (next !== task) this.commit(task.assetId, [next]);
     reply(202, {});
   }
 
@@ -220,17 +201,13 @@ export class Tasks {
     const task = this.tasks.get(id);
     if (!task) return reply(404, {});
     if (this.picture.gatewayFor(task.assetId) !== gatewayId) return reply(403, {});
-    if (!body || typeof body !== 'object' || 'taskId' in body ||
-        validate('taskStateReport', { taskId: id, ...body }).length || !('state' in body) || !isState(body.state)) return reply(400, {});
-    const { state } = body;
-    const reason = 'reason' in body && typeof body.reason === 'string' ? body.reason : undefined;
-    if (finished(task.state) && (state !== task.state || reason !== task.reason)) return reply(409, { error: 'Invalid Task transition' });
-    if (state === task.state) return reply(200, listing(task).task);
-    const { cancelRequested, reason: previousReason, ...rest } = task;
-    const next: Task = {
-      ...rest, state, ...(!finished(state) && cancelRequested && { cancelRequested }), ...(reason !== undefined && { reason })
-    };
-    this.commit(task.assetId, [next], { wanted: this.queueOf(task.assetId).wanted.filter(item => item !== id) });
+    const progress = readProgress(id, body);
+    if (!progress) return reply(400, {});
+    const next = transitionTask(task, { kind: 'progressReported', progress });
+    if (!next) return reply(409, { error: 'Invalid Task transition' });
+    if (next !== task) {
+      this.commit(task.assetId, [next], { wanted: this.queueOf(task.assetId).wanted.filter(item => item !== id) });
+    }
     reply(200, listing(next).task);
   }
 }

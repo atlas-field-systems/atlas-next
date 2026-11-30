@@ -2,6 +2,7 @@ import asyncio
 import json
 import os
 from contextlib import asynccontextmanager
+from enum import StrEnum
 
 from textual.app import App, ComposeResult
 from textual.containers import VerticalScroll
@@ -67,6 +68,30 @@ class Simulator(App):
         self.push_screen(ScenarioScreen(name, self.settings[name]), finished)
 
 
+class ScenarioStatus(StrEnum):
+    CONFIGURING = ""
+    STARTING = "Starting"
+    RUNNING = "Running"
+    STOPPING = "Stopping"
+    PASSED = "Passed"
+    FAILED = "Failed"
+    STOPPED = "Stopped"
+    CLOSED = "Closed"
+
+    @property
+    def can_stop(self):
+        return self in (ScenarioStatus.STARTING, ScenarioStatus.RUNNING)
+
+    @property
+    def can_go_back(self):
+        return self in (
+            ScenarioStatus.CONFIGURING,
+            ScenarioStatus.PASSED,
+            ScenarioStatus.FAILED,
+            ScenarioStatus.STOPPED,
+        )
+
+
 class ScenarioScreen(Screen):
     CSS = """
     #assets { height: 1fr; min-height: 3; }
@@ -77,11 +102,11 @@ class ScenarioScreen(Screen):
     def __init__(self, name, values):
         super().__init__()
         self.scenario = name
-        self.defaults = setting_defaults(load(name))
+        self.scenario_fn = load(name)
+        self.defaults = setting_defaults(self.scenario_fn)
         self.values = values
-        self.run_task = None
-        self.result = None
-        self.closing = False
+        self.run_task: asyncio.Task[None] | None = None
+        self.status = ScenarioStatus.CONFIGURING
 
     def compose(self) -> ComposeResult:
         yield Header()
@@ -112,14 +137,19 @@ class ScenarioScreen(Screen):
 
     def on_mount(self):
         self.query_one(DataTable).add_columns("Asset ID", "Type", "Contact", "Reports")
-        self.show_board(False)
+        self.show_status(ScenarioStatus.CONFIGURING)
         self.show_connection(False)
 
-    def show_board(self, running):
-        self.query_one("#config").display = not running
-        self.query_one("#assets").display = running
+    def show_status(self, status: ScenarioStatus):
+        self.status = status
+        board = status is not ScenarioStatus.CONFIGURING
+        self.query_one("#config").display = not board
+        self.query_one("#assets").display = board
         for widget in self.query(".board"):
-            widget.display = running
+            widget.display = board
+        self.query_one("#status", Static).update(status.value)
+        self.query_one("#stop", Button).disabled = not status.can_stop
+        self.query_one("#back", Button).disabled = not status.can_go_back
 
     def show_connection(self, live):
         for key in ("core", "gateway", "ca"):
@@ -131,7 +161,7 @@ class ScenarioScreen(Screen):
     @asynccontextmanager
     async def observe(self, operator, gateway):
         self.query_one(Log).write_line(f"Core {operator.url}  Gateway {gateway}")
-        self.query_one("#status", Static).update("Running")
+        self.show_status(ScenarioStatus.RUNNING)
         operator.on_picture = self.picture
         operator.on_expect = self.expect
 
@@ -176,37 +206,37 @@ class ScenarioScreen(Screen):
         widget.update(f"{widget.content}\n{line}".strip())
         self.query_one(Log).write_line(line)
 
-    async def run_scenario(self, connection):
+    def finish_scenario(self, task: asyncio.Task[None]):
+        if self.status is ScenarioStatus.CLOSED:
+            return
         try:
-            await execute(
-                load(self.scenario), self.values, *connection, observe=self.observe
-            )
-            self.result = "Passed"
+            task.result()
         except asyncio.CancelledError:
-            self.result = "Stopped"
+            status = ScenarioStatus.STOPPED
         except Exception as error:  # noqa: BLE001 - a Scenario failure belongs on the board
             self.query_one(Log).write_line(str(error) or type(error).__name__)
-            self.result = "Failed"
-        if self.closing:
-            return
-        self.query_one(Log).write_line(self.result)
-        self.query_one("#status", Static).update(self.result)
-        self.query_one("#stop", Button).disabled = True
-        self.query_one("#back", Button).disabled = False
+            status = ScenarioStatus.FAILED
+        else:
+            status = ScenarioStatus.PASSED
+        self.query_one(Log).write_line(status.value)
+        self.show_status(status)
 
     async def on_unmount(self):
-        self.closing = True
-        if self.run_task and not self.run_task.done():
-            self.run_task.cancel()
-            await self.run_task
+        self.status = ScenarioStatus.CLOSED
+        if self.run_task is not None:
+            if not self.run_task.done() and not self.run_task.cancelling():
+                self.run_task.cancel()
+            await asyncio.gather(self.run_task, return_exceptions=True)
 
     def on_button_pressed(self, event: Button.Pressed):
-        if event.button.id == "back":
-            self.dismiss(self.result)
-        elif event.button.id == "stop" and self.run_task:
-            event.button.disabled = True
-            self.run_task.cancel()
-        elif event.button.id == "run":
+        if event.button.id == "back" and self.status.can_go_back:
+            result = self.status.value or None
+            self.status = ScenarioStatus.CLOSED
+            self.dismiss(result)
+        elif event.button.id == "stop" and self.status.can_stop and self.run_task:
+            if self.run_task.cancel():
+                self.show_status(ScenarioStatus.STOPPING)
+        elif event.button.id == "run" and self.status is ScenarioStatus.CONFIGURING:
 
             def field(key):
                 return self.query_one("#" + key, Input).value
@@ -230,10 +260,14 @@ class ScenarioScreen(Screen):
                 self.query_one("#status", Static).update(str(error))
                 return
             self.values.update(values)
-            self.show_board(True)
-            self.query_one("#back", Button).disabled = True
-            self.query_one("#status", Static).update("Starting")
-            self.run_task = asyncio.create_task(self.run_scenario(connection))
+            self.show_status(ScenarioStatus.STARTING)
+            self.run_task = asyncio.create_task(
+                execute(
+                    self.scenario_fn, self.values, *connection, observe=self.observe
+                )
+            )
+            # Report cancellation even if the coroutine never starts.
+            self.run_task.add_done_callback(self.finish_scenario)
 
 
 if __name__ == "__main__":
