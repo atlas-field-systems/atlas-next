@@ -38,3 +38,27 @@ test('gateway reports update only the declared Asset capabilities', async t => {
     assert.equal((await core.commandInterface.send(path + '/unknown')).status, 404);
   }
 });
+
+test('camera reports update Picture independently of aircraft heading', async t => {
+  const core = await startTestCore(t);
+  const gateway = await core.registerGateway();
+  const description = { type: 'quadcopter', reports: ['position', 'camera'], settings: [], commands: [] };
+  const registration = await gateway.register({ description });
+  assert.equal(registration.status, 201);
+  const { body } = registration;
+  assert.ok(body && typeof body === 'object' && 'assetId' in body && typeof body.assetId === 'string');
+  const path = '/assets/' + body.assetId + '/reports/';
+  const position = { latitude: 42, longitude: -73, altitude: 240, heading: 180 };
+  assert.equal((await gateway.send(path + 'position', position)).status, 201);
+  const wide = { bearing: 80, elevation: -50, fovX: 64, fovY: 42 };
+  for (const invalid of [{ bearing: 360 }, { elevation: -91 }, { fovX: 0 }, { fovY: 180 }]) {
+    assert.equal((await gateway.send(path + 'camera', { ...wide, ...invalid })).status, 400);
+  }
+
+  const picture = await core.liveEvents(t, undefined, { stream: 'picture' });
+  assert.partialDeepStrictEqual(await picture.next(), { type: 'picture', assets: [{ reports: { position } }] });
+  for (const camera of [wide, { bearing: 300, elevation: 5, fovX: 26, fovY: 17 }]) {
+    assert.equal((await gateway.send(path + 'camera', camera)).status, 201);
+    assert.partialDeepStrictEqual(await picture.next(), { type: 'pictureChange', changed: { assets: [{ reports: { position, camera } }] } });
+  }
+});

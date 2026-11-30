@@ -1,0 +1,8 @@
+.symbol-preview { background:var(--base);height:100dvh;display:grid;grid-template-rows:42px minmax(0,1fr) }
+.symbol-preview section { min-height:540px }
+.symbol-preview a,.symbol-link { color:var(--ink);text-decoration:underline;text-underline-offset:3px;font-size:12px }
+.symbol-link { margin-left:auto;margin-right:18px }
+.symbol-sample { margin:0;display:grid;justify-items:center;gap:3px;width:clamp(92px,17vw,195px);text-align:center;pointer-events:auto }
+.symbol-sample img { width:40px;height:38px;object-fit:contain;filter:drop-shadow(0 1px 2px #141815) }
+.symbol-sample figcaption { background:#212623ed;color:#f3f2e8;padding:2px 5px;border-radius:2px;font:500 12px/1.25 system-ui,sans-serif }
+@media(max-width:599px) { .symbol-preview section { min-height:690px } }

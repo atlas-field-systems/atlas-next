@@ -97,7 +97,8 @@ async function retainCoreLogs(t: TestContext, eventLog: string) {
   if (existsSync(diagnostic)) await copyFile(diagnostic, join(dir, 'diagnostic.log'));
 }
 
-export async function startTestCore(t: TestContext, existingDir?: string, additionalKeys: readonly string[] = [], gatewayContactTimeoutMs?: number) {
+export async function startTestCore(t: TestContext, existingDir?: string, additionalKeys: readonly string[] = [], gatewayContactTimeoutMs?: number,
+  hosting?: Pick<Parameters<typeof startCore>[0], 'interfaceDir' | 'interfaceOrigin'>) {
   const dataDir = existingDir ?? await createTestDirectory('atlas-');
   const keyFile = join(dataDir, 'key.pem');
   const certFile = join(dataDir, 'cert.pem');
@@ -106,7 +107,7 @@ export async function startTestCore(t: TestContext, existingDir?: string, additi
     '-keyout', keyFile, '-out', certFile], { stdio: 'ignore' });
   const cert = await readFile(certFile);
   const apiKey = 'test-key';
-  const server = await startCore({ gatewayContactTimeoutMs, dataDir, apiKeys: [apiKey, 'command-key', ...additionalKeys], tls: { cert, key: await readFile(keyFile) },
+  const server = await startCore({ ...hosting, gatewayContactTimeoutMs, dataDir, apiKeys: [apiKey, 'command-key', ...additionalKeys], tls: { cert, key: await readFile(keyFile) },
     host: '127.0.0.1', port: 0 });
   const close = () => !server.listening ? Promise.resolve() : new Promise<void>((resolve, reject) =>
     server.close(error => error ? reject(error) : resolve()));

@@ -5,7 +5,7 @@
   "additionalProperties": false,
   "properties": {
     "type": {"enum": ["quadcopter", "fixed-wing", "rover", "sensor"]},
-    "reports": {"type": "array", "items": {"enum": ["position", "battery", "setting", "observation"]}},
+    "reports": {"type": "array", "items": {"enum": ["position", "battery", "setting", "observation", "camera"]}},
     "commands": {"type": "array", "items": {"$ref": "urn:atlas:command#/definitions/name"}},
     "settings": {"type": "array", "items": {"$ref": "urn:atlas:setting#/properties/name"}}
   }

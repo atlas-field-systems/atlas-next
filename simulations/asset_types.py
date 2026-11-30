@@ -7,8 +7,10 @@ class AssetType:
     speed: float
     commands: tuple[str, ...]
 
-    def description(self):
+    def description(self, *, camera: bool = False):
         reports = ["position", "battery", "observation"]
+        if camera:
+            reports.append("camera")
         settings = []
         if self.commands:
             reports.append("setting")

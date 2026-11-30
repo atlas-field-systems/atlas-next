@@ -48,6 +48,16 @@ test('local setup creates one Admin who can log in through a Command Interface',
   assert.equal((await login('root', 'first password')).status, 401);
 });
 
+test('a browser can revoke only its presented session', async t => {
+  const core = await startTestCore(t);
+  setupAdmin(core.dataDir, 'root', 'password');
+  const login = await core.commandInterface.send('/login', { username: 'root', password: 'password' });
+  assert.ok(isRecord(login.body) && typeof login.body.session === 'string');
+  const session = login.body.session;
+  assert.equal((await core.client(core.apiKey, { session }).call('/logout', 'POST', {})).status, 200);
+  assert.equal((await core.client(core.apiKey, { session }).call('/events/tickets', 'POST')).status, 401);
+});
+
 test('local setup can create the first Admin when an open run saved an Operator', async t => {
   const initial = await startTestCore(t);
   await initial.close();

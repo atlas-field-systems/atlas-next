@@ -17,6 +17,7 @@ import { Accounts, accountRoutes } from './admin/accounts.ts';
 
 import { GatewayContact } from './assets/contact.ts';
 import { ApiKeys, apiKeyRoutes, fingerprint } from './admin/api-keys.ts';
+import { staticInterface, trustedCors } from './http/interface.ts';
 
 interface Config {
   gatewayContactTimeoutMs?: number;
@@ -25,6 +26,8 @@ interface Config {
   tls: Pick<ServerOptions, 'cert' | 'key'>;
   port: number;
   host: string;
+  interfaceDir?: string;
+  interfaceOrigin?: string;
 }
 
 export async function startCore(config: Config) {
@@ -69,7 +72,10 @@ export async function startCore(config: Config) {
     ...apiKeyRoutes(keys, accounts, id => { log.disconnect(id); objects.disconnect(id); }),
     ...accountRoutes(accounts)
   ];
-  const server = createServer(config.tls, dispatch(routes, authenticate, append, contact, run.diagnostic));
+  const api = dispatch(routes, authenticate, append, contact, run.diagnostic);
+  const hosted = config.interfaceDir ? staticInterface(config.interfaceDir, api) : api;
+  const request = config.interfaceOrigin ? trustedCors(config.interfaceOrigin, hosted) : hosted;
+  const server = createServer(config.tls, request);
   const watcher = keys.watch(() => { log.recheck(); objects.recheck(active); });
   server.once('close', () => {
     watcher?.close();

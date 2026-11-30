@@ -8,6 +8,9 @@ Atlas is civilian field-coordination software. One person in a field watches dro
 A drone, sensor, or other equipment that Atlas watches and sends work to. An Asset holds its own state, such as its position.
 _Avoid_: device, vehicle, node
 
+**Camera report**:
+An Asset report giving the camera’s optical bearing clockwise from true north, elevation from horizontal, and horizontal and vertical fields of view. These values can change independently of the Asset’s position and heading.
+
 **Protocol**:
 The definitions of the shared records every part of Atlas builds and checks, plus the one validator for them. It does not define how programs talk.
 _Avoid_: schema, wire format
@@ -153,6 +156,10 @@ _Avoid_: TUI (alone), gateway CLI
 Something an Asset sees, or a Plugin works out, and where. Carries the raw measurement and its error, not a worked-out shape, and when it was observed, and what was detected. Its type is one of Point, Bearing, Bearing + range, Range only or Area. Records who made it. A link to an Object is optional. Never edited or deleted.
 _Avoid_: detection, sighting, track
 
+**Range**:
+In a Bearing + range or Range only Observation, the straight-line distance in metres from the observer to the thing detected, not the distance over the ground. From an aircraft looking down, it runs along the line of sight (D260).
+_Avoid_: ground range, distance (alone)
+
 **Observation thread**:
 The Observations one Asset or Plugin labels with the same thread ID during a Run. Each maker has its own threads, even when two makers use the same ID. Each Observation records one moment.
 _Avoid_: sensor track, track (alone)
@@ -170,7 +177,7 @@ An outside data source, such as an API, that Core mirrors: Core holds its creden
 _Avoid_: stream, API object, live Object
 
 **Geo feature**:
-A point, line or area on the map.
+A point, line or area on the map. Its optional name is shared across the Run.
 _Avoid_: place, location, shape, zone
 
 **Object**:

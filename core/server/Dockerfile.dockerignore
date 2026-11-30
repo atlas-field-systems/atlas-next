@@ -4,6 +4,12 @@
 !core/server/**
 !core/tui
 !core/tui/package.json
+!gateway/package.json
+!interface
+!interface/**
+interface/node_modules
+interface/dist
 !protocol
 !protocol/**
 !package*.json
+!tsconfig.json
