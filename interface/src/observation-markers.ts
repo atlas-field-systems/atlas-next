@@ -34,7 +34,6 @@ export async function observationIconDefinition(type: ObservationType, focused: 
 
 type Coordinates = { longitude: number; latitude: number };
 type Measurement = Observation['payload']['measurement'];
-type Observer = Extract<Measurement, { type: 'bearing' }>['observer'];
 
 export function altitudeAnchor({ payload: { measurement } }: Observation) {
   if (measurement.type === 'point' && measurement.altitude) return measurement;
@@ -43,14 +42,14 @@ export function altitudeAnchor({ payload: { measurement } }: Observation) {
   }
 }
 
-function observationAnchor(measurement: Measurement, observerHeight?: number): Coordinates {
+function observationAnchor(measurement: Measurement): Coordinates {
   if (measurement.type === 'area') return areaCenter(measurement.corners);
   if (measurement.type === 'point') return measurement;
   if (measurement.type !== 'bearing-range' || measurement.azimuth.error >= 180) return measurement.observer;
   const { observer, azimuth } = measurement;
   if (Math.abs(observer.latitude) === 90) return observer;
   const [longitude, latitude] = geographicDestination(
-    [observer.longitude, observer.latitude], groundRange(measurement, observerHeight).middle, azimuth.value
+    [observer.longitude, observer.latitude], groundRange(measurement).middle, azimuth.value
   );
   return { longitude, latitude };
 }
@@ -59,12 +58,11 @@ export function observationFeatureId(row: Observation) {
   return 'observation:' + row.observationId;
 }
 
-export function observationFeature(row: Observation, focused: boolean, heightAboveTerrain?: (observer: Observer) => number | undefined): MapFeature<{
+export function observationFeature(row: Observation, focused: boolean): MapFeature<{
   kind: 'observation'; name: string; icon: string; observationKey: string;
 }> {
   const { measurement } = row.payload;
-  const position = observationAnchor(measurement,
-    'observer' in measurement && heightAboveTerrain ? heightAboveTerrain(measurement.observer) : undefined);
+  const position = observationAnchor(measurement);
   const reading = measurement.type === 'point' ? measurement.altitude
     : measurement.type === 'bearing' ? measurement.observer.altitude : undefined;
   const altitude = reading && terrainAltitude({ ...position, altitude: reading.value });
