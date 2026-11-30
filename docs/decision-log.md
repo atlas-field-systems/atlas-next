@@ -297,6 +297,15 @@ hold the durable results; this log points to them.
 | D287 | 2026-11-30 | Does Core follow OpenFreeMap's terms for offline downloads? | (Owner) Yes, as long as the rule-following design is no more complex than one that ignores them. Prepare area is Admin-started and stays within each download's limits (3,000 tiles, 50 MB, 4 parallel requests, its own User-Agent). The world layer comes from OpenFreeMap's planet file. The automatic cache fetches only tiles a viewer asks for | #116 |
 | D288 | 2026-11-30 | Where are map data credits shown? | (Owner) In the Command Interface as a small credit, such as MapLibre's corner control. Never drawn into the map itself. Core serves the credit text with the data | #116 |
 | D289 | 2026-11-30 | How is "Spec: Core serves map data" sliced? | (Owner) Six slices: Protocol endpoints (owner approval first); world layer, fonts and icons from Core; automatic cache; height at this point and geoid; operating area; downloaded datasets | #116 |
+| D290 | 2026-11-30 | What reference does "height at this point" answer in? | (Owner) WGS84 ellipsoid metres, like every Protocol altitude (D199). Clients convert with the geoid Core serves | #119 |
+| D291 | 2026-11-30 | Does the height call take one point or many? | (Owner) A list of points; one point is a list of one | #119 |
+| D292 | 2026-11-30 | Does each height say where it came from? | (Owner) Yes: its source and resolution in metres | #119 |
+| D293 | 2026-11-30 | How are Admin calls kept apart? | (Owner) All under `/admin/`: the operating area, and accounts and API keys move there too. Protocol change | #119 |
+| D294 | 2026-11-30 | How do clients find Core's map data? | (Owner) Core serves one ready MapLibre style, with standard tile URLs and the credits inside it. No Atlas-specific map formats | #119 |
+| D295 | 2026-11-30 | What shape does the operating area take in the Protocol? | (Owner) A centre point and one side length in metres; always a square. The Command Interface may show miles. Refines D270 | #119 |
+| D296 | 2026-11-30 | How do clients learn the operating area changed? | (Owner) By asking: when the outline toggle turns on, and repeatedly while an Admin's progress view is open. Not pushed live | #119 |
+| D297 | 2026-11-30 | Do Admins get cache controls in v1? | (Owner) No. The size setting and least-used dropping are enough | #121 |
+| D298 | 2026-11-30 | May the agent merge the map data work without asking each time? | (Owner) Yes, for #119 to #124 and the map data docs: once required checks pass and review bots have nothing actionable on the latest commit. Protocol changes still need owner approval first; anything that departs from the spec goes back to the owner | this log |
 
 ## Open questions
 
