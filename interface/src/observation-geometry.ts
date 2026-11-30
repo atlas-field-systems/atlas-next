@@ -129,7 +129,8 @@ export function elevationGeometry(measurement: DirectionalMeasurement, {
           const coordinates = destination(origin, distance * progress, angle);
           const height = altitude + (endHeight - altitude) * progress;
           const surface = groundAt(coordinates);
-          if (surface !== null && height < surface) continue;
+          // Terrain blocks the line of sight, so the guide ends at its first crossing.
+          if (surface !== null && height < surface) break;
           guide.push({ type: 'Feature', geometry: { type: 'Point', coordinates },
             properties: { type: 'elevation-guide', observationKey: key, altitude: height, opacity: 0.92 } });
         }
