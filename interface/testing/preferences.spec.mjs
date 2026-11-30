@@ -27,7 +27,6 @@ try {
   await rover.dblclick();
   const name = await rover.locator('b').innerText();
   await settings.click();
-  await page.getByLabel('Silhouette outline').check();
   await page.getByLabel('Asset names').uncheck();
   await page.getByLabel('Degrees, minutes, seconds', { exact: true }).check();
   await page.getByLabel('Custom tiles').check();
@@ -51,7 +50,7 @@ try {
   await page.getByLabel('Globe', { exact: true }).check();
   await page.reload();
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  for (const label of ['Custom tiles', 'Degrees, minutes, seconds', 'Silhouette outline', 'Globe'])
+  for (const label of ['Custom tiles', 'Degrees, minutes, seconds', 'Globe'])
     assert.equal(await page.getByLabel(label, { exact: true }).isChecked(), true, label);
   for (const label of ['3D terrain', '3D aircraft', 'Asset names'])
     assert.equal(await page.getByLabel(label, { exact: true }).isChecked(), false, label);

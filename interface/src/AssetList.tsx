@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { formatPosition, type MapPreferences } from './preferences';
-import { assetSymbolUrl } from './AssetMap';
+import { assetSymbolUrl } from './asset-symbols';
 import { assetName, type Asset } from './picture';
 import { commandNames, type Task } from './task-picture';
 import type { TaskControls } from './task-queue';

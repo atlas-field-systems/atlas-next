@@ -11,12 +11,6 @@ export function Settings({ preferences, update, onSignOut }: {
   useEffect(() => setCustomTileUrl(preferences.customTileUrl), [preferences.customTileUrl]);
   return <section className="map-settings">
     <fieldset>
-      <legend>Selection</legend>
-      {([['corners', 'Corner marks'], ['outline', 'Silhouette outline']] as const).map(([value, label]) =>
-        <label key={value}><input type="radio" name="selection-treatment" checked={preferences.selectionTreatment === value}
-          onChange={() => update({ selectionTreatment: value })} />{label}</label>)}
-    </fieldset>
-    <fieldset>
       <legend>Basemap</legend>
       {([['topographic', 'Topographic'], ['dark', 'Plain dark'], ['custom', 'Custom tiles']] as const).map(([value, label]) =>
         <label key={value}><input type="radio" name="basemap" checked={preferences.basemap === value}

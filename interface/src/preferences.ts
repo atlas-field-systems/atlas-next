@@ -1,7 +1,6 @@
 import { formatCoordinate, type CoordinateFormat } from '@ridgeline/map';
 import { useCallback, useState } from 'react';
 import type { BasemapKind } from './basemap';
-import type { SelectionTreatment } from './selection';
 
 export type MapPreferences = {
   basemap: BasemapKind;
@@ -13,7 +12,6 @@ export type MapPreferences = {
   showAircraft3d: boolean;
   cameraTerrainVisibility: boolean;
   cameraRanges: Readonly<Record<string, number>>;
-  selectionTreatment: SelectionTreatment;
 };
 
 export const defaultMapPreferences: MapPreferences = {
@@ -25,8 +23,7 @@ export const defaultMapPreferences: MapPreferences = {
   terrain: true,
   showAircraft3d: true,
   cameraTerrainVisibility: false,
-  cameraRanges: {},
-  selectionTreatment: 'corners'
+  cameraRanges: {}
 };
 
 const storageKey = 'atlas.mapPreferences';
@@ -55,8 +52,7 @@ function readPreferences(): MapPreferences {
       terrain: typeof record.terrain === 'boolean' ? record.terrain : defaultMapPreferences.terrain,
       showAircraft3d: typeof record.showAircraft3d === 'boolean' ? record.showAircraft3d : defaultMapPreferences.showAircraft3d,
       cameraTerrainVisibility: record.cameraTerrainVisibility === true,
-      cameraRanges: readCameraRanges(record.cameraRanges),
-      selectionTreatment: (record.selectionTreatment ?? localStorage.getItem('atlas.selectionTreatment')) === 'outline' ? 'outline' : 'corners'
+      cameraRanges: readCameraRanges(record.cameraRanges)
     };
   } catch {
     return defaultMapPreferences;
