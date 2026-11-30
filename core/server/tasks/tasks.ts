@@ -1,6 +1,6 @@
-import type { AssetPicture } from '../assets/reports.ts';
+import type { Assets } from '../assets/assets.ts';
 import type { GatewayId } from '../assets/contact.ts';
-import type { Route } from '../http/routing.ts';
+import { readRoutes, type Context, type Route } from '../http/routing.ts';
 import { randomUUID } from 'node:crypto';
 import { validate } from '@atlas/protocol';
 import { isWaiting, readProgress, transitionTask, type Task } from './task-lifecycle.ts';
@@ -21,17 +21,17 @@ function isOrder(value: unknown): value is string[] {
 function same(a: readonly string[], b: readonly string[]) {
   return a.length === b.length && a.every((id, i) => id === b[i]);
 }
-type Reply = (status: number, body: unknown) => void;
+type Reply = Context['reply'];
 
 export class Tasks {
   private queues = new Map<string, Queue>();
   private tasks = new Map<string, Task>();
   private append: (...events: object[]) => void;
 
-  private readonly picture: AssetPicture;
+  private readonly assets: Assets;
 
-  constructor(append: (...events: object[]) => void, picture: AssetPicture) {
-    this.picture = picture;
+  constructor(append: (...events: object[]) => void, assets: Assets) {
+    this.assets = assets;
     this.append = append;
   }
 
@@ -83,11 +83,7 @@ export class Tasks {
 
   private taskView(task: Task) {
     const row = listing(task);
-    return this.picture.inContact(task.assetId) === false ? { ...row, stale: true } : row;
-  }
-
-  ids() {
-    return this.tasks.keys();
+    return this.assets.inContact(task.assetId) === false ? { ...row, stale: true } : row;
   }
 
   list(assetId?: string) {
@@ -96,27 +92,22 @@ export class Tasks {
       .map(task => this.taskView(task));
   }
 
-  get(id: string) {
+  private get(id: string) {
     const task = this.tasks.get(id);
     return task && this.taskView(task);
   }
 
-  gatewayState(assetId: string, gatewayId: GatewayId, reply: Reply) {
-    const owner = this.picture.gatewayFor(assetId);
+  private gatewayState(assetId: string, gatewayId: GatewayId, reply: Reply) {
+    const owner = this.assets.gatewayFor(assetId);
     if (!owner) return reply(404, {});
     if (owner !== gatewayId) return reply(403, { error: 'Asset belongs to another gateway' });
-    reply(200, this.fullState(assetId));
-  }
-
-  fullState(assetId: string) {
     const tasks = this.list(assetId).map(({ task, requests }) => ({ task, requests }));
-    const pause = this.picture.requestedPause.get(assetId);
-    return { wantedOrder: this.queueOf(assetId).wanted, tasks,
-      settings: pause === undefined ? [] : [{ name: 'pause', value: pause }] };
+    const settings = this.assets.requestedSettingsFor(assetId);
+    reply(200, { wantedOrder: this.queueOf(assetId).wanted, tasks, settings });
   }
 
-  listForAsset(assetId: string, reply: Reply) {
-    if (!this.picture.get(assetId)) return reply(404, {});
+  private listForAsset(assetId: string, reply: Reply) {
+    if (!this.assets.has(assetId)) return reply(404, {});
     reply(200, this.list(assetId));
   }
 
@@ -124,11 +115,11 @@ export class Tasks {
   private queueView(assetId: string) {
     const { wanted, reported } = this.queueOf(assetId);
     const queue = reported.filter(id => this.isWaiting(id));
-    return { queue, wanted, awaitingAsset: !same(wanted, queue), stale: this.picture.inContact(assetId) === false };
+    return { queue, wanted, awaitingAsset: !same(wanted, queue), stale: this.assets.inContact(assetId) === false };
   }
 
-  queue(assetId: string, reply: Reply) {
-    if (!this.picture.get(assetId)) return reply(404, {});
+  private queue(assetId: string, reply: Reply) {
+    if (!this.assets.has(assetId)) return reply(404, {});
     reply(200, this.queueView(assetId));
   }
 
@@ -136,18 +127,18 @@ export class Tasks {
     return { assetId, ...this.queueView(assetId) };
   }
 
-  getQueue(assetId: string) {
-    if (this.picture.get(assetId)) return this.queueRecord(assetId);
+  private getQueue(assetId: string) {
+    if (this.assets.has(assetId)) return this.queueRecord(assetId);
   }
 
   listQueues() {
-    return Array.from(this.picture.assetIds(), assetId => this.queueRecord(assetId));
+    return Array.from(this.assets.ids(), assetId => this.queueRecord(assetId));
   }
 
   // Last write wins: Tasks that started or finished meanwhile drop out, and Tasks the Operator
   // left out keep their order at the end.
-  setWantedOrder(assetId: string, body: unknown, reply: Reply) {
-    if (!this.picture.get(assetId)) return reply(404, {});
+  private setWantedOrder(assetId: string, body: unknown, reply: Reply) {
+    if (!this.assets.has(assetId)) return reply(404, {});
     const order = this.readOrder(assetId, body, reply);
     if (!order) return;
     const placed = order.filter(id => this.isWaiting(id));
@@ -157,9 +148,10 @@ export class Tasks {
     this.queue(assetId, reply);
   }
 
-  reportQueue(assetId: string, gatewayId: GatewayId, body: unknown, reply: Reply) {
-    if (!this.picture.get(assetId)) return reply(404, {});
-    if (this.picture.gatewayFor(assetId) !== gatewayId) return reply(403, {});
+  private reportQueue(assetId: string, gatewayId: GatewayId, body: unknown, reply: Reply) {
+    const owner = this.assets.gatewayFor(assetId);
+    if (!owner) return reply(404, {});
+    if (owner !== gatewayId) return reply(403, {});
     const reported = this.readOrder(assetId, body, reply);
     if (!reported) return;
     const queued = reported.flatMap((id): Task[] => {
@@ -171,22 +163,22 @@ export class Tasks {
     this.queue(assetId, reply);
   }
 
-  create(body: unknown, reply: Reply) {
+  private create(body: unknown, reply: Reply) {
     if (!body || typeof body !== 'object' || !('assetId' in body) || typeof body.assetId !== 'string' ||
         !('command' in body) || Object.keys(body).length !== 2) return reply(400, { error: 'Expected only assetId and command' });
     const command = body.command;
     const reasons = validate('command', command);
     if (reasons.length || !command || typeof command !== 'object' || !('name' in command) ||
         typeof command.name !== 'string') return reply(400, { reasons });
-    const asset = this.picture.get(body.assetId);
-    if (!asset) return reply(404, {});
-    if (!asset.description.commands.includes(command.name)) return reply(400, { error: 'Asset does not support this Command' });
+    const supported = this.assets.supportsCommand(body.assetId, command.name);
+    if (supported === undefined) return reply(404, {});
+    if (!supported) return reply(400, { error: 'Asset does not support this Command' });
     const task: Task = { taskId: randomUUID(), assetId: body.assetId, command, state: 'pending' };
     this.commit(task.assetId, [task], { wanted: [...this.queueOf(task.assetId).wanted, task.taskId] });
     reply(201, listing(task).task);
   }
 
-  cancel(id: string, body: unknown, reply: Reply) {
+  private cancel(id: string, body: unknown, reply: Reply) {
     const task = this.tasks.get(id);
     if (!task) return reply(404, {});
     if (!body || typeof body !== 'object' || Array.isArray(body) || 'taskId' in body ||
@@ -197,10 +189,10 @@ export class Tasks {
     reply(202, {});
   }
 
-  report(id: string, gatewayId: GatewayId, body: unknown, reply: Reply) {
+  private report(id: string, gatewayId: GatewayId, body: unknown, reply: Reply) {
     const task = this.tasks.get(id);
     if (!task) return reply(404, {});
-    if (this.picture.gatewayFor(task.assetId) !== gatewayId) return reply(403, {});
+    if (this.assets.gatewayFor(task.assetId) !== gatewayId) return reply(403, {});
     const progress = readProgress(id, body);
     if (!progress) return reply(400, {});
     const next = transitionTask(task, { kind: 'progressReported', progress });
@@ -210,32 +202,32 @@ export class Tasks {
     }
     reply(200, listing(next).task);
   }
-}
 
-export function taskRoutes(tasks: Tasks): Route[] {
-  return [
+  readonly routes: Route[] = [
+    ...readRoutes('/task-queues', () => this.assets.ids(), id => this.getQueue(id)),
+    ...readRoutes('/tasks', () => this.tasks.keys(), id => this.get(id)),
     { method: 'GET', path: /^\/assets\/([^/]+)\/queue$/,
-      handle: ({ reply }, [, asset]) => tasks.queue(asset, reply) },
+      handle: ({ reply }, [, asset]) => this.queue(asset, reply) },
     { method: 'PUT', path: /^\/assets\/([^/]+)\/queue$/,
-      handle: ({ withJson, reply }, [, asset]) => withJson(body => tasks.setWantedOrder(asset, body, reply)) },
+      handle: ({ withJson, reply }, [, asset]) => withJson(body => this.setWantedOrder(asset, body, reply)) },
     { gatewayWrite: 'queued', method: 'POST', path: /^\/assets\/([^/]+)\/queue\/reports$/,
       handle: ({ withJson, reply, requireGateway }, [, asset]) => {
         const gatewayId = requireGateway();
-        return withJson(body => tasks.reportQueue(asset, gatewayId, body, reply));
+        return withJson(body => this.reportQueue(asset, gatewayId, body, reply));
       } },
     { method: 'GET', path: /^\/assets\/([^/]+)\/state$/,
-      handle: ({ requireGateway, reply }, [, asset]) => tasks.gatewayState(asset, requireGateway(), reply) },
+      handle: ({ requireGateway, reply }, [, asset]) => this.gatewayState(asset, requireGateway(), reply) },
     { method: 'GET', path: /^\/assets\/([^/]+)\/tasks$/,
-      handle: ({ reply }, [, asset]) => tasks.listForAsset(asset, reply) },
+      handle: ({ reply }, [, asset]) => this.listForAsset(asset, reply) },
     { method: 'POST', path: /^\/tasks$/,
-      handle: ({ reply, withJson }) => withJson(body => tasks.create(body, reply)) },
+      handle: ({ reply, withJson }) => withJson(body => this.create(body, reply)) },
     { method: 'POST', path: /^\/tasks\/([^/]+)\/cancel$/,
       handle: ({ req, withJson, reply }, [, id]) => req.headers['transfer-encoding'] || Number(req.headers['content-length'])
-        ? withJson(body => tasks.cancel(id, body, reply)) : tasks.cancel(id, {}, reply) },
+        ? withJson(body => this.cancel(id, body, reply)) : this.cancel(id, {}, reply) },
     { gatewayWrite: 'queued', method: 'POST', path: /^\/tasks\/([^/]+)\/reports$/,
       handle: ({ requireGateway, reply, withJson }, [, id]) => {
         const gatewayId = requireGateway();
-        return withJson(body => tasks.report(id, gatewayId, body, reply));
+        return withJson(body => this.report(id, gatewayId, body, reply));
       } }
   ];
 }
