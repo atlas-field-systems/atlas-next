@@ -40,7 +40,8 @@ jobs:
           path: ${{ runner.temp }}/atlas-python-tests
   check-interface:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    # The browser suite takes 8 to 12 minutes on hosted runners. Leave headroom.
+    timeout-minutes: 20
     env:
       ATLAS_INTERFACE_PORT: 4173
       ATLAS_INTERFACE_URL: http://127.0.0.1:4173
