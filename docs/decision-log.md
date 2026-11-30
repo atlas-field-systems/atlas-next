@@ -254,18 +254,17 @@ hold the durable results; this log points to them.
 | D244 | 2026-11-29 | What is the layer from a gateway through its Fieldlinks to its Assets called? | (Owner) The edge layer. Replaces "tactical layer" from D21 and D178. Operational and strategic keep their names | `GLOSSARY.md`, ADR-0018 |
 | D245 | 2026-11-29 | How do the docs describe what Atlas is? | (Owner) "Atlas is civilian field-coordination software. One person in a field watches drones, rovers and sensors in one shared picture and sends them work." No list of missions | `AGENTS.md`, `GLOSSARY.md` |
 | D246 | 2026-11-29 | Does the Command Interface keep SIDC Kit symbols? | (Owner) Yes, unchanged. NATO map symbology is widely used by civilian organizations | this log |
-
-The owner approved matte graphite panels, muted topographic terrain, warm-white selection, and amber for attention in the v1 Command Interface. [Map shell and styling in #90](https://github.com/atlas-field-systems/atlas-next/issues/90) records the details. The owner chose both corner marks and a silhouette outline for map selection and hover, switchable in Settings.
-
-Ridgeline owns the map context menu. Atlas supplies its single **Move To** action. It starts movement when the queue is empty and appends subsequent destinations in order. The Command Interface uses Core’s Task queue for this workflow, including in the Simulator demo. For this checkpoint, saved waypoint coordinates and altitude are read-only. Operators can reorder waiting Tasks or request cancellation. To change a destination, cancel the original Task and issue a new Move To.
-
-Geo features may have an optional name shared with everyone in the Run. Core stores the name alongside the geometry.
-
-The owner approved the current visual direction and finishing the v1 Command Interface in one pass. Asset controls now use Core for commands and settings, including Pause and Resume.
-
-Atlas Assets may declare a camera Report with optical bearing clockwise from true north, elevation from horizontal (positive up), and horizontal and vertical fields of view. The Command Interface defaults 3D terrain and 3D aircraft on. Live camera coverage uses the configured maximum range and has a separate terrain visibility control. Atlas keeps Protocol altitudes in WGS84 ellipsoid metres and converts them to the terrain's vertical reference for airborne display.
-
-The Command Interface shows Observations as selectable map detections with their own markers. Bearing + range markers sit at the reported bearing and range, Area markers sit inside the polygon, and range-only markers stay at the center of the ring. Bearing-only markers identify the observer when the detection has no distance estimate. Selected bearing + range Observations show lines from the recorded observer position and altitude to the corners of the ground sector. Bearing-only elevation guides start at the recorded observer and stop at the terrain surface when the map has elevation data. The map omits observer-position uncertainty.
+| D247 | 2026-11-28 | What visual style does the v1 Command Interface use? | (Owner) Matte graphite panels, muted topographic terrain, warm-white selection, amber only for attention. The thread mockup is the reference | #90 |
+| D248 | 2026-11-29 | How does the map show a selected or hovered Asset? | (Owner) Corner marks. The silhouette outline was tried beside it and removed. No Settings choice | this log |
+| D249 | 2026-11-29 | How does an operator send an Asset somewhere from the map? | (Owner) Ridgeline's context menu with one **Move To** action. It starts movement on an empty queue and appends to the end otherwise. Shift-right-click places directly | #90 |
+| D250 | 2026-11-29 | Can a saved waypoint be dragged or edited? | (Owner) No. Saved coordinates and altitude are read-only. Waiting Tasks can be reordered or cancelled. To change a destination, cancel and issue a new Move To | #90 |
+| D251 | 2026-11-29 | Does a Geo feature carry a name? | (Owner) Yes, optional, shared with everyone in the Run. Core stores it with the geometry. Protocol change | `GLOSSARY.md`, `protocol/definitions/map/geo-feature.json` |
+| D252 | 2026-11-29 | How is the v1 Command Interface finished? | (Owner) In one pass against Core, with no simulator-only stand-ins. Asset commands and settings, including Pause and Resume, go through Core. Replaces the earlier "visuals first, no backend" direction | #109 |
+| D253 | 2026-11-29 | Can an Asset report where its camera points? | (Owner) Yes. An optional camera Report: optical bearing clockwise from true north, elevation from horizontal (positive up), horizontal and vertical field of view. Protocol change | `GLOSSARY.md`, `protocol/definitions/reports/camera.json` |
+| D254 | 2026-11-29 | Are 3D terrain and 3D aircraft on by default? | (Owner) Yes. Live camera coverage uses a per-Asset maximum range and has its own terrain visibility setting | this log |
+| D255 | 2026-11-29 | What altitude does the map draw airborne things at? | (Proposed, agent) Protocol altitudes stay WGS84 ellipsoid metres (D199). The interface converts them to the terrain's vertical reference for display only | this log |
+| D256 | 2026-11-29 | How are Observations shown on the map? | (Owner) As selectable detections with their own markers, drawn from the measurement type whatever the sensor. Bearing + range at the reported point, Area inside the polygon, Range only at the ring centre, Bearing only at the observer. Selected bearings draw lines from the observer to the ground sector and stop at terrain | #90 |
+| D257 | 2026-11-29 | Does the map draw observer-position uncertainty? | (Owner) No. Only bearing, elevation and range uncertainty are drawn. The Protocol still carries observer error (D242) | this log |
 
 ## Open questions
 
