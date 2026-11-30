@@ -133,7 +133,7 @@ export async function startTestCore(t: TestContext, existingDir?: string, additi
             // A 500 hides its cause from the client; show the run's diagnostic log instead.
             if (res.statusCode === 500) {
               try { console.error(readFileSync(join(dirname(server.eventLog), 'diagnostic.log'), 'utf8').trim().split('\n').slice(-5).join('\n')); }
-              catch { /* Return the original HTTP response if diagnostics are unavailable. */ }
+              catch { /* Continue parsing the response if diagnostics are unavailable. */ }
             }
             try { resolve({ status: res.statusCode, body: JSON.parse(body) }); }
             catch (error) { reject(error); }
