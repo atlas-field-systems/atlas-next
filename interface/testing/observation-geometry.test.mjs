@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { areaCenter, elevationGeometry, measurementGeometry } from '../src/observation-geometry.ts';
+import { geographicDistance } from '@ridgeline/map';
+import { areaCenter, elevationGeometry, groundRange, measurementGeometry } from '../src/observation-geometry.ts';
 
 const observer = {
   longitude: -72.995, latitude: 42.0004,
@@ -68,4 +69,36 @@ test('an antimeridian Area outline encloses its marker on either map copy', () =
     assert.ok([marker.longitude, marker.longitude + 360, marker.longitude - 360]
       .some(longitude => longitude > west && longitude < east));
   }
+});
+
+const close = (actual, expected) => assert.ok(Math.abs(actual - expected) < 0.01, `${actual} is not ${expected}`);
+const cos = degrees => Math.cos(degrees * Math.PI / 180);
+
+test('a downward camera range is a straight-line distance, so its ground distance is shorter', () => {
+  const measurement = { type: 'bearing-range', observer, azimuth: { value: 76, error: 7 },
+    range: { value: 170, error: 25 }, elevation: { value: -42, error: 4 } };
+  const ground = groundRange(measurement);
+  close(ground.middle, 170 * cos(42));
+  close(ground.inner, 145 * cos(46));
+  close(ground.outer, 195 * cos(38));
+  const corners = measurementGeometry(measurement).coordinates[0];
+  const farthest = Math.max(...corners.map(corner => geographicDistance([observer.longitude, observer.latitude], corner)));
+  assert.ok(Math.abs(farthest - ground.outer) < 1, 'the sector ends at the outer ground distance');
+});
+
+test('an elevation band that crosses level keeps the full range as the far edge', () => {
+  const measurement = { type: 'bearing-range', observer, azimuth: { value: 0, error: 5 },
+    range: { value: 100, error: 10 }, elevation: { value: 2, error: 5 } };
+  close(groundRange(measurement).outer, 110);
+});
+
+test('a range with no elevation uses the observer height above terrain and its altitude error', () => {
+  const measurement = { type: 'range', observer: { ...observer, altitude: { value: 900, error: 5 } },
+    range: { value: 500, error: 20 } };
+  const ground = groundRange(measurement, 300);
+  close(ground.middle, 400);
+  close(ground.inner, Math.sqrt(480 ** 2 - 305 ** 2));
+  close(ground.outer, Math.sqrt(520 ** 2 - 295 ** 2));
+  assert.deepEqual(groundRange(measurement), { inner: 480, middle: 500, outer: 520 },
+    'without terrain the range stands in for the ground distance');
 });

@@ -44,8 +44,8 @@ try {
   await fog.click();
 
   for (const [label, longitude, latitude] of [
-    ['Meadow trail from the quadcopter', -72.99040, 41.99787],
-    ['Tree line from the fixed wing', -72.99779, 41.99981],
+    ['Meadow trail from the quadcopter', -72.99092, 41.99777],
+    ['Tree line from the fixed wing', -72.99739, 41.99989],
     ['Rain curtain', -72.99429, 42.00043],
     ['Meadow survey', -72.99790, 41.99487],
     ['Fog boundary', -72.99260, 41.99600]

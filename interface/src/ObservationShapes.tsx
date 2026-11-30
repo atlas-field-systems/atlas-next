@@ -97,6 +97,15 @@ function bearingGuide(map: ViewportMap, measurement: Bearing, focused: boolean):
   return features;
 }
 
+/** The observer's height above the loaded terrain, when the map has both. */
+export function observerHeight(map: ViewportMap, observer: { longitude: number; latitude: number; altitude: { value: number } }) {
+  const terrain = map.getTerrain();
+  if (!terrain || !map.isSourceLoaded(terrain.source)) return;
+  const altitude = terrainAltitude({ ...observer, altitude: observer.altitude.value });
+  const ground = map.queryTerrainElevation([observer.longitude, observer.latitude]);
+  return altitude === undefined || ground === null ? undefined : altitude - ground;
+}
+
 function elevationGuide(map: ViewportMap, row: Observation): FeatureCollection['features'] {
   const { measurement } = row.payload;
   if (!('azimuth' in measurement)) return [];
@@ -131,7 +140,7 @@ export function ObservationShapes({ map, rows: observations, focused, altitudeRe
   ), [rows]);
   const followingBearing = bearings.some(({ id }) => focused.includes(id));
   useEffect(() => {
-    if (!map || (!bearings.length && !focused.length)) return;
+    if (!map || !rows.length) return;
     const update = () => setCameraRevision(value => value + 1);
     const event = followingBearing ? 'move' : 'zoom';
     map.on(event, update);
@@ -156,7 +165,8 @@ export function ObservationShapes({ map, rows: observations, focused, altitudeRe
       const properties = { color: colors[measurement.type], type: measurement.type, observationKey: feedKey(row) };
       const shapes: FeatureCollection['features'] = [];
       if (measurement.type !== 'point' && measurement.type !== 'bearing')
-        shapes.push({ type: 'Feature', id: observationId, geometry: measurementGeometry(measurement), properties });
+        shapes.push({ type: 'Feature', id: observationId, properties, geometry: measurementGeometry(measurement,
+          map && measurement.type !== 'area' ? observerHeight(map, measurement.observer) : undefined) });
       if (measurement.type === 'point') {
         const geometry = horizontalFootprint(measurement);
         if (geometry) shapes.push({ type: 'Feature', id: observationId + ':position', geometry,
@@ -164,7 +174,7 @@ export function ObservationShapes({ map, rows: observations, focused, altitudeRe
       }
       return shapes;
     })
-  }), [rows]);
+  }), [rows, map, cameraRevision, altitudeRevision]);
   const data = useMemo<FeatureCollection>(() => ({
     type: 'FeatureCollection',
     features: [
