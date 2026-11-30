@@ -16,7 +16,7 @@ Judgement calls a reviewer applies to a diff. Mechanical rules live in `npm run 
 ## Protocol records
 
 - A record Core stores or sends matches its Protocol definition exactly. Core-only state, such as the `cancelRequested` request flag, sits beside the record, never inside it.
-- Any change under `protocol/` needs the owner's approval first (`AGENTS.md`).
+- For Protocol change approval, follow `AGENTS.md`.
 
 ## Tests
 
