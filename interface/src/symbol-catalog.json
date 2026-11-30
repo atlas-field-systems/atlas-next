@@ -1,0 +1,22 @@
+[
+  {"name":"Friendly Land Unit Infantry Platoon","sidc":"130310001412110000000000000000"},
+  {"name":"Friendly Land Unit Infantry Company","sidc":"130310001512110000000000000000"},
+  {"name":"Hostile Land Unit Infantry Platoon","sidc":"130610001412110000000000000000"},
+  {"name":"Friendly Land Unit Armor Platoon","sidc":"130310001412050000000000000000"},
+  {"name":"Friendly Land Unit Artillery Platoon","sidc":"130310001413030000000000000000"},
+  {"name":"Friendly Land Unit Reconnaissance Platoon","sidc":"130310001412130000000000000000"},
+  {"name":"Friendly Air Fighter Aircraft","sidc":"130301000011010400000000000000"},
+  {"name":"Friendly Air Rotary-Wing Aircraft","sidc":"130301000011020000000000000000"},
+  {"name":"Hostile Air Unmanned Aerial Vehicle","sidc":"130601000011030000000000000000"},
+  {"name":"Friendly Sea Surface Destroyer","sidc":"130330000012020300000000000000"},
+  {"name":"Friendly Sea Surface Frigate","sidc":"130330000012020400000000000000"},
+  {"name":"Neutral Sea Surface Merchant Ship","sidc":"130430000014010000000000000000"},
+  {"name":"Hostile Sea Subsurface Submarine","sidc":"130635000011010000000000000000"},
+  {"name":"Friendly Sea Subsurface Unmanned Underwater Vehicle","sidc":"130335000011040000000000000000"},
+  {"name":"Friendly Land Equipment Tank","sidc":"130315000012020000000000000000"},
+  {"name":"Friendly Land Equipment Armored Personnel Carrier","sidc":"130315000012010300000000000000"},
+  {"name":"Friendly Land Installation Base","sidc":"130320000012080200000000000000"},
+  {"name":"Friendly Land Installation Airport","sidc":"130320000012080300000000000000"},
+  {"name":"Friendly Control Measure Checkpoint","sidc":"130325000013030000000000000000"},
+  {"name":"Friendly Control Measure Waypoint","sidc":"130325000013180000000000000000"}
+]

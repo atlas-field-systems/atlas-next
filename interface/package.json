@@ -1,0 +1,25 @@
+{
+  "name": "@atlas/interface",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "demo": "uv run --project ../simulations python testing/demo.py",
+    "test:browser": "npm run build && sh testing/browser-suite.sh"
+  },
+  "dependencies": {
+    "@ridgeline/map": "file:vendor/ridgeline-map-0.1.0-54e9a08.tgz",
+    "geotiff": "3.0.5",
+    "maplibre-gl": "6.11.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "sidc-kit": "0.3.2"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "playwright": "^1.65.1",
+    "vite": "^8.4.0"
+  }
+}

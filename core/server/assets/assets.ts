@@ -8,7 +8,7 @@ import { validate } from '@atlas/protocol';
 interface AssetRecord {
   assetId: string;
   description: { type: string; reports: string[]; settings: string[]; commands: string[] };
-  reports: { position?: unknown; battery?: unknown; settings?: Record<string, unknown> };
+  reports: { position?: unknown; battery?: unknown; camera?: unknown; settings?: Record<string, unknown> };
 }
 
 interface AssetEntry {
@@ -125,7 +125,7 @@ export class Assets {
       entry.reportedContact = payload.inContact;
       return reply(201, {});
     }
-    if (!asset.description.reports.includes(kind) || (kind !== 'setting' && kind !== 'position' && kind !== 'battery' && kind !== 'observation')) {
+    if (!asset.description.reports.includes(kind) || (kind !== 'setting' && kind !== 'position' && kind !== 'battery' && kind !== 'observation' && kind !== 'camera')) {
       return reply(400, { error: 'Unsupported report kind' });
     }
     if (kind === 'observation') {

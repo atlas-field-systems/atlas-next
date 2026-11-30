@@ -1,0 +1,98 @@
+[
+  {
+    "description": "Wind direction",
+    "sensor": "other",
+    "measurement": {
+      "type": "bearing",
+      "observer": {
+        "latitude": 41.9972,
+        "longitude": -72.997,
+        "horizontalError": {
+          "type": "circle",
+          "radius": 5
+        },
+        "altitude": {
+          "value": 0,
+          "error": 1
+        }
+      },
+      "azimuth": {
+        "value": 226.5,
+        "error": 22.5
+      }
+    }
+  },
+  {
+    "description": "Rain curtain",
+    "sensor": "radar",
+    "measurement": {
+      "type": "bearing-range",
+      "observer": {
+        "latitude": 42.0005,
+        "longitude": -72.9965,
+        "horizontalError": {
+          "type": "circle",
+          "radius": 5
+        },
+        "altitude": {
+          "value": 0,
+          "error": 1
+        }
+      },
+      "azimuth": {
+        "value": 92.5,
+        "error": 22.5
+      },
+      "range": {
+        "value": 182.5,
+        "error": 27.5
+      }
+    }
+  },
+  {
+    "description": "Fog boundary",
+    "sensor": "lidar",
+    "measurement": {
+      "type": "range",
+      "observer": {
+        "latitude": 41.996,
+        "longitude": -72.9926,
+        "horizontalError": {
+          "type": "circle",
+          "radius": 5
+        },
+        "altitude": {
+          "value": 0,
+          "error": 1
+        }
+      },
+      "range": {
+        "value": 79.0,
+        "error": 9.0
+      }
+    }
+  },
+  {
+    "description": "Cloud bank",
+    "sensor": "lidar",
+    "measurement": {
+      "type": "range",
+      "observer": {
+        "latitude": 42,
+        "longitude": -73,
+        "horizontalError": {
+          "type": "circle",
+          "radius": 5
+        },
+        "altitude": {
+          "value": 18,
+          "error": 1
+        }
+      },
+      "range": {
+        "value": 365.0,
+        "error": 2.0
+      }
+    }
+  }
+]

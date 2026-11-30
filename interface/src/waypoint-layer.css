@@ -1,0 +1,48 @@
+.atlas-waypoints {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 2;
+}
+.atlas-route {
+  fill: none;
+  pointer-events: none;
+}
+.atlas-route polyline {
+  stroke-width: 2px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.atlas-route-muted polyline {
+  stroke: #d6d7c9;
+  opacity: 0.38;
+}
+.atlas-route-selected polyline {
+  stroke: #f5f2e7;
+  opacity: 0.95;
+  stroke-width: 3px;
+}
+.atlas-waypoint-marker {
+  pointer-events: auto;
+  cursor: context-menu;
+}
+.atlas-waypoint-marker circle {
+  fill: #f5f2e7;
+  stroke: #222a25;
+  stroke-width: 2px;
+}
+.atlas-waypoint-marker text {
+  fill: #222a25;
+  font:
+    700 11px ui-monospace,
+    monospace;
+  pointer-events: none;
+}
+.atlas-route.stale polyline {
+  stroke: #a2a49b;
+  opacity: 0.52;
+  stroke-dasharray: 2 6;
+}

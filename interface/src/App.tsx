@@ -1,0 +1,270 @@
+import { useMemo, useRef, useState } from 'react';
+import { AssetMap, type AssetMapHandle } from './AssetMap';
+import { assetSymbolUrl } from './asset-symbols';
+import { type ObservationType, assetName, feedKey, usePicture, type Asset } from './picture';
+
+import { useTaskQueue, type TaskControls } from './task-queue';
+import { GeoPanel } from './GeoPanel';
+import type { GeoEditor } from './geo-drawing';
+import { ObservationFeed } from './Observations';
+import { Settings } from './Settings';
+import { formatPosition, useMapPreferences, type MapPreferences } from './preferences';
+import { AssetControls } from './AssetControls';
+import { AssetList } from './AssetList';
+import { commandNames, type Task } from './task-picture';
+import { TaskQueuePanel } from './TaskQueuePanel';
+
+const navigation = [
+  ['list', 'Assets', 'M3 7h18v10H3z M7 12h10'],
+  ['tracks', 'Tracks', 'M3 18l6-8 5 3 7-9'],
+  ['geo', 'Geo features', 'M4 7l9-4 7 7-4 10-12-3z'],
+  ['observations', 'Observations', 'M2 12q10-14 20 0-10 14-20 0z M14 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0'],
+  ['settings', 'Settings', 'M3 7h8m5 0h5M3 17h3m5 0h10M11 4v6m-5 4v6']
+] as const;
+
+type Panel = typeof navigation[number][0] | 'details';
+
+function contact(asset: Asset) {
+  if (asset.inContact === null) return 'Contact unknown';
+  return asset.inContact ? 'In contact' : 'Out of contact';
+}
+
+function AssetDetails({
+  asset,
+  onBack,
+  cameraRange,
+  onCameraRange,
+  failure,
+  coordinateFormat,
+  waypoints
+}: {
+  asset: Asset;
+  onBack: () => void;
+  cameraRange?: number;
+  onCameraRange: (range: number | undefined) => void;
+  failure?: Task;
+  coordinateFormat: MapPreferences['coordinateFormat'];
+  waypoints: TaskControls;
+}) {
+  const { position, battery, camera } = asset.reports;
+  return (
+    <section className="asset-details">
+      <button className="back-button" onClick={onBack}>
+        ‹ &nbsp; All Assets
+      </button>
+      <img className="detail-symbol" src={assetSymbolUrl(asset.description.type)} alt="" />
+      <h2>{assetName(asset)}</h2>
+      <p className={asset.inContact === false ? 'warning' : ''}>{contact(asset)}</p>
+      {failure && <p className="warning">{commandNames[failure.command.name]} failed · {failure.reason}</p>}
+      <dl>
+        <dt>Battery</dt>
+        <dd>{battery ? Math.round(battery.percent) + '%' : 'Unreported'}</dd>
+        <dt>Position</dt>
+        <dd>{position ? formatPosition(position, coordinateFormat) : 'Unreported'}</dd>
+        <dt>Altitude</dt>
+        <dd>{position ? position.altitude + ' m' : 'Unreported'}</dd>
+        <dt>Heading</dt>
+        <dd>{position ? position.heading + '°' : 'Unreported'}</dd>
+        {camera && <>
+          <dt>Camera bearing</dt><dd>{camera.bearing}°</dd>
+          <dt>Camera elevation</dt><dd>{camera.elevation}°</dd>
+          <dt>Camera FOV</dt><dd>{camera.fovX}° × {camera.fovY}°</dd>
+        </>}
+      </dl>
+      {camera && <label className="camera-range">Camera display range (m)
+        <input key={asset.assetId} type="number" min="0.01" step="any" placeholder="Unconfigured" defaultValue={cameraRange}
+          onBlur={event => {
+            const input = event.currentTarget;
+            if (input.validity.valid) onCameraRange(input.value === '' ? undefined : input.valueAsNumber);
+          }}
+          onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur(); }} />
+      </label>}
+      <AssetControls asset={asset} controls={waypoints} />
+      {(asset.description.commands.length > 0 || Boolean(waypoints.byAsset.get(asset.assetId)?.order.length)) && (
+        <TaskQueuePanel asset={asset} controls={waypoints} coordinateFormat={coordinateFormat} />
+      )}
+      <small>Asset ID</small>
+      <code>{asset.assetId}</code>
+    </section>
+  );
+}
+
+export default function App({ onSignOut }: { onSignOut?: () => void }) {
+  const { preferences, update } = useMapPreferences();
+  const basemap = useMemo(() => ({ kind: preferences.basemap, customTileUrl: preferences.customTileUrl }),
+    [preferences.basemap, preferences.customTileUrl]);
+  const { assets, observations, geoFeatures, tasks, taskQueues, status, error } = usePicture();
+  const taskQueue = useTaskQueue(tasks, taskQueues, status === 'connected');
+  // One thing is selected at a time: an Asset, a Geo feature or an Observation.
+  const [selection, setSelection] = useState<{ kind: 'asset' | 'geo' | 'observation'; id: string } | null>(null);
+  function select(kind: 'asset' | 'geo' | 'observation', id: string | null) {
+    setSelection(current => id ? { kind, id } : current?.kind === kind ? null : current);
+  }
+  const selectAsset = (id: string | null) => id ? select('asset', id) : setSelection(null);
+  const selected = selection?.kind === 'asset' ? assets.find(asset => asset.assetId === selection.id) : undefined;
+  const selectedId = selected?.assetId ?? null;
+  const configuredRange = selected ? preferences.cameraRanges[selected.assetId] : undefined;
+  const cameraRange = typeof configuredRange === 'number' ? configuredRange
+    : Boolean(import.meta.env.ATLAS_SIMULATION) ? 500 : undefined;
+  function setCameraRange(range: number | undefined) {
+    if (!selected) return;
+    const cameraRanges = { ...preferences.cameraRanges };
+    if (range === undefined) delete cameraRanges[selected.assetId];
+    else cameraRanges[selected.assetId] = range;
+    update({ cameraRanges });
+  }
+  if (selection?.kind === 'asset' && !selected && status === 'connected') setSelection(null);
+  const [panel, setPanel] = useState<Panel | null>('list');
+  const [hiddenTypes, setHiddenTypes] = useState<ReadonlySet<ObservationType>>(new Set());
+  function toggleObservation(type: ObservationType) {
+    setHiddenTypes(previous => {
+      const next = new Set(previous);
+      if (next.has(type)) next.delete(type);
+      else next.add(type);
+      return next;
+    });
+  }
+  const [preview, setPreview] = useState<string | null>(null);
+  const observation = selection?.kind === 'observation' ? selection.id : null;
+  const geoId = selection?.kind === 'geo' ? selection.id : null;
+  function showObservation(key: string | null) {
+    select('observation', key);
+    if (key) setPanel('observations');
+  }
+  const [geoEditor, setGeoEditor] = useState<GeoEditor | null>(null);
+  function showGeo(id: string | null) {
+    select('geo', id);
+    if (id) setPanel('geo');
+  }
+  const activeMenu = panel === 'details' ? 'list' : panel;
+  const panelTitle = navigation.find(([key]) => key === activeMenu)?.[1];
+  const visibleObservations = useMemo(() => observations.filter(row => !hiddenTypes.has(row.payload.measurement.type) ||
+            (selectedId && row.assetId === selectedId) ||
+            (panel === 'observations' && (feedKey(row) === preview || feedKey(row) === observation))),
+    [observations, hiddenTypes, selectedId, panel, preview, observation]);
+  const focusedObservations = useMemo(() => panel === 'observations'
+    ? [preview, observation].filter(value => value !== null) : [], [panel, preview, observation]);
+  const [visible, setVisible] = useState<readonly string[]>();
+  const map = useRef<AssetMapHandle>(null);
+  const failed = useMemo(() => {
+    // Core lists Tasks in submission order. A newer Task supersedes an old failure.
+    const result = new Map<string, Task>();
+    for (const { task } of tasks) {
+      if (task.state === 'failed') result.set(task.assetId, task);
+      else result.delete(task.assetId);
+    }
+    return result;
+  }, [tasks]);
+  const attentionIds = useMemo(() => new Set(failed.keys()), [failed]);
+  function inspect(id: string) {
+    select('asset', id);
+    setPanel('details');
+  }
+  return (
+    <main className={'shell' + (panel ? ' panel-open' : '')}>
+      <header>
+        <strong>ΛTLAS</strong>
+        {Boolean(import.meta.env.ATLAS_SIMULATION) && <span className="sim-label">Simulator</span>}
+        {Boolean(import.meta.env.ATLAS_SIMULATION) && (
+          <a className="symbol-link" href="/map?symbols">Symbol preview</a>
+        )}
+        <span role="status" title={error} className={status === 'connected' ? '' : 'warning'}>
+          ● &nbsp;{' '}
+          {status === 'connected'
+            ? 'Core connected'
+            : status === 'connecting'
+              ? 'Connecting to Core'
+              : 'Reconnecting to Core'}
+        </span>
+      </header>
+      <nav aria-label="Map navigation">
+        {navigation.map(([key, label, path]) => (
+          <button
+            key={key}
+            aria-label={label}
+            title={label}
+            aria-expanded={activeMenu === key}
+            onClick={() => {
+              setPreview(null);
+              select('observation', null);
+              if (key === activeMenu) setPanel(null);
+              else setPanel(key === 'list' && selected ? 'details' : key);
+            }}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d={path} />
+            </svg>
+            <span>{label}</span>
+          </button>
+        ))}
+      </nav>
+      {panel && (
+        <aside aria-label={panelTitle + ' panel'}>
+          <div className="panel-head">
+            <h1>{panelTitle}</h1>
+            <button aria-label="Close panel" onClick={() => setPanel(null)}>
+              ×
+            </button>
+          </div>
+          {panel === 'tracks' && <p className="empty">Track display is in development.</p>}
+          {panel === 'geo' && (
+            <GeoPanel editor={geoEditor} features={geoFeatures} selectedId={geoId}
+              select={showGeo} connected={status === 'connected'} />
+          )}
+          {panel === 'observations' && (
+            <ObservationFeed coordinateFormat={preferences.coordinateFormat} rows={observations} assets={assets} hidden={hiddenTypes}
+              toggle={toggleObservation} preview={setPreview} selected={observation} select={showObservation} />
+          )}
+          {panel === 'settings' && <Settings preferences={preferences} update={update} onSignOut={onSignOut} />}
+          {panel === 'details' && selected && (
+            <AssetDetails waypoints={taskQueue.controls} asset={selected} coordinateFormat={preferences.coordinateFormat}
+              cameraRange={cameraRange} onCameraRange={setCameraRange}
+              failure={failed.get(selected.assetId)} onBack={() => setPanel('list')} />
+          )}
+          {(panel === 'list' || (panel === 'details' && !selected)) && (
+            <AssetList coordinateFormat={preferences.coordinateFormat} assets={assets} visible={visible}
+              controls={taskQueue.controls} failed={failed} selectedId={selectedId} inspect={inspect}
+              center={id => map.current?.centerOnAsset(id)} select={selectAsset} />
+          )}
+        </aside>
+      )}
+      <section className="map-area" aria-label="Map">
+        {taskQueue.error && (
+          <div role="alert" className="route-error">
+            {taskQueue.error}{' '}
+            <button onClick={taskQueue.dismiss} aria-label="Dismiss error">
+              ×
+            </button>
+          </div>
+        )}
+        <AssetMap
+          attentionIds={attentionIds}
+          showAssetLabels={preferences.showAssetLabels}
+          coordinateFormat={preferences.coordinateFormat}
+          projection={preferences.projection}
+          terrain={preferences.terrain}
+          showAircraft3d={preferences.showAircraft3d}
+          cameraTerrainVisibility={preferences.cameraTerrainVisibility}
+          selectedCameraRange={cameraRange}
+          basemapPreference={basemap}
+          geoFeatures={geoFeatures}
+          selectedGeoId={geoId}
+          onGeoSelect={showGeo}
+          onGeoOpen={() => { setSelection(null); setPanel('geo'); }}
+          onGeoEditor={setGeoEditor}
+          observations={visibleObservations}
+          focusedObservations={focusedObservations}
+          selectedObservation={observation}
+          onObservationSelect={showObservation}
+          ref={map}
+          assets={assets}
+          waypoints={taskQueue.controls}
+          selectedAssetId={selectedId}
+          onSelect={selectAsset}
+          onOpenAsset={inspect}
+          onVisibleAssetIdsChange={setVisible}
+        />
+      </section>
+    </main>
+  );
+}
