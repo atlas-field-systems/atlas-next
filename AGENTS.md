@@ -14,7 +14,7 @@ Commit as `the-Drunken-coder` with `183743141+the-Drunken-coder@users.noreply.gi
 - Record owner decisions immediately. Use `docs/adr/` for hard-to-reverse tradeoffs, `GLOSSARY.md` for terms, and `docs/decision-log.md` for other decisions and open questions.
 - Get owner approval before any Protocol change. Prefer a small, readable, verifiable Protocol.
 - Design for low bandwidth only on gateway-to-Asset Fieldlinks. The operational layer runs on IP (ADR-0018).
-- Give implementation and review delegates the relevant glossary entries and governing ADR or decision.
+- When delegated implementation or review uses project terms, include the relevant glossary entries and governing ADR or decision.
 
 ## Reviews and merges
 
