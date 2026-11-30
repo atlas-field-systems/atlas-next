@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { readRoutes, type Route } from '../http/routing.ts';
 
 export type GatewayId = ReturnType<typeof randomUUID>;
 
@@ -29,7 +30,7 @@ export class GatewayContact {
     if (typeof header === 'string') return this.gateways.get(header)?.gatewayId;
   }
 
-  register() {
+  private register() {
     const gatewayId = randomUUID();
     this.append({ type: 'gatewayRegistration', gatewayId }, { type: 'gatewayContact', gatewayId, inContact: true });
     this.gateways.set(gatewayId, { gatewayId, inContact: true });
@@ -56,10 +57,6 @@ export class GatewayContact {
     gateway.inContact = inContact;
   }
 
-  ids() {
-    return this.gateways.keys();
-  }
-
   get(gatewayId: string) {
     const gateway = this.gateways.get(gatewayId);
     if (gateway) return publicGateway(gateway);
@@ -72,4 +69,13 @@ export class GatewayContact {
   close() {
     for (const gateway of this.gateways.values()) clearTimeout(gateway.timer);
   }
+
+  readonly routes: Route[] = [
+    ...readRoutes('/gateways', () => this.gateways.keys(), id => this.get(id)),
+    { method: 'POST', path: /^\/gateways\/registrations$/,
+      handle: ({ gatewayId, reply }) => {
+        if (gatewayId) return reply(200, { gatewayId });
+        reply(201, { gatewayId: this.register() });
+      } }
+  ];
 }
