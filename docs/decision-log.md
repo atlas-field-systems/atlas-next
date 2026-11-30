@@ -306,6 +306,7 @@ hold the durable results; this log points to them.
 | D296 | 2026-11-30 | How do clients learn the operating area changed? | (Owner) By asking: when the outline toggle turns on, and repeatedly while an Admin's progress view is open. Not pushed live | #119 |
 | D297 | 2026-11-30 | Do Admins get cache controls in v1? | (Owner) No. The size setting and least-used dropping are enough | #121 |
 | D298 | 2026-11-30 | May the agent merge the map data work without asking each time? | (Owner) Yes, for #119 to #124 and the map data docs: once required checks pass and review bots have nothing actionable on the latest commit. Protocol changes still need owner approval first; anything that departs from the spec goes back to the owner | this log |
+| D299 | 2026-11-30 | Where does an Admin set the operating area in the Command Interface? | (Owner) In an Admin panel opened from an Admin-only rail icon (mock C). The Admin places the area by clicking the map and sees the square there. Setting an area is optional; its only purpose is preparing to go offline, so Core starts with none | #123 |
 
 ## Open questions
 
