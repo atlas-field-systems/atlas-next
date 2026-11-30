@@ -131,7 +131,8 @@ def test_contact_expires_within_one_tolerance_after_last_pong(tmp_path):
             )
             socket.transport.pause_reading()
             try:
-                # Allow Core a little time to publish the gateway's contact event.
+                # Allow 2.2 s to observe the shared picture change after pausing reads.
+                # The Fieldlink tolerance is 1.5 s. The margin covers subscribing and receiving the update.
                 await expect_value(
                     operator,
                     "/picture",
