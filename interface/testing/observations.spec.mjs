@@ -100,7 +100,7 @@ try {
   await meadowTooltip.waitFor();
   await reading.click();
   const download = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Download attachment' }).click();
+  await page.getByRole('button', { name: 'Download Object' }).click();
   const photo = await readFile(await (await download).path());
   assert.equal(photo.subarray(0, 15).toString(), 'P5\n256 256\n255\n');
 
@@ -108,7 +108,7 @@ try {
   await centerAt(-179.99999, 42);
   await wind.click();
   await wind.and(page.locator('[aria-pressed="true"]')).waitFor();
-  console.log('Verified map selection, bearing guides across the antimeridian, feed visibility, history and attachments.');
+  console.log('Verified map selection, bearing guides across the antimeridian, feed visibility, history and Objects.');
 } finally {
   await browser.close();
 }

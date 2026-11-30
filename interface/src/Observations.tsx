@@ -16,7 +16,7 @@ function measurementSummary({ measurement }: Observation['payload'], coordinateF
 
 async function download(id: string) {
   const response = await coreFetch('/objects/' + encodeURIComponent(id) + '/file');
-  if (!response.ok) throw new Error('Attachment unavailable');
+  if (!response.ok) throw new Error('Object unavailable');
   const link = document.createElement('a');
   link.href = URL.createObjectURL(await response.blob());
   link.download = id;
@@ -114,8 +114,8 @@ export function ObservationFeed({ rows, assets, hidden, toggle, preview, selecte
         </button>
         {active && row.payload.threadId && <ThreadHistory row={row} coordinateFormat={coordinateFormat} />}
         {active && row.payload.objectId && <button onClick={() => {
-          if (row.payload.objectId) void download(row.payload.objectId).catch(() => setError('Attachment unavailable'));
-        }}>Download attachment</button>}
+          if (row.payload.objectId) void download(row.payload.objectId).catch(() => setError('Object unavailable'));
+        }}>Download Object</button>}
       </li>;
     })}</ul>
   </>;
