@@ -1,17 +1,17 @@
 import type { GatewayContact, GatewayId } from '../assets/contact.ts';
-import type { AssetPicture } from '../assets/reports.ts';
+import type { Assets } from '../assets/assets.ts';
 import type { Tasks } from '../tasks/tasks.ts';
 import type { objectRoutes } from '../http/objects.ts';
 import type { geoFeatureRoutes } from '../map/geo-features.ts';
 import type { Observations } from '../observations/observations.ts';
 
-export function pictureReader(contact: GatewayContact, picture: AssetPicture, tasks: Tasks, observations: Observations,
+export function pictureReader(contact: GatewayContact, assets: Assets, tasks: Tasks, observations: Observations,
   features: ReturnType<typeof geoFeatureRoutes>, objects: ReturnType<typeof objectRoutes>) {
   return (gatewayId?: GatewayId) => {
-    const visible = (assetId: string) => !gatewayId || picture.gatewayFor(assetId) === gatewayId;
+    const visible = (assetId: string) => !gatewayId || assets.gatewayFor(assetId) === gatewayId;
     return {
       gateways: gatewayId ? [] : contact.snapshot(),
-      assets: picture.assetViews().filter(row => visible(row.assetId)),
+      assets: assets.list().filter(row => visible(row.assetId)),
       tasks: tasks.list().filter(row => visible(row.task.assetId)),
       taskQueues: tasks.listQueues().filter(row => visible(row.assetId)),
       observations: gatewayId ? [] : observations.picture(),

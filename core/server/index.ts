@@ -7,14 +7,12 @@ import { once } from 'node:events';
 import { createRun } from './events/run.ts';
 import { coreSettings } from './assets/settings.ts';
 import { dispatch, readRoutes, type Route } from './http/routing.ts';
-import { registrationRoutes } from './assets/registration.ts';
 import { objectRoutes } from './http/objects.ts';
 import { geoFeatureRoutes } from './map/geo-features.ts';
 import { Observations } from './observations/observations.ts';
 
-import { AssetPicture, reportRoutes } from './assets/reports.ts';
-import { pauseRoutes } from './assets/pause.ts';
-import { Tasks, taskRoutes } from './tasks/tasks.ts';
+import { Assets } from './assets/assets.ts';
+import { Tasks } from './tasks/tasks.ts';
 import { Accounts, accountRoutes } from './admin/accounts.ts';
 
 import { GatewayContact } from './assets/contact.ts';
@@ -48,29 +46,24 @@ export async function startCore(config: Config) {
   const contact = new GatewayContact(timeoutMs, append,
     error => run.diagnostic('Could not record gateway contact timeout: ' + String(error)));
   const observations = new Observations(append);
-  const picture = new AssetPicture(contact, observations);
-  const tasks = new Tasks(append, picture);
+  const assets = new Assets(contact, observations, append);
+  const tasks = new Tasks(append, assets);
   const authenticate = (header?: string) => open ? 'open-run' : keys.authenticate(header);
   const plugins = pluginRoutes(observations);
   const objects = objectRoutes(run.directory, plugins.identify);
   const features = geoFeatureRoutes(append);
-  const readPicture = pictureReader(contact, picture, tasks, observations, features, objects);
+  const readPicture = pictureReader(contact, assets, tasks, observations, features, objects);
   const routes: Route[] = [
     { method: 'GET', path: /^\/picture$/, handle: ({ reply }) => reply(200, readPicture()) },
-    ...readRoutes('/assets', () => picture.assetIds(), id => picture.assetView(id)),
-    ...readRoutes('/gateways', () => contact.ids(), id => contact.get(id)),
     observations.historyRoute,
     ...readRoutes('/observations', () => observations.records.keys(), id => observations.records.get(id)),
     ...readRoutes('/geo-features', () => features.geoFeatures.keys(), id => features.geoFeatures.get(id)),
     ...readRoutes('/objects', () => objects.objects.keys(), id => objects.objects.get(id)),
-    ...readRoutes('/task-queues', () => picture.assetIds(), id => tasks.getQueue(id)),
-    ...readRoutes('/tasks', () => tasks.ids(), id => tasks.get(id)),
     tickets.route,
     ...plugins.routes,
-    ...registrationRoutes(picture, contact),
-    ...pauseRoutes(picture),
-    ...reportRoutes(picture),
-    ...taskRoutes(tasks),
+    ...contact.routes,
+    ...assets.routes,
+    ...tasks.routes,
     ...objects.routes,
     ...features.routes,
     ...apiKeyRoutes(keys, accounts, id => { log.disconnect(id); objects.disconnect(id); }),
