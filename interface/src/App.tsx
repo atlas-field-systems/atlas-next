@@ -95,8 +95,13 @@ export default function App({ onSignOut }: { onSignOut?: () => void }) {
     [preferences.basemap, preferences.customTileUrl]);
   const { assets, observations, geoFeatures, tasks, taskQueues, status, error } = usePicture();
   const taskQueue = useTaskQueue(tasks, taskQueues, status === 'connected');
-  const [selection, select] = useState<string | null>(null);
-  const selected = assets.find(asset => asset.assetId === selection);
+  // One thing is selected at a time: an Asset, a Geo feature or an Observation.
+  const [selection, setSelection] = useState<{ kind: 'asset' | 'geo' | 'observation'; id: string } | null>(null);
+  function select(kind: 'asset' | 'geo' | 'observation', id: string | null) {
+    setSelection(current => id ? { kind, id } : current?.kind === kind ? null : current);
+  }
+  const selectAsset = (id: string | null) => id ? select('asset', id) : setSelection(null);
+  const selected = selection?.kind === 'asset' ? assets.find(asset => asset.assetId === selection.id) : undefined;
   const selectedId = selected?.assetId ?? null;
   const configuredRange = selected ? preferences.cameraRanges[selected.assetId] : undefined;
   const cameraRange = typeof configuredRange === 'number' ? configuredRange
@@ -108,7 +113,7 @@ export default function App({ onSignOut }: { onSignOut?: () => void }) {
     else cameraRanges[selected.assetId] = range;
     update({ cameraRanges });
   }
-  if (selection && !selected && status === 'connected') select(null);
+  if (selection?.kind === 'asset' && !selected && status === 'connected') setSelection(null);
   const [panel, setPanel] = useState<Panel | null>('list');
   const [hiddenTypes, setHiddenTypes] = useState<ReadonlySet<ObservationType>>(new Set());
   function toggleObservation(type: ObservationType) {
@@ -120,20 +125,16 @@ export default function App({ onSignOut }: { onSignOut?: () => void }) {
     });
   }
   const [preview, setPreview] = useState<string | null>(null);
-  const [observation, setObservation] = useState<string | null>(null);
-  const [geoId, setGeoId] = useState<string | null>(null);
+  const observation = selection?.kind === 'observation' ? selection.id : null;
+  const geoId = selection?.kind === 'geo' ? selection.id : null;
   function showObservation(key: string | null) {
-    setObservation(key);
-    if (key) {
-      select(null);
-      setGeoId(null);
-      setPanel('observations');
-    }
+    select('observation', key);
+    if (key) setPanel('observations');
   }
   const [geoEditor, setGeoEditor] = useState<GeoEditor | null>(null);
   function showGeo(id: string | null) {
-    setGeoId(id);
-    if (id) { select(null); setObservation(null); setPanel('geo'); }
+    select('geo', id);
+    if (id) setPanel('geo');
   }
   const activeMenu = panel === 'details' ? 'list' : panel;
   const panelTitle = navigation.find(([key]) => key === activeMenu)?.[1];
@@ -156,9 +157,7 @@ export default function App({ onSignOut }: { onSignOut?: () => void }) {
   }, [tasks]);
   const attentionIds = useMemo(() => new Set(failed.keys()), [failed]);
   function inspect(id: string) {
-    setGeoId(null);
-    setObservation(null);
-    select(id);
+    select('asset', id);
     setPanel('details');
   }
   return (
@@ -187,7 +186,7 @@ export default function App({ onSignOut }: { onSignOut?: () => void }) {
             aria-expanded={activeMenu === key}
             onClick={() => {
               setPreview(null);
-              setObservation(null);
+              select('observation', null);
               if (key === activeMenu) setPanel(null);
               else setPanel(key === 'list' && selected ? 'details' : key);
             }}
@@ -225,7 +224,7 @@ export default function App({ onSignOut }: { onSignOut?: () => void }) {
           {(panel === 'list' || (panel === 'details' && !selected)) && (
             <AssetList coordinateFormat={preferences.coordinateFormat} assets={assets} visible={visible}
               controls={taskQueue.controls} failed={failed} selectedId={selectedId} inspect={inspect}
-              center={id => map.current?.centerOnAsset(id)} select={id => { setGeoId(null); select(id); }} />
+              center={id => map.current?.centerOnAsset(id)} select={selectAsset} />
           )}
         </aside>
       )}
@@ -251,7 +250,7 @@ export default function App({ onSignOut }: { onSignOut?: () => void }) {
           geoFeatures={geoFeatures}
           selectedGeoId={geoId}
           onGeoSelect={showGeo}
-          onGeoOpen={() => { setGeoId(null); setObservation(null); select(null); setPanel('geo'); }}
+          onGeoOpen={() => { setSelection(null); setPanel('geo'); }}
           onGeoEditor={setGeoEditor}
           observations={visibleObservations}
           focusedObservations={focusedObservations}
@@ -261,7 +260,7 @@ export default function App({ onSignOut }: { onSignOut?: () => void }) {
           assets={assets}
           waypoints={taskQueue.controls}
           selectedAssetId={selectedId}
-          onSelect={id => { select(id); setObservation(null); if (id) setGeoId(null); }}
+          onSelect={selectAsset}
           onOpenAsset={inspect}
           onVisibleAssetIdsChange={setVisible}
         />
