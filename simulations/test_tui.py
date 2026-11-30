@@ -2,7 +2,7 @@ import asyncio
 from urllib.parse import urlsplit
 
 from pytest import mark, raises
-from textual.widgets import DataTable, Input, Log, Static
+from textual.widgets import Button, DataTable, Input, Log, Static
 
 from scenario import core, gateway
 from tui import Simulator
@@ -80,7 +80,7 @@ def test_stop_closes_throwaway_endpoints():
 
 
 @mark.scenario(REGISTRATION_SCENARIO)
-def test_live_registration(tmp_path):
+def test_live_registration_ignores_queued_run_presses(tmp_path):
 
     async def check():
         async with (
@@ -99,11 +99,15 @@ def test_live_registration(tmp_path):
                 ("ca", str(tmp_path / "cert.pem")),
             ]:
                 screen.query_one("#" + key, Input).value = value
-            await pilot.click("#run")
+            run = screen.query_one("#run", Button)
+            run.press()
+            run.press()
             async with asyncio.timeout(20):
                 while screen.query_one("#status", Static).content != "Passed":
                     await pilot.pause(0.05)
-            assert url in screen.query_one(Log).lines[0]
+            assert [
+                line for line in screen.query_one(Log).lines if line.startswith("Core ")
+            ] == [f"Core {url}  Gateway {link}"]
             assert "Passed: new quadcopter registered" in str(
                 screen.query_one("#expectations", Static).content
             )
@@ -112,13 +116,13 @@ def test_live_registration(tmp_path):
 
 
 def test_picture_refresh_keeps_selected_asset_visible():
-    from tui import ScenarioScreen
+    from tui import ScenarioScreen, ScenarioStatus
 
     async def check():
         async with Simulator().run_test(size=(90, 32)) as pilot:
             screen = ScenarioScreen("registration", {})
             await pilot.app.push_screen(screen)
-            screen.show_board(True)
+            screen.show_status(ScenarioStatus.RUNNING)
             assets = [
                 {
                     "assetId": f"asset-{i}",

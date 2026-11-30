@@ -49,8 +49,8 @@ def test_default_expectation_waits_past_a_pre_write_picture(tmp_path):
             )
             async with operator.watch_picture():
                 await operator.expect("initially empty", lambda p: not p["gateways"])
+                # Subscribing here seeds the buffer with the empty picture before registration.
                 async with operator.picture_updates() as updates:
-                    # The first buffered picture predates the acknowledged write.
                     created = await operator.request("/gateways/registrations", {})
                     picture = await operator.expect(
                         "registered gateway",

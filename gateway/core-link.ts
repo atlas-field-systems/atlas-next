@@ -17,6 +17,12 @@ interface Options {
   event(message: string): void;
 }
 
+type CoreRun =
+  | { kind: 'registering'; gatewayId?: string; ready: Promise<void> }
+  | { kind: 'restoring'; gatewayId: string; ready: Promise<void> }
+  | { kind: 'ready'; gatewayId: string }
+  | { kind: 'failed'; gatewayId?: string; error: unknown };
+
 function* savedEntries(value: unknown): Generator<[string, Record<string, unknown>]> {
   if (!Array.isArray(value)) throw new Error('Invalid gateway state');
   for (const pair of value) {
@@ -26,12 +32,13 @@ function* savedEntries(value: unknown): Generator<[string, Record<string, unknow
 }
 
 export async function startCoreLink({ coreUrl, apiKey, path, assets, retryRegistration, event }: Options) {
-  let gatewayId: string | undefined;
+  let savedGatewayId: string | undefined;
+  let run: CoreRun;
   const attempts = new Map<string, { key: string; description: unknown }>();
   if (existsSync(path)) {
     const stored = object(JSON.parse(readFileSync(path, 'utf8')));
     if (typeof stored.gatewayId !== 'string') throw new Error('Invalid gateway state');
-    gatewayId = stored.gatewayId;
+    savedGatewayId = stored.gatewayId;
     for (const [identity, attempt] of savedEntries(stored.attempts === undefined ? [] : stored.attempts)) {
       if (typeof attempt.key !== 'string') throw new Error('Invalid registration key');
       attempts.set(identity, { key: attempt.key, description: attempt.description });
@@ -41,43 +48,37 @@ export async function startCoreLink({ coreUrl, apiKey, path, assets, retryRegist
       assets.register(identity, item.assetId, item.description);
     }
   }
-  function save(bindings = assets.entries(), receipts = attempts.entries()) {
+  function save(gatewayId: string, bindings = assets.entries(), receipts = attempts.entries()) {
     writeFileSync(path + '.tmp', JSON.stringify({ gatewayId, assets: [...bindings], attempts: [...receipts] }));
     renameSync(path + '.tmp', path);
   }
-  function finishRegistration(identity: string, assetId: string, description: unknown) {
+  function finishRegistration(gatewayId: string, identity: string, assetId: string, description: unknown) {
     const bindings = new Map(assets.entries());
     const receipts = new Map(attempts);
     bindings.set(identity, { assetId, description });
     receipts.delete(identity);
-    // Publish the binding only after its receipt and ID have been committed together.
-    save(bindings.entries(), receipts.entries());
+    // Save the Asset binding and clear the pending attempt in one write before updating memory.
+    save(gatewayId, bindings.entries(), receipts.entries());
     assets.register(identity, assetId, description);
     attempts.delete(identity);
   }
-  function headers(run = gatewayId, key?: string): Record<string, string> {
+  function headers(run: string | undefined, key?: string): Record<string, string> {
     return { 'content-type': 'application/json', 'atlas-protocol-version': protocolVersion,
         'atlas-asset-protocol-version': protocolVersion,
         ...(key && { 'idempotency-key': key }),
         ...(apiKey && { authorization: 'Bearer ' + apiKey }),
         ...(run && { 'atlas-gateway-id': run }) };
   }
-  async function post(route: string, body: unknown, run = gatewayId, key?: string) {
+  async function post(route: string, body: unknown, run: string | undefined, key?: string) {
     return coreFetch(new URL(route, coreUrl), {
       method: 'POST',
       headers: headers(run, key),
       body: JSON.stringify(body)
     });
   }
-  async function register(route: string, body: unknown, field: 'gatewayId' | 'assetId', key?: string): Promise<string> {
-    let response: Response;
-    try {
-      response = await post(route, body, gatewayId, key);
-    } catch (error) {
-      if (!(error instanceof UnknownGateway) || field !== 'gatewayId') throw error;
-      gatewayId = undefined;
-      return register(route, body, field);
-    }
+  async function register(route: string, body: unknown, field: 'gatewayId' | 'assetId', run: string | undefined,
+    key?: string): Promise<string> {
+    const response = await post(route, body, run, key);
     if (!response.ok) throw new Error('Core registration failed: ' + response.status);
     const record = object(await response.json());
     const id: unknown = record[field];
@@ -88,18 +89,27 @@ export async function startCoreLink({ coreUrl, apiKey, path, assets, retryRegist
   const cached = new Map<string, AssetState>();
   const receivers = new Map<string, (value: AssetState) => void>();
   const watches = new Map<string, AbortController>();
-  const enqueue = outbox(() => gatewayId, () => registration, recoverRun);
+  function registeredRun() {
+    return 'gatewayId' in run ? run.gatewayId : undefined;
+  }
+  async function readyRun() {
+    while (run.kind !== 'ready') {
+      if (run.kind === 'failed') throw run.error;
+      await run.ready;
+    }
+    return run.gatewayId;
+  }
+  const enqueue = outbox(registeredRun, readyRun, recoverRun);
   let connected = false;
-  async function createAsset(identity: string, description: unknown) {
+  async function createAsset(gatewayId: string, identity: string, description: unknown) {
     const attempt = attempts.get(identity) ?? { key: crypto.randomUUID(), description };
     if (!isDeepStrictEqual(attempt.description, description)) throw new Error('Asset description changed');
     // Persist the attempt before reserving the description or sending its key to Core.
-    save(assets.entries(), new Map(attempts).set(identity, attempt).entries());
+    save(gatewayId, assets.entries(), new Map(attempts).set(identity, attempt).entries());
     attempts.set(identity, attempt);
-    const run = gatewayId;
-    const assetId = await register('/registrations', { description }, 'assetId', attempt.key);
-    if (gatewayId !== run) throw new Error('Core run changed');
-    finishRegistration(identity, assetId, description);
+    const assetId = await register('/registrations', { description }, 'assetId', gatewayId, attempt.key);
+    if (registeredRun() !== gatewayId) throw new Error('Core run changed');
+    finishRegistration(gatewayId, identity, assetId, description);
     return assetId;
   }
   async function rejection(response: Response, kind: string): Promise<string[]> {
@@ -110,14 +120,12 @@ export async function startCoreLink({ coreUrl, apiKey, path, assets, retryRegist
     }
     return [typeof result.error === 'string' ? result.error : 'Core rejected ' + kind + ': ' + response.status];
   }
-  async function reportContact(assetId: string, inContact: boolean, run = gatewayId, key?: string) {
+  async function reportContact(assetId: string, inContact: boolean, run: string, key?: string) {
     const response = await post('/assets/' + assetId + '/reports/contact', { inContact }, run, key);
     if (!response.ok) throw new Error('Core contact report failed: ' + response.status);
   }
-  async function identify(starting: boolean) {
-    const previous = gatewayId;
-    gatewayId = await register('/gateways/registrations', {}, 'gatewayId');
-    if (previous !== gatewayId) {
+  async function restoreAssets(gatewayId: string, changed: boolean, starting: boolean) {
+    if (changed) {
       for (const controller of watches.values()) controller.abort();
       watches.clear();
       cached.clear();
@@ -127,55 +135,76 @@ export async function startCoreLink({ coreUrl, apiKey, path, assets, retryRegist
       for (const [identity, asset] of assets.entries()) {
         attempts.set(identity, { key: crypto.randomUUID(), description: asset.description });
       }
-      save();
+      save(gatewayId);
     }
     for (const identity of attempts.keys()) {
       const asset = assets.get(identity);
-      if (asset) await createAsset(identity, asset.description);
+      if (asset) await createAsset(gatewayId, identity, asset.description);
     }
-    save();
+    save(gatewayId);
     if (starting) {
       // The new process has no Asset sockets. Core may still have the old process's last contact report.
       for (const [, { assetId }] of assets.entries()) {
-        const response = await coreFetch(new URL('/assets/' + assetId, coreUrl), { headers: headers() });
+        const response = await coreFetch(new URL('/assets/' + assetId, coreUrl), { headers: headers(gatewayId) });
         if (!response.ok) throw new Error('Core Asset read failed: ' + response.status);
-        if (object(await response.json()).inContact !== false) await reportContact(assetId, false);
+        if (object(await response.json()).inContact !== false) await reportContact(assetId, false, gatewayId);
       }
     }
   }
-  async function recover(starting = false) {
-    while (true) {
-      try {
-        await identify(starting);
-        return;
-      } catch (error) {
-        if (!retryRegistration && !unavailable(error) && !(error instanceof UnknownGateway)) throw error;
-        event('Core registration failed, retrying');
-        await new Promise(resolve => setTimeout(resolve, 1000));
+  function beginRecovery(previous: string | undefined, starting: boolean) {
+    // Publish the shared promise before the first request can complete.
+    const ready: Promise<void> = Promise.resolve().then(async () => {
+      while (true) {
+        try {
+          const gatewayId = await register('/gateways/registrations', {}, 'gatewayId', previous).catch(error => {
+            if (!(error instanceof UnknownGateway)) throw error;
+            previous = undefined;
+            run = { kind: 'registering', ready };
+            return register('/gateways/registrations', {}, 'gatewayId', undefined);
+          });
+          const changed = gatewayId !== previous;
+          previous = gatewayId;
+          run = { kind: 'restoring', gatewayId, ready };
+          await restoreAssets(gatewayId, changed, starting);
+          if (!starting) {
+            for (const [identity, asset] of assets.entries()) {
+              watch(identity, asset.assetId);
+              void contact(identity, assets.inContact(identity))
+                .catch(error => console.error('Could not restore Asset contact', identity, error));
+            }
+          }
+          run = { kind: 'ready', gatewayId };
+          return;
+        } catch (error) {
+          if (error instanceof UnknownGateway) {
+            previous = undefined;
+            run = { kind: 'registering', ready };
+          } else if (!retryRegistration && !unavailable(error)) {
+            run = { kind: 'failed', gatewayId: registeredRun(), error };
+            throw error;
+          }
+          event('Core registration failed, retrying');
+          await new Promise(resolve => setTimeout(resolve, 1000));
+        }
       }
-    }
+    });
+    // Keep scoping writes to the current run until Core rejects its ID.
+    run = { kind: 'registering', gatewayId: starting ? undefined : previous, ready };
+    return ready;
   }
-  let registration = recover(true);
-  await registration;
-  const stream = taskSync(coreUrl, headers, online => {
+  await beginRecovery(savedGatewayId, true);
+  const stream = taskSync(coreUrl, () => {
+    const gatewayId = registeredRun();
+    if (gatewayId) return headers(gatewayId);
+  }, online => {
     if (connected === online) return;
     connected = online;
     event(online ? 'Core connected' : 'Core disconnected');
   }, recoverRun);
-  let recovery: Promise<void> | undefined;
-  function recoverRun(run: string) {
-    if (recovery) return recovery;
-    if (run !== gatewayId) return registration;
-    registration = recovery = restore().finally(() => { recovery = undefined; });
-    return recovery;
-  }
-  async function restore() {
-    await recover();
-    for (const [identity, asset] of assets.entries()) {
-      watch(identity, asset.assetId);
-      void contact(identity, assets.inContact(identity))
-        .catch(error => console.error('Could not restore Asset contact', identity, error));
-    }
+  async function recoverRun(rejectedId: string) {
+    if (run.kind === 'registering' || run.kind === 'restoring') return run.ready;
+    if (run.gatewayId === rejectedId) return beginRecovery(rejectedId, false);
+    if (run.kind === 'failed') throw run.error;
   }
   function watch(identity: string, assetId: string) {
     const existing = watches.get(identity);
@@ -197,21 +226,21 @@ export async function startCoreLink({ coreUrl, apiKey, path, assets, retryRegist
     }
     const reasons = validate('assetDescription', description);
     if (reasons.length) return reasons;
-    await registration;
+    const gatewayId = await readyRun();
+    if (registeredRun() !== gatewayId) throw new Error('Core run changed');
     const known = assets.get(linkIdentity);
     if (known && !isDeepStrictEqual(known.description, description)) throw new Error('Asset description changed');
     if (known && cached.has(linkIdentity)) return;
-    const run = gatewayId;
     let assetId: string;
     try {
-      assetId = known ? await register('/registrations', { assetId: known.assetId }, 'assetId')
-        : await createAsset(linkIdentity, description);
+      assetId = known ? await register('/registrations', { assetId: known.assetId }, 'assetId', gatewayId)
+        : await createAsset(gatewayId, linkIdentity, description);
     } catch (error) {
-      if (!(error instanceof UnknownGateway) || !run) throw error;
-      await recoverRun(run);
+      if (!(error instanceof UnknownGateway)) throw error;
+      await recoverRun(gatewayId);
       throw new Error('Core run changed');
     }
-    if (gatewayId !== run) throw new Error('Core run changed');
+    if (registeredRun() !== gatewayId) throw new Error('Core run changed');
     const watchSignal = watch(linkIdentity, assetId);
     if (!cached.has(linkIdentity)) {
       await once(stateAvailable, assetId, { signal: AbortSignal.any([signal, watchSignal]) });
@@ -295,7 +324,7 @@ export async function startCoreLink({ coreUrl, apiKey, path, assets, retryRegist
   });
   return { registerAsset, contact, subscribe, sink, close: stream.close,
     get connected() { return connected; },
-    get gatewayId() { return gatewayId; },
+    get gatewayId() { return registeredRun(); },
     stateFor(identity: string) { return cached.get(identity); }
   };
 }

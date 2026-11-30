@@ -171,7 +171,6 @@ test('Core TUI shows the running mode with a DNS-only external certificate', asy
   await assert.rejects(atlas.runMode(open.url, Buffer.alloc(0)), { code: 'DEPTH_ZERO_SELF_SIGNED_CERT' });
 });
 
-// Run the TUI operations in separate processes with a controlled Docker command.
 function tuiProcess(dir: string, docker: string) {
   writeFileSync(join(dir, 'docker'), '#!/bin/sh\n' + docker, { mode: 0o700 });
   const run = promisify(execFile);
