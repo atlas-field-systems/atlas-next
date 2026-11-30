@@ -59,7 +59,6 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-// Parses JSON as `unknown`, so tests narrow it before reading fields.
 export function parseJson(text: string | Buffer): unknown {
   return JSON.parse(String(text));
 }
@@ -134,7 +133,7 @@ export async function startTestCore(t: TestContext, existingDir?: string, additi
             // A 500 hides its cause from the client; show the run's diagnostic log instead.
             if (res.statusCode === 500) {
               try { console.error(readFileSync(join(dirname(server.eventLog), 'diagnostic.log'), 'utf8').trim().split('\n').slice(-5).join('\n')); }
-              catch { /* No diagnostic log yet. */ }
+              catch { /* Return the original HTTP response if diagnostics are unavailable. */ }
             }
             try { resolve({ status: res.statusCode, body: JSON.parse(body) }); }
             catch (error) { reject(error); }

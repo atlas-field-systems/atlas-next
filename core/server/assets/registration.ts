@@ -35,7 +35,7 @@ export function registrationRoutes(picture: AssetPicture, contact: GatewayContac
         const reasons = validate('registration', registration);
         if (reasons.length || typeof registration !== 'object' || registration === null) return reply(400, { reasons });
         const assetId = randomUUID();
-        // The Protocol validator checked the full description before the event was accepted.
+        // The registration schema checks the Asset description at runtime. TypeScript cannot infer its shape from the error list.
         const { description } = registration as { description: Parameters<AssetPicture['register']>[1] };
         picture.register(assetId, description, gatewayId, append);
         reply(201, { assetId });
