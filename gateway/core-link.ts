@@ -50,7 +50,7 @@ export async function startCoreLink({ coreUrl, apiKey, path, assets, retryRegist
     const receipts = new Map(attempts);
     bindings.set(identity, { assetId, description });
     receipts.delete(identity);
-    // Publish the binding only after its receipt and ID have been committed together.
+    // Save the Asset binding and clear the pending attempt in one write before updating memory.
     save(bindings.entries(), receipts.entries());
     assets.register(identity, assetId, description);
     attempts.delete(identity);

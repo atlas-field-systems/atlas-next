@@ -51,7 +51,7 @@ test('Core sends the whole order it wants and shows the order the Asset reports'
   assert.deepEqual(await view(), { queue: [b], wanted: [b, a], awaitingAsset: true, stale: false });
   assert.equal(await state(a), 'queued');
 
-  // A started Task leaves the wanted order; the view hides it until the Asset reports again.
+  // A started Task leaves the wanted order and the displayed Task queue, even if the Asset still reports it.
   const c = await create();
   assert.equal((await report([b, a, c])).status, 200);
   assert.deepEqual(await view(), { queue: [b, a, c], wanted: [b, a, c], awaitingAsset: false, stale: false });
@@ -105,7 +105,6 @@ test('a failed queue report append leaves Tasks and the reported queue unchanged
     .filter(event => event.type === 'taskQueue' || (event.type === 'task' && event.state === 'queued'))
     .map(({ cursor, ...event }) => event);
 
-  // Interrupt the event log write after some bytes reach the file.
   const append = fs.appendFileSync;
   const fault = t.mock.method(fs, 'appendFileSync', (file: fs.PathOrFileDescriptor, bytes: Uint8Array | string) => {
     if (typeof file === 'number' && bytes.toString().includes('"type":"taskQueue"')) {
