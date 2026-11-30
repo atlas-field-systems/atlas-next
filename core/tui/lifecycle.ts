@@ -10,7 +10,7 @@ const dockerfile = 'core/server/Dockerfile';
 
 function discardTemp(temp: string) {
   try { rmSync(temp, { force: true }); }
-  catch { /* Best-effort cleanup of a private temporary file. */ }
+  catch { /* Cleanup must neither mask a write error nor fail a completed install. */ }
 }
 
 function writeTemp(path: string, value: unknown) {
@@ -57,7 +57,6 @@ function migrateMounts(service: Record<string, unknown>, dir: string, mounts: re
   return changed;
 }
 
-// Reads the Compose file the TUI wrote for a Plugin, and its service's environment.
 function readPlugin(path: string, id: string) {
   const config: unknown = JSON.parse(readFileSync(path, 'utf8'));
   const services = isRecord(config) ? config.services : undefined;
