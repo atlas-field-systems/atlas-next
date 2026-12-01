@@ -11,13 +11,16 @@ export const tileFormats = {
   terrain: { extension: 'webp', type: 'image/webp', archiveType: TileType.Webp, compression: Compression.None }
 };
 
-type TileKind = keyof typeof tileFormats;
+export type TileKind = keyof typeof tileFormats;
+export const tileMaxZoom = { vector: 14, terrain: 18 } satisfies Record<TileKind, number>;
 export const worldTilePath = (world: string, kind: TileKind, z: number, x: number, y: number) =>
   join(world, 'tiles', kind, String(z), String(x), y + '.' + tileFormats[kind].extension);
 
-const defaultSources = {
+export const defaultSources = {
   vectorIndex: 'https://btrfs.openfreemap.com/files.txt',
+  vectorTileJson: 'https://tiles.openfreemap.org/planet',
   terrainArchive: 'https://download.mapterhorn.com/planet.pmtiles',
+  terrainTiles: 'https://tiles.mapterhorn.com/{z}/{x}/{y}.webp',
   style: 'https://tiles.openfreemap.org/styles/liberty',
   fonts: 'https://assets.openfreemap.com/fonts/ofm.tar.gz',
   sprites: 'https://assets.openfreemap.com/sprites/ofm_f384.tar.gz',
@@ -25,7 +28,7 @@ const defaultSources = {
 };
 
 export type MapDataSources = Partial<typeof defaultSources> | false;
-const userAgent = 'Atlas-Core/1 (https://github.com/atlas-field-systems/atlas-next)';
+export const userAgent = 'Atlas-Core/1 (https://github.com/atlas-field-systems/atlas-next)';
 const maxReadBytes = 8 * 1024 * 1024;
 const firstHigherTileId = zxyToTileId(worldMaxZoom + 1, 0, 0);
 
@@ -133,6 +136,21 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+export function advertiseTileZooms(bytes: Buffer) {
+  const style: unknown = JSON.parse(bytes.toString());
+  if (!isRecord(style) || !isRecord(style.sources)) return bytes;
+  const { openmaptiles, terrain } = style.sources;
+  let changed = false;
+  // Styles copied from the original world layer can still advertise just its own zooms.
+  for (const [kind, source] of [['vector', openmaptiles], ['terrain', terrain]] as const) {
+    if (isRecord(source) && source.maxzoom === worldMaxZoom) {
+      source.maxzoom = tileMaxZoom[kind];
+      changed = true;
+    }
+  }
+  return changed ? Buffer.from(JSON.stringify(style)) : bytes;
+}
+
 async function downloadStyle(url: string, signal: AbortSignal) {
   const liberty: unknown = await (await download(url, signal)).json();
   if (!isRecord(liberty) || liberty.version !== 8 || !Array.isArray(liberty.layers) ||
@@ -145,11 +163,11 @@ async function downloadStyle(url: string, signal: AbortSignal) {
     version: 8,
     sources: {
       openmaptiles: {
-        type: 'vector', tiles: ['/map/tiles/vector/{z}/{x}/{y}.pbf'], maxzoom: worldMaxZoom,
+        type: 'vector', tiles: ['/map/tiles/vector/{z}/{x}/{y}.pbf'], maxzoom: tileMaxZoom.vector,
         attribution: '<a href="https://openfreemap.org">OpenFreeMap</a> <a href="https://www.openmaptiles.org/">© OpenMapTiles</a> Data from <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
       },
       terrain: {
-        type: 'raster-dem', tiles: ['/map/tiles/terrain/{z}/{x}/{y}.webp'], maxzoom: worldMaxZoom, tileSize: 512, encoding: 'terrarium',
+        type: 'raster-dem', tiles: ['/map/tiles/terrain/{z}/{x}/{y}.webp'], maxzoom: tileMaxZoom.terrain, tileSize: 512, encoding: 'terrarium',
         attribution: '<a href="https://mapterhorn.com/attribution">© Mapterhorn</a>'
       }
     },

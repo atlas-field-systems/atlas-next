@@ -11,6 +11,10 @@ export function coreSettings(dataDir: string, configured?: number) {
   if (typeof timeout !== 'number' || !Number.isInteger(timeout) || timeout < 1 || timeout > 2147483647) {
     throw new RangeError('gatewayContactTimeoutMs must be a positive timer duration');
   }
+  const mapCacheBytes = 'mapCacheBytes' in stored ? stored.mapCacheBytes : 20_000_000_000;
+  if (typeof mapCacheBytes !== 'number' || !Number.isSafeInteger(mapCacheBytes) || mapCacheBytes < 0) {
+    throw new RangeError('mapCacheBytes must be a nonnegative integer');
+  }
   if (configured !== undefined) writeFileSync(path, JSON.stringify({ ...stored, gatewayContactTimeoutMs: timeout }) + '\n');
-  return { open, timeoutMs: timeout };
+  return { open, timeoutMs: timeout, mapCacheBytes };
 }
