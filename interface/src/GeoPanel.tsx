@@ -61,12 +61,15 @@ export function GeoPanel({ features, selectedId, select, editor, connected }: {
         <button disabled={!connected || !editor} onClick={() => void editor?.remove(selected.featureId)}>Delete</button>
         <button onClick={() => { select(null); setName(''); }}>New feature</button>
       </div>
-    </> : <div className="geo-actions">{tools.map(({ kind, label, hint }) =>
-      <button key={kind} disabled={!connected || !editor} onClick={() => {
-        setHint(hint);
-        editor?.start(kind, name.trim() || undefined);
-      }}>{label}</button>
-    )}</div>}
+    </> : <>
+      <div className="geo-actions geo-tools">{tools.map(({ kind, label, hint }) =>
+        <button key={kind} disabled={!connected || !editor} onClick={() => {
+          setHint(hint);
+          editor?.start(kind, name.trim() || undefined);
+        }}>{label}</button>
+      )}</div>
+      <p className="geo-hint">Choose a shape, then click the map.</p>
+    </>}
     {state.error && <p className="warning" role="alert">{state.error}</p>}
     <ul aria-label="Geo features">{features.map(row =>
       <li key={row.featureId}><button className={'asset-row' + (row === selected ? ' is-selected' : '')}

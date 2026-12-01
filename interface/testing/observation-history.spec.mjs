@@ -59,9 +59,10 @@ test('Observation history loads and catches up while new samples arrive', { time
     await row.click();
     await initialResponse.promise;
     await publish(2);
-    await row.getByText(/12:00:02/).waitFor();
+    // The row shows the newest sample's time of day; its selected details repeat the full timestamp.
+    await row.getByText('12:00:02 UTC', { exact: true }).waitFor();
     await publish(3);
-    await row.getByText(/12:00:03/).waitFor();
+    await row.getByText('12:00:03 UTC', { exact: true }).waitFor();
 
     const history = page.getByRole('region', { name: 'Thread history' });
     releaseInitial.resolve();

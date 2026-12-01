@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { AssetMap, type AssetMapHandle } from './AssetMap';
 import { assetSymbolUrl } from './asset-symbols';
+import { aircraftStatusText, type AircraftStatus } from './aircraft';
 import { type ObservationType, assetName, feedKey, usePicture, type Asset } from './picture';
 
 import { useTaskQueue, type TaskControls } from './task-queue';
@@ -27,8 +28,8 @@ const navigation = [
 type Panel = typeof navigation[number][0] | 'details';
 
 function contact(asset: Asset) {
-  if (asset.inContact === null) return 'Contact unknown';
-  return asset.inContact ? 'In contact' : 'Out of contact';
+  if (asset.inContact === null) return { label: 'Contact unknown', tone: '' };
+  return asset.inContact ? { label: 'In contact', tone: 'contact-ok' } : { label: 'Out of contact', tone: 'warning' };
 }
 
 function AssetDetails({
@@ -38,7 +39,8 @@ function AssetDetails({
   onCameraRange,
   failure,
   coordinateFormat,
-  waypoints
+  waypoints,
+  heightUnavailable
 }: {
   asset: Asset;
   onBack: () => void;
@@ -47,8 +49,10 @@ function AssetDetails({
   failure?: Task;
   coordinateFormat: MapPreferences['coordinateFormat'];
   waypoints: TaskControls;
+  heightUnavailable: boolean;
 }) {
   const { position, battery, camera } = asset.reports;
+  const link = contact(asset);
   return (
     <section className="asset-details">
       <button className="back-button" onClick={onBack}>
@@ -56,7 +60,7 @@ function AssetDetails({
       </button>
       <img className="detail-symbol" src={assetSymbolUrl(asset.description.type)} alt="" />
       <h2>{assetName(asset)}</h2>
-      <p className={asset.inContact === false ? 'warning' : ''}>{contact(asset)}</p>
+      <p className={link.tone}>{link.label}</p>
       {failure && <p className="warning">{commandNames[failure.command.name]} failed · {failure.reason}</p>}
       <dl>
         <dt>Battery</dt>
@@ -73,6 +77,7 @@ function AssetDetails({
           <dt>Camera FOV</dt><dd>{camera.fovX}° × {camera.fovY}°</dd>
         </>}
       </dl>
+      {heightUnavailable && <p className="detail-note"><span aria-hidden="true">●</span> {aircraftStatusText['height-unavailable']}</p>}
       {camera && <label className="camera-range">Camera display range (m)
         <input key={asset.assetId} type="number" min="0.01" step="any" placeholder="Unconfigured" defaultValue={cameraRange}
           onBlur={event => {
@@ -97,6 +102,8 @@ export default function App({ isAdmin, onSignOut }: { isAdmin: boolean; onSignOu
     [preferences.basemap, preferences.customTileUrl]);
   const { assets, observations, geoFeatures, tasks, taskQueues, status, error } = usePicture();
   const taskQueue = useTaskQueue(tasks, taskQueues, status === 'connected');
+  // The map owns the selected aircraft's status; Asset details repeats its warning next to the telemetry.
+  const [aircraftStatus, setAircraftStatus] = useState<AircraftStatus>();
   // One thing is selected at a time: an Asset, a Geo feature or an Observation.
   const [selection, setSelection] = useState<{ kind: 'asset' | 'geo' | 'observation'; id: string } | null>(null);
   function select(kind: 'asset' | 'geo' | 'observation', id: string | null) {
@@ -171,8 +178,8 @@ export default function App({ isAdmin, onSignOut }: { isAdmin: boolean; onSignOu
         {Boolean(import.meta.env.ATLAS_SIMULATION) && (
           <a className="symbol-link" href="/map?symbols">Symbol preview</a>
         )}
-        <span role="status" title={error} className={status === 'connected' ? '' : 'warning'}>
-          ● &nbsp;{' '}
+        <span role="status" title={error} className={'core-status' + (status === 'connected' ? ' is-connected' : ' warning')}>
+          <span aria-hidden="true">●</span>{' '}
           {status === 'connected'
             ? 'Core connected'
             : status === 'connecting'
@@ -224,7 +231,8 @@ export default function App({ isAdmin, onSignOut }: { isAdmin: boolean; onSignOu
           {panel === 'details' && selected && (
             <AssetDetails waypoints={taskQueue.controls} asset={selected} coordinateFormat={preferences.coordinateFormat}
               cameraRange={cameraRange} onCameraRange={setCameraRange}
-              failure={failed.get(selected.assetId)} onBack={() => setPanel('list')} />
+              failure={failed.get(selected.assetId)} onBack={() => setPanel('list')}
+              heightUnavailable={aircraftStatus === 'height-unavailable'} />
           )}
           {(panel === 'list' || (panel === 'details' && !selected)) && (
             <AssetList coordinateFormat={preferences.coordinateFormat} assets={assets} visible={visible}
@@ -253,6 +261,7 @@ export default function App({ isAdmin, onSignOut }: { isAdmin: boolean; onSignOu
           showAircraft3d={preferences.showAircraft3d}
           cameraTerrainVisibility={preferences.cameraTerrainVisibility}
           selectedCameraRange={cameraRange}
+          onAircraftStatus={setAircraftStatus}
           basemapPreference={basemap}
           geoFeatures={geoFeatures}
           selectedGeoId={geoId}

@@ -6,6 +6,13 @@
   --ink: #eeede4;
   --quiet: #b0b7ac;
   --warning: #edb965;
+  --ok: #8fc27a;
+  --control-trim: #535a53;
+  --divider: #2f3430;
+  --overlay: rgb(23 26 25 / 0.82);
+  --dim: #7d857b;
+  --placeholder: #8f978d;
+  --notice: #c9bd96;
   font:
     13px Inter,
     system-ui,
@@ -65,7 +72,7 @@ input:focus-visible {
   background: var(--base);
 }
 .shell.panel-open {
-  grid-template-columns: 50px 260px minmax(0, 1fr);
+  grid-template-columns: 50px 296px minmax(0, 1fr);
 }
 header,
 .panel-head {
@@ -200,8 +207,17 @@ small {
   margin-top: 3px;
   font-variant-numeric: tabular-nums;
 }
-.asset-row.outside {
-  opacity: 0.66;
+/* Assets outside the map view stay readable; the symbol dims and a label says why. */
+.asset-row.outside img {
+  opacity: 0.5;
+}
+.asset-row .off-map {
+  display: block;
+  margin-top: 2px;
+  color: var(--notice);
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 .asset-row.is-selected {
   border-color: var(--ink);
@@ -224,10 +240,10 @@ small {
 }
 .detail-symbol {
   display: block;
-  width: 42px;
-  height: 42px;
+  width: 34px;
+  height: 34px;
   object-fit: contain;
-  margin: 18px 0 8px;
+  margin: 12px 0 6px;
 }
 h2 {
   font-size: 22px;
@@ -243,8 +259,8 @@ h2 {
 dl {
   display: grid;
   grid-template-columns: auto 1fr;
-  gap: 9px;
-  padding: 14px 0;
+  gap: 8px;
+  padding: 12px 0;
   margin: 12px 0;
   border-block: 1px solid var(--trim);
 }
@@ -277,8 +293,13 @@ code {
   border-block-end: 1px solid var(--trim);
   padding-bottom: 12px;
 }
-.route-queue h3 {
-  font-size: 14px;
+.route-queue h3,
+.observation-history strong {
+  color: var(--quiet);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 .route-queue p {
   font-size: 12px;
@@ -343,7 +364,9 @@ code {
 .observation-history li { margin-top: 8px; }
 .observation-history time { display: block; font-size: 11px; color: var(--quiet); }
 
-.observation-legend { display: grid; grid-template-columns: repeat(auto-fit, minmax(115px, 1fr)); gap: 0 8px; }
+.observation-legend { display: grid; grid-template-columns: repeat(2, max-content); justify-content: start; gap: 0 20px; }
+.observation-legend label { white-space: nowrap; }
+.observation-legend legend { color: var(--quiet); font-size: 11px; font-weight: 500; letter-spacing: .08em; text-transform: uppercase; }
 .observation-legend label { min-height: 30px; gap: 6px; font-size: 12px; }
 .shape-key { width: 13px; height: 13px; background: #a5bd91; }
 .shape-key.point { width: 7px; height: 7px; margin-inline: 3px; border-radius: 50%; background: #e3cd94; }
@@ -356,10 +379,85 @@ code {
 .geo-name { display: block; font-size: 12px; }
 .geo-name input { display: block; width: 100%; margin: 5px 0 12px; }
 .geo-actions { display: flex; flex-wrap: wrap; gap: 5px; margin: 8px 0 16px; }
-.geo-actions button { border: 1px solid var(--trim); padding: 6px 9px; }
+.geo-actions button { min-height: 30px; border: 1px solid var(--control-trim); border-radius: 3px; background: var(--base); padding: 5px 9px; font-size: 12px; }
+.geo-actions button:disabled { opacity: .5; cursor: default; }
 .geo-panel p { font-size: 12px; margin-block: 8px; }
 .geo-panel ul { padding: 0; border-top: 1px solid var(--trim); }
 
 .task-actions { display: flex; gap: 2px; }
 .task-actions button { padding: 3px; font-size: 14px; }
 .task-actions button:disabled { opacity: .35; cursor: default; }
+
+.core-status.is-connected span { color: var(--ok); }
+.core-status.warning span { color: var(--warning); }
+dt { white-space: nowrap; }
+.asset-row time { white-space: nowrap; }
+
+.geo-tools { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 6px; }
+.geo-panel .geo-hint { margin: 0 0 14px; color: var(--quiet); }
+.asset-details .contact-ok { color: var(--ok); }
+nav button { position: relative; }
+nav button[aria-expanded='true']::before {
+  content: '';
+  position: absolute;
+  inset: 6px auto 6px -5px;
+  width: 2px;
+  background: var(--ink);
+}
+
+.inspect { color: var(--dim); }
+.inspect.is-active, .inspect:hover { color: var(--ink); }
+
+/* The panel title and close button stay visible while long lists scroll. */
+.panel-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--surface);
+}
+.observation-feed .asset-row { align-items: flex-start; gap: 8px; padding-left: 8px; padding-right: 10px; }
+.observation-feed .asset-row .shape-key { flex-shrink: 0; margin-top: 3px; }
+.observation-feed .asset-row .shape-key.point { margin: 6px 3px 0; }
+.observation-feed > li + li { border-top: 1px solid var(--divider); }
+/* Scrolling a selection into view stops below the sticky panel header. */
+aside { scroll-padding-top: 52px; }
+.asset-details { padding-bottom: 24px; }
+
+.observation-text { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; align-items: baseline; }
+.observation-text > * { grid-column: 1 / -1; }
+.observation-text > b { grid-column: 1; grid-row: 1; overflow-wrap: anywhere; }
+.observation-text > .observation-time { grid-column: 2; grid-row: 1; color: var(--quiet); font-size: 11px; font-variant-numeric: tabular-nums; }
+/* A reading moves to the next line whole; one longer than the panel wraps inside itself. */
+.observation-text .reading { display: inline-block; max-width: 100%; }
+
+input::placeholder { color: var(--placeholder); }
+
+/* Icon-only rail: name the destination on keyboard focus while a panel is open. */
+nav { position: relative; z-index: 5; }
+.panel-open nav button:focus-visible span {
+  display: block;
+  position: absolute;
+  left: calc(100% + 8px);
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 3px 8px;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--control-trim);
+  border-radius: 3px;
+  pointer-events: none;
+}
+
+/* Long panels show where they scroll. */
+aside { scrollbar-width: thin; scrollbar-color: var(--control-trim) transparent; }
+
+.asset-details .detail-note { margin: 6px 0 0; font-size: 12px; color: var(--warning); }
+
+/* The selected report's extra lines form their own group under the summary. */
+.observation-text > .detail:not(.detail ~ .detail) {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--divider);
+}
