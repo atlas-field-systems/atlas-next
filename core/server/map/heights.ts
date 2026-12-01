@@ -58,7 +58,8 @@ export function mapHeights(world: string, maxZoom: number, readTile: ReadTerrain
         const point = points[index];
         const cell = geoidCell(point);
         const undulation = sampleGeoid(cell, await readGeoidCorners(grid, cell));
-        // Ellipsoid height equals orthometric height plus geoid undulation.
+        // Ellipsoid height equals orthometric height plus geoid undulation. Mapterhorn mixes
+        // national height references; Core treats it as EGM2008 like its Copernicus base (D302).
         if (Number.isFinite(undulation)) heights[index] = {
           latitude: point.latitude, longitude: point.longitude,
           height: sample.orthometricHeight + undulation, source: sample.source, resolution: sample.resolution
