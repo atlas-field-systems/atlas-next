@@ -111,7 +111,7 @@ export class Assets {
     reply(202, {});
   }
 
-  private report(assetId: string, gatewayId: GatewayId, kind: string, payload: unknown, reply: Context['reply']) {
+  private async report(assetId: string, gatewayId: GatewayId, kind: string, payload: unknown, reply: Context['reply'], requireKey: Context['requireKey']) {
     const entry = this.assets.get(assetId);
     if (!entry) return reply(404, { error: 'Unknown Asset' });
     if (entry.gatewayId !== gatewayId) return reply(403, { error: 'Asset belongs to another gateway' });
@@ -129,7 +129,7 @@ export class Assets {
       return reply(400, { error: 'Unsupported report kind' });
     }
     if (kind === 'observation') {
-      const result = this.observations.record({ assetId }, payload);
+      const result = await this.observations.record({ assetId }, payload, requireKey);
       return reply(result.status, result.body);
     }
     const reasons = validate(kind, payload);
@@ -163,9 +163,9 @@ export class Assets {
     { method: 'POST', path: /^\/assets\/([^/]+)\/settings$/,
       handle: ({ reply, withJson }, [, assetId]) => withJson(body => this.requestSetting(assetId, body, reply)) },
     { gatewayWrite: 'queued', method: 'POST', path: /^\/assets\/([^/]+)\/reports\/([^/]+)$/,
-      handle: ({ requireGateway, reply, withJson }, [, assetId, kind]) => {
+      handle: ({ requireGateway, requireKey, reply, withJson }, [, assetId, kind]) => {
         const gatewayId = requireGateway();
-        return withJson(body => this.report(assetId, gatewayId, kind, body, reply));
+        return withJson(body => this.report(assetId, gatewayId, kind, body, reply, requireKey));
       } }
   ];
 }

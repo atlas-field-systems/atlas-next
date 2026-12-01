@@ -1,5 +1,6 @@
 import openRun from './definitions/run/open-run.json' with { type: 'json' };
 import observation from './definitions/reports/observation.json' with { type: 'json' };
+import observationArea from './definitions/reports/observation-area.json' with { type: 'json' };
 import geoFeature from './definitions/map/geo-feature.json' with { type: 'json' };
 import objectDeletedSchema from './definitions/map/object-deleted.json' with { type: 'json' };
 import objectSchema from './definitions/map/object.json' with { type: 'json' };
@@ -29,8 +30,29 @@ ajv.addFormat("utc-milliseconds", value => {
   const time = Date.parse(value);
   return Number.isFinite(time) && new Date(time).toISOString() === value;
 });
-export type ObservationIndexFields = { observedAt: string; threadId?: string };
+export type ObservationPosition = [number, number];
+export type ObservationLinearRing = ObservationPosition[];
+export type ObservationArea =
+  | { type: 'Polygon'; coordinates: ObservationLinearRing[] }
+  | { type: 'MultiPolygon'; coordinates: ObservationLinearRing[][] };
+
+export type ObservationReading = { value: number; error: number };
+export type ObservationHorizontalError =
+  | { type: 'circle'; radius: number }
+  | { type: 'ellipse'; semiMajor: number; semiMinor: number; orientation: number };
+export type ObservationObserver = {
+  latitude: number; longitude: number; horizontalError: ObservationHorizontalError; altitude: ObservationReading;
+};
+export type ObservationMeasurement =
+  | { type: 'point'; latitude: number; longitude: number; horizontalError: ObservationHorizontalError; altitude?: ObservationReading }
+  | { type: 'bearing'; observer: ObservationObserver; azimuth: ObservationReading; elevation?: ObservationReading }
+  | { type: 'bearing-range'; observer: ObservationObserver; azimuth: ObservationReading; elevation?: ObservationReading; range: ObservationReading }
+  | { type: 'range'; observer: ObservationObserver; range: ObservationReading }
+  | { type: 'area'; corners: { latitude: number; longitude: number }[]; altitudeBand?: { bottom: number; top: number } };
+
+export type ObservationIndexFields = { observedAt: string; threadId?: string; measurement: ObservationMeasurement };
 export const isObservation = ajv.compile<ObservationIndexFields>(observation);
+export const isObservationArea = ajv.compile<ObservationArea>(observationArea);
 
 export type CameraReport = { bearing: number; elevation: number; fovX: number; fovY: number };
 export const isCameraReport = ajv.compile<CameraReport>(camera);
@@ -39,6 +61,7 @@ const validators = {
   camera: isCameraReport,
   openRun: ajv.compile(openRun),
   observation: isObservation,
+  observationArea: isObservationArea,
   geoFeature: ajv.compile(geoFeature),
   objectDeleted: ajv.compile(objectDeletedSchema),
   object: ajv.compile(objectSchema),
