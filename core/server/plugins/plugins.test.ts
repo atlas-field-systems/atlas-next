@@ -5,7 +5,14 @@ import { writeFile } from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
 import test from 'node:test';
+import { isObservationArea } from '@atlas/protocol';
 import { isRecord, startTestCore } from '../testing/harness.ts';
+
+function stripArea(row: unknown) {
+  assert.ok(isRecord(row) && isObservationArea(row.area));
+  const { area: _area, ...rest } = row;
+  return rest;
+}
 
 type TestCore = Awaited<ReturnType<typeof startTestCore>>;
 
@@ -66,10 +73,13 @@ test('a Plugin creates a Task and its Object-linked Observation reaches the shar
   const assetRecord = { observationId: assetReport.body.observationId, assetId, payload: assetPayload };
   const records = [pluginRecord, assetRecord];
 
-  assert.deepEqual(await core.commandInterface.send('/observations/' + pluginRecord.observationId),
-    { status: 200, body: pluginRecord });
+  const fetched = await core.commandInterface.send('/observations/' + pluginRecord.observationId);
+  assert.equal(fetched.status, 200);
+  assert.deepEqual(stripArea(fetched.body), pluginRecord);
   assert.deepEqual((await core.commandInterface.send('/observations')).body, records.map(record => record.observationId));
-  assert.partialDeepStrictEqual((await core.commandInterface.send('/picture')).body, { observations: records });
+  const picture = (await core.commandInterface.send('/picture')).body;
+  assert.ok(isRecord(picture) && Array.isArray(picture.observations));
+  assert.deepEqual(picture.observations.map(stripArea), records);
 
   // Read through the later Asset Observation so a missing Plugin delta fails without waiting for it.
   const deltas: unknown[] = [];
@@ -81,7 +91,7 @@ test('a Plugin creates a Task and its Object-linked Observation reaches the shar
       deltas.push(...observations);
     }
   }
-  assert.deepEqual(deltas, records);
+  assert.deepEqual(deltas.map(stripArea), records);
   const replay = await core.events(event => event.observationId === assetRecord.observationId);
   assert.deepEqual(replay.filter(event => event.type === 'pluginRegistration' || event.kind === 'observation')
     .map(({ cursor: _cursor, ...event }) => event), [
@@ -123,7 +133,7 @@ for (const open of [false, true]) {
       assert.equal(observed.status, 201);
       assert.ok(isRecord(observed.body) && typeof observed.body.observationId === 'string');
       const { observationId } = observed.body;
-      assert.deepEqual((await core.commandInterface.send('/observations/' + observationId)).body,
+      assert.deepEqual(stripArea((await core.commandInterface.send('/observations/' + observationId)).body),
         { observationId, pluginId, payload: point });
     }
     const listed = (await core.commandInterface.send('/observations')).body;

@@ -2,7 +2,7 @@ import { pointObservation } from '../testing/point-observation.ts';
 import assert from 'node:assert/strict';
 import { on, once } from 'node:events';
 import { WebSocket } from 'ws';
-import { protocolVersion } from '@atlas/protocol';
+import { isObservationArea, protocolVersion } from '@atlas/protocol';
 import test from 'node:test';
 import { isRecord, parseJson, startTestCore } from '../testing/harness.ts';
 
@@ -26,10 +26,19 @@ test('a gateway appends independent Observations with and without an Object', { 
     assert.ok(isRecord(result.body) && typeof result.body.observationId === 'string');
     const record: (typeof records)[number] = { observationId: result.body.observationId, assetId: asset.assetId, payload };
     records.push(record);
-    assert.deepEqual((await core.commandInterface.send('/observations/' + record.observationId)).body, record);
+    const fetched = (await core.commandInterface.send('/observations/' + record.observationId)).body;
+    assert.ok(isRecord(fetched) && isObservationArea(fetched.area));
+    const { area: _area, ...withoutArea } = fetched;
+    assert.deepEqual(withoutArea, record);
   }
   assert.deepEqual((await core.commandInterface.send('/observations')).body, records.map(record => record.observationId));
-  assert.partialDeepStrictEqual((await core.commandInterface.send('/picture')).body, { observations: records });
+  const picture = (await core.commandInterface.send('/picture')).body;
+  assert.ok(isRecord(picture) && Array.isArray(picture.observations));
+  assert.deepEqual(picture.observations.map((row: unknown) => {
+    assert.ok(isRecord(row) && isObservationArea(row.area));
+    const { area: _area, ...rest } = row;
+    return rest;
+  }), records);
   assert.equal((await core.commandInterface.send('/observations/missing')).status, 404);
   for (const method of ['PUT', 'DELETE']) {
     assert.equal((await gateway.call(path, method)).status, 404);

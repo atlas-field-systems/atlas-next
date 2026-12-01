@@ -50,14 +50,14 @@ export async function startCore(config: Config) {
   const append = (...events: object[]) => log.append(...events);
   const contact = new GatewayContact(timeoutMs, append,
     error => run.diagnostic('Could not record gateway contact timeout: ' + String(error)));
-  const observations = new Observations(append);
+  const maps = mapData(config.dataDir, config.mapDataSources, run.diagnostic, mapCacheBytes, session => accounts.adminStatus(session));
+  const observations = new Observations(append, maps.lookupHeights);
   const assets = new Assets(contact, observations, append);
   const tasks = new Tasks(append, assets);
   const authenticate = (header?: string) => open ? 'open-run' : keys.authenticate(header);
   const plugins = pluginRoutes(observations);
   const objects = objectRoutes(run.directory, plugins.identify);
   const features = geoFeatureRoutes(append);
-  const maps = mapData(config.dataDir, config.mapDataSources, run.diagnostic, mapCacheBytes, session => accounts.adminStatus(session));
   const readPicture = pictureReader(contact, assets, tasks, observations, features, objects);
   const routes: Route[] = [
     { method: 'GET', path: /^\/picture$/, handle: ({ reply }) => reply(200, readPicture()) },

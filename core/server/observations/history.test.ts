@@ -1,7 +1,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { isObservationArea } from '@atlas/protocol';
 import { isRecord, startTestCore } from '../testing/harness.ts';
 import { pointObservation } from '../testing/point-observation.ts';
+
+function stripAreas(body: unknown) {
+  assert.ok(Array.isArray(body));
+  return body.map((row: unknown) => {
+    assert.ok(isRecord(row) && isObservationArea(row.area));
+    const { area: _area, ...rest } = row;
+    return rest;
+  });
+}
 
 test('history orders a maker’s thread by observed time and keeps arrival order for ties', async t => {
   const core = await startTestCore(t);
@@ -26,7 +36,9 @@ test('history orders a maker’s thread by observed time and keeps arrival order
   await record(await register(), threadId, pointObservation.observedAt);
   await record(assetId, 'another', pointObservation.observedAt);
   const path = '/observations/history?' + new URLSearchParams({ assetId, threadId });
-  assert.deepEqual(await core.commandInterface.send(path), { status: 200, body: [earlier, later, tied] });
+  const history = await core.commandInterface.send(path);
+  assert.equal(history.status, 200);
+  assert.deepEqual(stripAreas(history.body), [earlier, later, tied]);
 });
 
 test('Plugin history uses the maker kind and rejects an ambiguous maker', async t => {
@@ -39,8 +51,9 @@ test('Plugin history uses the maker kind and rejects an ambiguous maker', async 
   assert.equal(receipt.status, 201);
   assert.ok(isRecord(receipt.body));
   const path = '/observations/history?threadId=series&';
-  assert.deepEqual(await core.commandInterface.send(path + 'pluginId=' + pluginId),
-    { status: 200, body: [{ ...receipt.body, pluginId, payload }] });
+  const pluginHistory = await core.commandInterface.send(path + 'pluginId=' + pluginId);
+  assert.equal(pluginHistory.status, 200);
+  assert.deepEqual(stripAreas(pluginHistory.body), [{ ...receipt.body, pluginId, payload }]);
   assert.deepEqual(await core.commandInterface.send(path + 'assetId=' + pluginId), { status: 200, body: [] });
   for (const query of ['', 'threadId=t', 'assetId=a', 'assetId=&threadId=t', 'pluginId=&threadId=t',
     'assetId=a&threadId=', 'assetId=a&assetId=a&threadId=t', 'pluginId=p&pluginId=p&threadId=t',
