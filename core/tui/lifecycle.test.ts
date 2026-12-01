@@ -337,7 +337,7 @@ exit 1
   assert.equal(status, 200);
   assert.ok(isRecord(body) && typeof body.session === 'string');
   const admin = core.client('command-key', { session: body.session });
-  const initial = await admin.send('/api-keys');
+  const initial = await admin.send('/admin/api-keys');
   assert.equal(initial.status, 200);
   const install = () => run(dir, "atlas.installPlugin('sensor', 'atlas-test-plugin');");
   const outcomes = await Promise.allSettled([install(), install()]);
@@ -351,7 +351,7 @@ exit 1
   assert.equal((await credential.send('/picture')).status, 200);
   await run(dir, "atlas.removePlugin('sensor');");
   assert.equal((await credential.send('/picture')).status, 401);
-  assert.deepEqual(await admin.send('/api-keys'), initial);
+  assert.deepEqual(await admin.send('/admin/api-keys'), initial);
   assert.deepEqual(readdirSync(dir).filter(file => file.startsWith('plugin-')), []);
   assert.equal(outcomes.filter(outcome => outcome.status === 'fulfilled').length, 1);
   const loser = outcomes.find(outcome => outcome.status === 'rejected');

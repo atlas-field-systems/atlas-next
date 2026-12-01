@@ -3,6 +3,11 @@ import observation from './definitions/reports/observation.json' with { type: 'j
 import geoFeature from './definitions/map/geo-feature.json' with { type: 'json' };
 import objectDeletedSchema from './definitions/map/object-deleted.json' with { type: 'json' };
 import objectSchema from './definitions/map/object.json' with { type: 'json' };
+import heightsRequest from './definitions/map-data/heights-request.json' with { type: 'json' };
+import heightsResponse from './definitions/map-data/heights-response.json' with { type: 'json' };
+import setOperatingAreaRequest from './definitions/map-data/set-operating-area-request.json' with { type: 'json' };
+import operatingAreaResponse from './definitions/map-data/operating-area-response.json' with { type: 'json' };
+import adminOperatingAreaResponse from './definitions/map-data/admin-operating-area-response.json' with { type: 'json' };
 import manifest from "./package.json" with { type: "json" };
 export const protocolVersion = manifest.version;
 import setting from './definitions/asset/setting.json' with { type: 'json' };
@@ -37,6 +42,11 @@ const validators = {
   geoFeature: ajv.compile(geoFeature),
   objectDeleted: ajv.compile(objectDeletedSchema),
   object: ajv.compile(objectSchema),
+  heightsRequest: ajv.compile(heightsRequest),
+  heightsResponse: ajv.compile(heightsResponse),
+  setOperatingAreaRequest: ajv.compile(setOperatingAreaRequest),
+  operatingAreaResponse: ajv.compile(operatingAreaResponse),
+  adminOperatingAreaResponse: ajv.compile(adminOperatingAreaResponse),
   setting: ajv.compile(setting),
   contact: ajv.compile(contact),
   battery: ajv.compile(battery),

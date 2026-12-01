@@ -149,7 +149,7 @@ test('a browser redeems a session ticket for replay and live events until revoca
   const login = await core.commandInterface.send('/login', { username: 'root', password: 'password' });
   assert.ok(isRecord(login.body) && typeof login.body.session === 'string');
   const admin = core.client('command-key', { session: login.body.session });
-  const created = await admin.send('/api-keys', { name: 'browser' });
+  const created = await admin.send('/admin/api-keys', { name: 'browser' });
   assert.equal(created.status, 201);
   const key = created.body;
   assert.ok(isRecord(key) && typeof key.key === 'string' && typeof key.id === 'string');
@@ -206,7 +206,7 @@ test('a browser redeems a session ticket for replay and live events until revoca
     } finally { pictureSocket.terminate(); }
     const unused = await ticketUrl();
     const closed = once(socket, 'close');
-    assert.equal((await admin.call('/api-keys/' + key.id, 'DELETE')).status, 200);
+    assert.equal((await admin.call('/admin/api-keys/' + key.id, 'DELETE')).status, 200);
     await closed;
     await assert.rejects(once(connect(unused), 'open'), /401/);
   } finally { socket.terminate(); }

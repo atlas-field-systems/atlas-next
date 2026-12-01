@@ -1,0 +1,10 @@
+{
+  "$id": "urn:atlas:set-operating-area-request",
+  "type": "object",
+  "required": ["centre", "side"],
+  "additionalProperties": false,
+  "properties": {
+    "centre": { "$ref": "urn:atlas:heights-request#/definitions/point" },
+    "side": { "type": "number", "exclusiveMinimum": 0, "description": "Side length of the square in metres." }
+  }
+}

@@ -1,1 +1,1 @@
-{"name":"@atlas/tui","private":true,"type":"module","bin":{"atlas":"./cli.ts"},"dependencies":{"@atlas/core":"*","@atlas/protocol":"^0.0.1"}}
+{"name":"@atlas/tui","private":true,"type":"module","bin":{"atlas":"./cli.ts"},"dependencies":{"@atlas/core":"*","@atlas/protocol":"^0.0.2"}}

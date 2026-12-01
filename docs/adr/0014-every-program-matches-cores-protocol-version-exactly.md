@@ -9,4 +9,4 @@ Core refuses any program that connects to it (gateway, Command Interface, Plugin
 
 ## Consequences
 
-Versioning starts with the first release, at 0.0.1. Before that release the version stays 0.0.1 and does not change with Protocol edits; Git holds the history (D79).
+D79 set the initial Protocol version to 0.0.1. D301 advances it to 0.0.2 for the map data definitions and Admin route changes.
