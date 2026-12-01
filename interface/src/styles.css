@@ -7,6 +7,12 @@
   --quiet: #b0b7ac;
   --warning: #edb965;
   --ok: #8fc27a;
+  --control-trim: #535a53;
+  --divider: #2f3430;
+  --overlay: rgb(23 26 25 / 0.82);
+  --dim: #7d857b;
+  --placeholder: #8f978d;
+  --notice: #c9bd96;
   font:
     13px Inter,
     system-ui,
@@ -208,7 +214,8 @@ small {
 .asset-row .off-map {
   display: block;
   margin-top: 2px;
-  font-size: 10px;
+  color: var(--notice);
+  font-size: 10.5px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
@@ -372,7 +379,7 @@ code {
 .geo-name { display: block; font-size: 12px; }
 .geo-name input { display: block; width: 100%; margin: 5px 0 12px; }
 .geo-actions { display: flex; flex-wrap: wrap; gap: 5px; margin: 8px 0 16px; }
-.geo-actions button { min-height: 30px; border: 1px solid var(--trim); border-radius: 3px; background: var(--base); padding: 5px 9px; font-size: 12px; }
+.geo-actions button { min-height: 30px; border: 1px solid var(--control-trim); border-radius: 3px; background: var(--base); padding: 5px 9px; font-size: 12px; }
 .geo-actions button:disabled { opacity: .5; cursor: default; }
 .geo-panel p { font-size: 12px; margin-block: 8px; }
 .geo-panel ul { padding: 0; border-top: 1px solid var(--trim); }
@@ -399,7 +406,7 @@ nav button[aria-expanded='true']::before {
   background: var(--ink);
 }
 
-.inspect { color: #7d857b; }
+.inspect { color: var(--dim); }
 .inspect.is-active, .inspect:hover { color: var(--ink); }
 
 /* The panel title and close button stay visible while long lists scroll. */
@@ -409,21 +416,22 @@ nav button[aria-expanded='true']::before {
   z-index: 2;
   background: var(--surface);
 }
-[aria-label='Observation feed'] .asset-row { align-items: flex-start; gap: 8px; padding-left: 8px; padding-right: 4px; }
-[aria-label='Observation feed'] .asset-row .shape-key { flex-shrink: 0; margin-top: 3px; }
-[aria-label='Observation feed'] .asset-row .shape-key.point { margin: 6px 3px 0; }
-.asset-row .off-map { color: #c9bd96; font-size: 10.5px; }
+.observation-feed .asset-row { align-items: flex-start; gap: 8px; padding-left: 8px; padding-right: 10px; }
+.observation-feed .asset-row .shape-key { flex-shrink: 0; margin-top: 3px; }
+.observation-feed .asset-row .shape-key.point { margin: 6px 3px 0; }
+.observation-feed > li + li { border-top: 1px solid var(--divider); }
+/* Scrolling a selection into view stops below the sticky panel header. */
+aside { scroll-padding-top: 52px; }
 .asset-details { padding-bottom: 24px; }
 
 .observation-text { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; align-items: baseline; }
 .observation-text > * { grid-column: 1 / -1; }
 .observation-text > b { grid-column: 1; grid-row: 1; }
 .observation-text > .observation-time { grid-column: 2; grid-row: 1; color: var(--quiet); font-size: 11px; font-variant-numeric: tabular-nums; }
-.nowrap { white-space: nowrap; }
+/* A reading moves to the next line whole; one longer than the panel wraps inside itself. */
+.observation-text .reading { display: inline-block; max-width: 100%; }
 
-input::placeholder { color: #8f978d; }
-[aria-label='Observation feed'] > li + li { border-top: 1px solid #2f3430; }
-.geo-actions button { border-color: #535a53; }
+input::placeholder { color: var(--placeholder); }
 
 /* Icon-only rail: name the destination on keyboard focus while a panel is open. */
 nav { position: relative; z-index: 5; }
@@ -438,21 +446,19 @@ nav { position: relative; z-index: 5; }
   font-size: 12px;
   color: var(--ink);
   background: var(--surface);
-  border: 1px solid #535a53;
+  border: 1px solid var(--control-trim);
   border-radius: 3px;
   pointer-events: none;
 }
 
 /* Long panels show where they scroll. */
-aside { scrollbar-width: thin; scrollbar-color: #535a53 transparent; }
+aside { scrollbar-width: thin; scrollbar-color: var(--control-trim) transparent; }
 
-.asset-details .position-value span { display: block; }
 .asset-details .detail-note { margin: 6px 0 0; font-size: 12px; color: var(--warning); }
 
 /* The selected report's extra lines form their own group under the summary. */
-[aria-label='Observation feed'] .asset-row { padding-right: 10px; }
 .observation-text > .detail:not(.detail ~ .detail) {
   margin-top: 4px;
   padding-top: 4px;
-  border-top: 1px solid #2f3430;
+  border-top: 1px solid var(--divider);
 }

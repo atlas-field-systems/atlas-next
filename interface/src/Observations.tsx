@@ -1,16 +1,17 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { assetName, feedKey, observationName, observationLabels, type ObservationType, observationRows, type Asset, type Observation } from './picture';
 import { coreFetch } from './auth';
 import type { CoordinateFormat } from '@ridgeline/map';
 import { formatPosition } from './preferences';
 
-function measurementSummary({ measurement }: Observation['payload'], coordinateFormat: CoordinateFormat = 'dd') {
+// Each part is one reading; the feed keeps a part on one line when it fits.
+function measurementParts({ measurement }: Observation['payload'], coordinateFormat: CoordinateFormat = 'dd'): string[] {
   switch (measurement.type) {
-    case 'point': return `Point · ${formatPosition({ latitude: measurement.latitude, longitude: measurement.longitude }, coordinateFormat)}`;
-    case 'bearing': return `Bearing · ${measurement.azimuth.value}° ± ${measurement.azimuth.error}° · distance unknown`;
-    case 'bearing-range': return `Bearing + range · ${measurement.azimuth.value}° ± ${measurement.azimuth.error}° · ${measurement.range.value} ± ${measurement.range.error} m`;
-    case 'range': return `Range only · ${measurement.range.value} ± ${measurement.range.error} m`;
-    case 'area': return `Area · ${measurement.corners.length} corners`;
+    case 'point': return ['Point', formatPosition({ latitude: measurement.latitude, longitude: measurement.longitude }, coordinateFormat)];
+    case 'bearing': return ['Bearing', `${measurement.azimuth.value}° ± ${measurement.azimuth.error}°`, 'distance unknown'];
+    case 'bearing-range': return ['Bearing + range', `${measurement.azimuth.value}° ± ${measurement.azimuth.error}°`, `${measurement.range.value} ± ${measurement.range.error} m`];
+    case 'range': return ['Range only', `${measurement.range.value} ± ${measurement.range.error} m`];
+    case 'area': return ['Area', `${measurement.corners.length} corners`];
   }
 }
 
@@ -72,7 +73,7 @@ function ThreadHistory({ row, coordinateFormat }: { row: Observation; coordinate
     {error ? <p role="alert">History unavailable</p> : samples.length ? <ol>
       {samples.map(sample => <li key={sample.observationId}>
         <time dateTime={sample.payload.observedAt} title={sample.payload.observedAt}>{clockTime(sample.payload.observedAt)}</time>
-        <span>{measurementSummary(sample.payload, coordinateFormat)}</span>
+        <span>{measurementParts(sample.payload, coordinateFormat).join(' · ')}</span>
       </li>)}
     </ol> : <p>Loading history…</p>}
   </section>;
@@ -95,7 +96,7 @@ export function ObservationFeed({ rows, assets, hidden, toggle, preview, selecte
     </fieldset>
     {error && <p role="alert">{error}</p>}
     {!rows.length && <p className="empty">No observations yet</p>}
-    <ul aria-label="Observation feed">{rows.map(row => {
+    <ul className="observation-feed" aria-label="Observation feed">{rows.map(row => {
       const asset = assets.find(item => item.assetId === row.assetId);
       const key = feedKey(row);
       const active = selected === key;
@@ -107,8 +108,8 @@ export function ObservationFeed({ rows, assets, hidden, toggle, preview, selecte
           onClick={() => select(active ? null : key)}>
           <span aria-hidden="true" className={'shape-key ' + measurement.type} />
           <span className="observation-text"><b>{observationName(row)}</b>
-          <small>{measurementSummary(row.payload, coordinateFormat).split(' · ').map((part, index) =>
-            <span key={index} className="nowrap">{index > 0 && ' · '}{part}</span>)}</small>
+          <small>{measurementParts(row.payload, coordinateFormat).map((part, index) =>
+            <Fragment key={index}>{index > 0 && ' · '}<span className="reading">{part}</span></Fragment>)}</small>
           <small className="observation-source">{asset ? assetName(asset) : row.assetId ? 'Asset ' + row.assetId.slice(0,8) : 'Plugin ' + row.pluginId?.slice(0,8)}
             {' · '}{row.payload.sensor}</small>
           {active && <small className="detail">Observed · {row.payload.observedAt.replace('T', ' ').replace('Z', ' UTC')}</small>}
