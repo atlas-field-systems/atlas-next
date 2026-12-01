@@ -1,36 +1,17 @@
-import { constants } from 'node:fs';
-import { open, readFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { validate } from '@atlas/protocol';
-import { GeoTIFF, type GeoTIFFImage } from 'geotiff';
-import sharp from 'sharp';
+import type { GeoTIFFImage } from 'geotiff';
 import type { Route } from '../http/routing.ts';
+import { missingFile, withLocalGeoTiff } from './local-geotiff.ts';
+import { mercator, mercatorLatitude, terrainPixels, terrariumHeight, tileResolution, tileSize, type Point, type TerrainSample } from './terrain.ts';
 import { worldMaxZoom, worldTilePath } from './world-layer.ts';
 
-type Point = { latitude: number; longitude: number };
 type Height = Point & { height: number; source: string; resolution: number };
 type ReadTile = (zoom: number, x: number, y: number) => Promise<Uint8Array | undefined>;
 
-const mercatorLatitude = Math.atan(Math.sinh(Math.PI)) * 180 / Math.PI;
-const equatorialCircumference = 2 * Math.PI * 6378137;
-const tileSize = 512;
 const gridColumns = 8640;
 const gridRows = 4321;
-
-function missingFile(error: unknown) {
-  if (error instanceof Error && 'code' in error &&
-    (error.code === 'ENOENT' || error.code === 'ENOTDIR' || error.code === 'EISDIR')) return undefined;
-  throw error;
-}
-
-function mercator({ latitude, longitude }: Point) {
-  const radians = latitude * Math.PI / 180;
-  return {
-    x: ((longitude + 180) / 360) % 1,
-    y: Math.max(0, Math.min(1, (1 - Math.asinh(Math.tan(radians)) / Math.PI) / 2)),
-    circumference: equatorialCircumference * Math.cos(radians)
-  };
-}
 
 function tilePosition(position: ReturnType<typeof mercator>, zoom: number) {
   const scale = 2 ** zoom;
@@ -63,14 +44,19 @@ async function geoidUndulation(grid: GeoTIFFImage, { longitude, latitude }: Poin
 }
 
 export function mapHeights(world: string, maxZoom = worldMaxZoom, readTile: ReadTile = (zoom, x, y) =>
-  readFile(worldTilePath(world, 'terrain', zoom, x, y)).catch(missingFile)) {
+  readFile(worldTilePath(world, 'terrain', zoom, x, y)).catch(missingFile),
+  readDatasets?: (points: readonly Point[]) => Promise<(TerrainSample | undefined)[]>) {
   // Retain input order and keep a slot for each unavailable sample for in-process callers.
   async function lookupHeights(points: readonly Point[]): Promise<(Height | undefined)[]> {
-    const terrain = Array.from<{ orthometricHeight: number; resolution: number } | undefined>({ length: points.length });
+    const terrain = await readDatasets?.(points) ?? Array.from<TerrainSample | undefined>({ length: points.length });
     let pending = points.flatMap((point, index) => Math.abs(point.latitude) <= mercatorLatitude
       ? [{ index, position: mercator(point) }]
       : []);
     for (let zoom = maxZoom; zoom >= 0 && pending.length; zoom--) {
+      pending = pending.filter(sample => {
+        const downloaded = terrain[sample.index];
+        return !downloaded || tileResolution(zoom) * sample.position.scale <= downloaded.resolution;
+      });
       const tiles = Map.groupBy(pending, sample => {
         const { column, row } = tilePosition(sample.position, zoom);
         return `${column}/${row}`;
@@ -83,41 +69,24 @@ export function mapHeights(world: string, maxZoom = worldMaxZoom, readTile: Read
           pending.push(...samples);
           continue;
         }
-        const { data, info } = await sharp(bytes, { limitInputPixels: tileSize ** 2 }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-        if (info.width !== tileSize || info.height !== tileSize) throw new Error('Unexpected Terrarium tile dimensions');
+        const data = await terrainPixels(bytes);
         for (const sample of samples) {
           const { x, y } = tilePosition(sample.position, zoom);
           const pixel = (Math.min(tileSize - 1, Math.floor(y * tileSize)) * tileSize + Math.floor(x * tileSize)) * 4;
-          if (data[pixel + 3] === 0) {
+          const orthometricHeight = terrariumHeight(data, pixel);
+          if (orthometricHeight === undefined) {
             pending.push(sample);
             continue;
           }
-          const orthometricHeight = data[pixel] * 256 + data[pixel + 1] + data[pixel + 2] / 256 - 32768;
-          const resolution = sample.position.circumference / (2 ** zoom * tileSize);
-          terrain[sample.index] = { orthometricHeight, resolution };
+          const resolution = tileResolution(zoom) * sample.position.scale;
+          terrain[sample.index] = { orthometricHeight, resolution, source: 'Mapterhorn' };
         }
       }
     }
     const heights = Array.from<Height | undefined>({ length: points.length });
     if (!terrain.some(Boolean)) return heights;
 
-    const file = await open(join(world, 'geoid', 'egm2008.tif'), constants.O_RDONLY | constants.O_NONBLOCK).catch(missingFile);
-    if (!file) return heights;
-    try {
-      const stat = await file.stat();
-      if (!stat.isFile()) throw new Error('Expected an EGM2008 grid file');
-      const tiff = await GeoTIFF.fromSource({
-        fileSize: stat.size,
-        close: () => file.close(),
-        async fetchSlice({ offset, length }) {
-          const data = new ArrayBuffer(Math.max(0, Math.min(length, stat.size - offset)));
-          const { bytesRead } = await file.read(new Uint8Array(data), 0, data.byteLength, offset);
-          return { offset, length: bytesRead, data: bytesRead === data.byteLength ? data : data.slice(0, bytesRead) };
-        },
-        fetch(slices) {
-          return Promise.all(slices.map(slice => this.fetchSlice(slice).then(result => result.data)));
-        }
-      });
+    await withLocalGeoTiff(join(world, 'geoid', 'egm2008.tif'), async tiff => {
       const grid = await tiff.getImage();
       const [west, north] = grid.getOrigin();
       if (grid.getWidth() !== gridColumns || grid.getHeight() !== gridRows || grid.pixelIsArea() || west !== -180 || north !== 90)
@@ -129,13 +98,11 @@ export function mapHeights(world: string, maxZoom = worldMaxZoom, readTile: Read
         // Ellipsoid height equals orthometric height plus geoid undulation.
         if (Number.isFinite(undulation)) heights[index] = {
           latitude: point.latitude, longitude: point.longitude,
-          height: sample.orthometricHeight + undulation, source: 'Mapterhorn', resolution: sample.resolution
+          height: sample.orthometricHeight + undulation, source: sample.source, resolution: sample.resolution
         };
       }
-      return heights;
-    } finally {
-      await file.close();
-    }
+    });
+    return heights;
   }
 
   function isRequest(body: unknown): body is { points: Point[] } {
