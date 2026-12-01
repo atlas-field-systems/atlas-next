@@ -303,6 +303,7 @@ export const AssetMap = forwardRef<AssetMapHandle, AssetMapProps>(function Asset
         };
       }
     });
+    let lastVisible: string | undefined;
     const reportVisible = () => {
       const canvas = viewport.map.getCanvas();
       const width = canvas.clientWidth;
@@ -314,8 +315,14 @@ export const AssetMap = forwardRef<AssetMapHandle, AssetMapProps>(function Asset
           { x: width, y: height }
         ])
         .features.filter(feature => feature.properties.kind === 'asset').map(feature => feature.id);
+      const key = [...ids].sort().join(' ');
+      if (key === lastVisible) return;
+      lastVisible = key;
       visibleRef.current?.(ids);
     };
+    // Rendered features can lag a data change by any amount (worker, fonts, tiles), so check
+    // every drawn frame. reportVisible only notifies when the visible set changes.
+    viewport.map.on('render', reportVisible);
     const observer = new ResizeObserver(() => viewport.map.resize());
     observer.observe(host);
     const clearHover = () => setHoveredId(undefined);
