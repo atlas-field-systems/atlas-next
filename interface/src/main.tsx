@@ -65,6 +65,13 @@ function AuthGate() {
 }
 
 if (root) {
-  if (location.pathname === '/') history.replaceState(null, '', '/map' + location.search + location.hash);
-  createRoot(root).render(location.pathname === '/map' || location.pathname === '/login' ? <AuthGate /> : <a href="/map">Open Atlas map</a>);
+  const app = createRoot(root);
+  const mobileBrowser = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  const touchOnly = matchMedia('(any-pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches;
+  if (mobileBrowser || touchOnly) {
+    app.render(<main className="login-shell"><h1>Open Atlas on a laptop</h1></main>);
+  } else {
+    if (location.pathname === '/') history.replaceState(null, '', '/map' + location.search + location.hash);
+    app.render(location.pathname === '/map' || location.pathname === '/login' ? <AuthGate /> : <a href="/map">Open Atlas map</a>);
+  }
 }

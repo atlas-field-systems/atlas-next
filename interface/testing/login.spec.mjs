@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { chromium } from 'playwright';
+import { chromium, devices } from 'playwright';
 import { setInitialMapPreferences } from './map-preferences.mjs';
 import { createTestDirectory, setupAdmin, startTestCore } from '../../core/server/testing/harness.ts';
 
@@ -15,13 +15,14 @@ test('protected Core serves the map after login and revokes the session on sign-
   });
   const browser = await chromium.launch({ channel: process.env.ATLAS_BROWSER_CHANNEL ?? 'chrome', args: ['--enable-unsafe-swiftshader'] });
   try {
-    const page = await browser.newPage({ ignoreHTTPSErrors: true });
+    const page = await browser.newPage({ ignoreHTTPSErrors: true, viewport: { width: 640, height: 800 } });
     page.setDefaultTimeout(10000);
     const origin = url.origin;
     await setInitialMapPreferences(page);
     await page.goto(origin + '/map');
     await page.getByRole('heading', { name: 'Sign in to Core' }).waitFor();
     assert.equal(new URL(page.url()).searchParams.get('next'), '/map');
+    await page.setViewportSize({ width: 1280, height: 800 });
     await page.getByLabel('API key').fill(apiKey);
     await page.getByLabel('Username').fill('demo');
     await page.getByLabel('Password', { exact: true }).fill(password);
@@ -40,5 +41,37 @@ test('protected Core serves the map after login and revokes the session on sign-
     await page.goto(origin + '/map');
     await page.getByRole('heading', { name: 'Sign in to Core' }).waitFor();
     assert.equal(new URL(page.url()).pathname, '/login');
+  } finally { await browser.close(); }
+});
+
+test('mobile browsers show the laptop notice without connecting to Core', async t => {
+  const dataDir = await createTestDirectory('atlas-ui-mobile-');
+  const { url } = await startTestCore(t, dataDir, [], undefined, {
+    interfaceDir: fileURLToPath(new URL('../dist/', import.meta.url))
+  });
+  const browser = await chromium.launch({ channel: process.env.ATLAS_BROWSER_CHANNEL ?? 'chrome' });
+  try {
+    const cases = [
+      { name: 'phone using a mobile user agent', route: '/login', device: devices['iPhone 13'] },
+      {
+        name: 'tablet requesting the desktop site', route: '/map?symbols',
+        device: { ...devices['iPad Mini'], userAgent: devices['Desktop Chrome'].userAgent }
+      }
+    ];
+    for (const { name, route, device } of cases) {
+      await t.test(name, async () => {
+        const page = await browser.newPage({ ...device, ignoreHTTPSErrors: true });
+        try {
+          const requests = [];
+          page.on('request', request => {
+            if (['fetch', 'xhr'].includes(request.resourceType())) requests.push(request.url());
+          });
+          page.on('websocket', socket => requests.push(socket.url()));
+          await page.goto(url.origin + route);
+          await page.getByRole('heading', { name: 'Open Atlas on a laptop' }).waitFor({ timeout: 5000 });
+          assert.deepEqual(requests, []);
+        } finally { await page.close(); }
+      });
+    }
   } finally { await browser.close(); }
 });
