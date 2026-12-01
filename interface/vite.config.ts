@@ -32,6 +32,7 @@ export default defineConfig({
     proxy: {
       '/assets': coreProxy,
       '/geo-features': coreProxy,
+      '/map/': coreProxy,
       '/observations/history': coreProxy,
       '/objects': coreProxy,
       '/picture': coreProxy,

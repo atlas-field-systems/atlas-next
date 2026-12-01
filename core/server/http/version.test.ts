@@ -53,7 +53,7 @@ test('Core checks the Asset version before sharing an in-flight registration', {
   const fixtures = await startTestCore(t);
   await fixtures.close();
   const { apiKey, cert, dataDir } = fixtures;
-  const server = await startCore({ dataDir, apiKeys: [apiKey], host: '127.0.0.1', port: 0,
+  const server = await startCore({ dataDir, apiKeys: [apiKey], host: '127.0.0.1', port: 0, mapDataSources: false,
     tls: { cert, key: await readFile(join(dataDir, 'key.pem')) } });
   t.after(() => {
     server.closeAllConnections();

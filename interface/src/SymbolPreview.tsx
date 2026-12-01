@@ -3,19 +3,24 @@ import { createViewport } from '@ridgeline/map';
 import { Marker, setWorkerUrl } from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { renderSymbol } from 'sidc-kit';
-import { basemap } from './basemap';
+import { darkBasemap } from './basemap';
+import { transformCoreMapRequest, useCoreMapData } from './map-data';
 import catalog from './symbol-catalog.json';
 import './symbol-preview.css';
 
 export default function SymbolPreview() {
   const host = useRef<HTMLDivElement>(null);
+  const viewportRef = useRef<ReturnType<typeof createViewport> | null>(null);
+  const mapData = useCoreMapData();
   useEffect(() => {
     if (!host.current) return;
     setWorkerUrl(workerUrl);
     const viewport = createViewport({
-      container: host.current, basemap, camera: { center: [-74.006, 40.716], zoom: 13 }
+      container: host.current, basemap: darkBasemap, camera: { center: [-74.006, 40.716], zoom: 13 }
     });
+    viewportRef.current = viewport;
     const map = viewport.map;
+    map.setTransformRequest(transformCoreMapRequest);
     const markers = catalog.map(({ name, sidc }) => {
       const sample = document.createElement('figure');
       sample.className = 'symbol-sample';
@@ -48,8 +53,12 @@ export default function SymbolPreview() {
       observer.disconnect();
       markers.forEach(marker => marker.remove());
       viewport.destroy();
+      viewportRef.current = null;
     };
   }, []);
+  useEffect(() => {
+    if (mapData) viewportRef.current?.configure({ basemap: mapData.basemap });
+  }, [mapData]);
 
   return <main className="symbol-preview">
     <header><strong>SIDC Kit</strong><span>{catalog.length} catalog symbols</span><a href="/map">Back to Assets</a></header>
