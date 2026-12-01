@@ -390,7 +390,6 @@ code {
 
 .core-status.is-connected span { color: var(--ok); }
 .core-status.warning span { color: var(--warning); }
-.observation-source { margin-top: 2px; }
 dt { white-space: nowrap; }
 .asset-row time { white-space: nowrap; }
 
@@ -426,7 +425,7 @@ aside { scroll-padding-top: 52px; }
 
 .observation-text { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; align-items: baseline; }
 .observation-text > * { grid-column: 1 / -1; }
-.observation-text > b { grid-column: 1; grid-row: 1; }
+.observation-text > b { grid-column: 1; grid-row: 1; overflow-wrap: anywhere; }
 .observation-text > .observation-time { grid-column: 2; grid-row: 1; color: var(--quiet); font-size: 11px; font-variant-numeric: tabular-nums; }
 /* A reading moves to the next line whole; one longer than the panel wraps inside itself. */
 .observation-text .reading { display: inline-block; max-width: 100%; }
