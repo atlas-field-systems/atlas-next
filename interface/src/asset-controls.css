@@ -26,7 +26,7 @@
 .setting-control button {
   min-height: 30px;
   padding: 5px 8px;
-  border: 1px solid var(--trim);
+  border: 1px solid var(--control-trim);
   border-radius: 3px;
   background: var(--base);
   font-size: 12px;

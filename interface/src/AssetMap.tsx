@@ -7,7 +7,7 @@ import { LngLat, LngLatBounds, Marker, setWorkerUrl } from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { assetName, type Asset } from './picture';
 import { assetSymbolKey, registerAssetSymbols, type SelectionState } from './asset-symbols';
-import { aircraftEntity, isAircraft, useAircraftStatus } from './aircraft';
+import { aircraftEntity, aircraftStatusText, isAircraft, useAircraftStatus, type AircraftStatus } from './aircraft';
 import { CoordinateEntry } from './CoordinateEntry';
 import { basemapFor, darkBasemap, type BasemapPreference } from './basemap';
 import { fetchCoreElevation, transformCoreMapRequest, useCoreMapData } from './map-data';
@@ -46,6 +46,8 @@ export interface AssetMapProps {
   showAircraft3d?: boolean;
   cameraTerrainVisibility?: boolean;
   selectedCameraRange?: number;
+  /** Reports the selected aircraft's status whenever it changes. */
+  onAircraftStatus?: (status: AircraftStatus | undefined) => void;
   attentionIds?: ReadonlySet<string>;
   operatingArea?: OperatingArea | null;
   onOperatingAreaPick?: (centre: AreaCentre) => OperatingArea | undefined;
@@ -129,6 +131,7 @@ export const AssetMap = forwardRef<AssetMapHandle, AssetMapProps>(function Asset
     showAircraft3d = false,
     cameraTerrainVisibility = false,
     selectedCameraRange,
+    onAircraftStatus,
     attentionIds = new Set<string>(),
     operatingArea,
     onOperatingAreaPick,
@@ -166,6 +169,7 @@ export const AssetMap = forwardRef<AssetMapHandle, AssetMapProps>(function Asset
   ], [assets, observations, showAircraft3d]);
   const altitudeRevision = useTerrainAltitudes(altitudePositions);
   const aircraftStatus = useAircraftStatus(map ? viewportRef.current : null, selected, showAircraft3d, selectedCameraRange);
+  useEffect(() => onAircraftStatus?.(aircraftStatus), [onAircraftStatus, aircraftStatus]);
   const movable = selected?.inContact && selected.description.commands.includes('move-to')
     ? selected
     : undefined;
@@ -224,7 +228,7 @@ export const AssetMap = forwardRef<AssetMapHandle, AssetMapProps>(function Asset
           size: 11,
           color: feature.properties.kind === 'observation' ? '#ddede7' : feature.properties.inContact === false ? '#e5b76a' : '#f5f2e9',
           haloColor: '#151918',
-          haloWidth: 2,
+          haloWidth: 3,
           offset: [0, 1.4]
         },
         selected: {
@@ -299,6 +303,7 @@ export const AssetMap = forwardRef<AssetMapHandle, AssetMapProps>(function Asset
         };
       }
     });
+    let lastVisible: string | undefined;
     const reportVisible = () => {
       const canvas = viewport.map.getCanvas();
       const width = canvas.clientWidth;
@@ -310,8 +315,14 @@ export const AssetMap = forwardRef<AssetMapHandle, AssetMapProps>(function Asset
           { x: width, y: height }
         ])
         .features.filter(feature => feature.properties.kind === 'asset').map(feature => feature.id);
+      const key = [...ids].sort().join(' ');
+      if (key === lastVisible) return;
+      lastVisible = key;
       visibleRef.current?.(ids);
     };
+    // Rendered features can lag a data change by any amount (worker, fonts, tiles), so check
+    // every drawn frame. reportVisible only notifies when the visible set changes.
+    viewport.map.on('render', reportVisible);
     const observer = new ResizeObserver(() => viewport.map.resize());
     observer.observe(host);
     const clearHover = () => setHoveredId(undefined);
@@ -506,7 +517,7 @@ export const AssetMap = forwardRef<AssetMapHandle, AssetMapProps>(function Asset
   return (
     <div ref={hostRef} className={['atlas-map', placingArea && 'placing-operating-area', className].filter(Boolean).join(' ')} aria-label="Asset map">
       <CoordinateEntry onGo={center => viewportRef.current?.setCamera({ center, zoom: Math.max(map?.getZoom() ?? 0, 12) })} />
-      {aircraftStatus && <output className="map-camera-status">{aircraftStatus}</output>}
+      {aircraftStatus && <output className={'map-camera-status is-' + aircraftStatus}>{aircraftStatusText[aircraftStatus]}</output>}
       <ObservationShapes map={map} rows={observations} focused={shapeFocus} altitudeRevision={altitudeRevision} />
       <WaypointLayer map={map} assets={assets} selectedAssetId={selectedAssetId} controls={waypoints} />
     </div>

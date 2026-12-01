@@ -1,17 +1,24 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { assetName, feedKey, observationName, observationLabels, type ObservationType, observationRows, type Asset, type Observation } from './picture';
 import { coreFetch } from './auth';
 import type { CoordinateFormat } from '@ridgeline/map';
 import { formatPosition } from './preferences';
 
-function measurementSummary({ measurement }: Observation['payload'], coordinateFormat: CoordinateFormat = 'dd') {
+// Each part is one reading; the feed keeps a part on one line when it fits.
+function measurementParts({ measurement }: Observation['payload'], coordinateFormat: CoordinateFormat = 'dd'): string[] {
   switch (measurement.type) {
-    case 'point': return `Point · ${formatPosition({ latitude: measurement.latitude, longitude: measurement.longitude }, coordinateFormat)}`;
-    case 'bearing': return `Bearing · ${measurement.azimuth.value}° ± ${measurement.azimuth.error}° · distance unknown`;
-    case 'bearing-range': return `Bearing + range · ${measurement.azimuth.value}° ± ${measurement.azimuth.error}° · ${measurement.range.value} ± ${measurement.range.error} m`;
-    case 'range': return `Range only · ${measurement.range.value} ± ${measurement.range.error} m`;
-    case 'area': return `Area · ${measurement.corners.length} corners`;
+    case 'point': return ['Point', formatPosition({ latitude: measurement.latitude, longitude: measurement.longitude }, coordinateFormat)];
+    case 'bearing': return ['Bearing', `${measurement.azimuth.value}° ± ${measurement.azimuth.error}°`, 'distance unknown'];
+    case 'bearing-range': return ['Bearing + range', `${measurement.azimuth.value}° ± ${measurement.azimuth.error}°`, `${measurement.range.value} ± ${measurement.range.error} m`];
+    case 'range': return ['Range only', `${measurement.range.value} ± ${measurement.range.error} m`];
+    case 'area': return ['Area', `${measurement.corners.length} corners`];
   }
+}
+
+// The feed shows the UTC time of day. A selected report adds a line with the full
+// timestamp, which also stays in the tooltip and dateTime.
+function clockTime(observedAt: string) {
+  return observedAt.slice(11, 19) + ' UTC';
 }
 
 async function download(id: string) {
@@ -65,8 +72,8 @@ function ThreadHistory({ row, coordinateFormat }: { row: Observation; coordinate
     <strong>Thread history</strong>
     {error ? <p role="alert">History unavailable</p> : samples.length ? <ol>
       {samples.map(sample => <li key={sample.observationId}>
-        <time dateTime={sample.payload.observedAt}>{sample.payload.observedAt}</time>
-        <span>{measurementSummary(sample.payload, coordinateFormat)}</span>
+        <time dateTime={sample.payload.observedAt} title={sample.payload.observedAt}>{clockTime(sample.payload.observedAt)}</time>
+        <span>{measurementParts(sample.payload, coordinateFormat).join(' · ')}</span>
       </li>)}
     </ol> : <p>Loading history…</p>}
   </section>;
@@ -89,7 +96,7 @@ export function ObservationFeed({ rows, assets, hidden, toggle, preview, selecte
     </fieldset>
     {error && <p role="alert">{error}</p>}
     {!rows.length && <p className="empty">No observations yet</p>}
-    <ul aria-label="Observation feed">{rows.map(row => {
+    <ul className="observation-feed" aria-label="Observation feed">{rows.map(row => {
       const asset = assets.find(item => item.assetId === row.assetId);
       const key = feedKey(row);
       const active = selected === key;
@@ -99,18 +106,25 @@ export function ObservationFeed({ rows, assets, hidden, toggle, preview, selecte
           onPointerEnter={() => preview(key)} onPointerLeave={() => preview(null)}
           onFocus={() => preview(key)} onBlur={() => preview(null)}
           onClick={() => select(active ? null : key)}>
-          <span><b>{observationName(row)}</b><small>{measurementSummary(row.payload, coordinateFormat)}</small><small>{asset ? assetName(asset) : row.assetId ? 'Asset ' + row.assetId.slice(0,8) : 'Plugin ' + row.pluginId?.slice(0,8)}</small>
-          <small>{row.payload.sensor} · <time dateTime={row.payload.observedAt}>{row.payload.observedAt.replace('T', ' ').replace('Z', ' UTC')}</time></small>
+          <span aria-hidden="true" className={'shape-key ' + measurement.type} />
+          <span className="observation-text"><b>{observationName(row)}</b>
+          <small>{measurementParts(row.payload, coordinateFormat).map((part, index) =>
+            <Fragment key={index}>{index > 0 && ' · '}<span className="reading">{part}</span></Fragment>)}</small>
+          <small>{asset ? assetName(asset) : row.assetId ? 'Asset ' + row.assetId.slice(0,8) : 'Plugin ' + row.pluginId?.slice(0,8)}
+            {' · '}{row.payload.sensor}</small>
+          {active && <small className="detail">Observed · {row.payload.observedAt.replace('T', ' ').replace('Z', ' UTC')}</small>}
           {active && 'observer' in measurement && <>
-            <small>Observer · {formatPosition(measurement.observer, coordinateFormat)}</small>
-            <small>Observer altitude · {measurement.observer.altitude.value} m WGS84</small>
+            <small className="detail">Observer · {formatPosition(measurement.observer, coordinateFormat)}</small>
+            <small className="detail">Observer altitude · {measurement.observer.altitude.value} m WGS84</small>
           </>}
           {'elevation' in measurement && measurement.elevation && <small>
             Elevation · {measurement.elevation.value}° ± {measurement.elevation.error}°
           </small>}
-          {active && row.payload.threadId && <small>Thread · {row.payload.threadId}</small>}
-          {active && row.payload.confidence !== undefined && <small>Confidence · {Math.round(row.payload.confidence * 100)}%</small>}
-          {active && row.payload.detectedKind !== 'unknown' && row.payload.description && <small>{row.payload.description}</small>}</span>
+          {active && row.payload.threadId && <small className="detail">Thread · {row.payload.threadId}</small>}
+          {active && row.payload.confidence !== undefined && <small className="detail">Confidence · {Math.round(row.payload.confidence * 100)}%</small>}
+          {active && row.payload.detectedKind !== 'unknown' && row.payload.description && <small className="detail">{row.payload.description}</small>}
+          {/* Last in reading order so the accessible name starts with the report; CSS places it on the title row. */}
+          <time className="observation-time" dateTime={row.payload.observedAt} title={row.payload.observedAt}>{clockTime(row.payload.observedAt)}</time></span>
         </button>
         {active && row.payload.threadId && <ThreadHistory row={row} coordinateFormat={coordinateFormat} />}
         {active && row.payload.objectId && <button onClick={() => {

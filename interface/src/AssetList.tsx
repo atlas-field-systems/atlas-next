@@ -49,6 +49,7 @@ export function AssetList({ coordinateFormat, assets, selectedId, visible, faile
     <ul>
       {rows.map((asset, i) => {
         const active = asset.assetId === selectedId;
+        const offMap = Boolean(visible && !visible.includes(asset.assetId));
         return (
           <li
             key={asset.assetId}
@@ -60,7 +61,7 @@ export function AssetList({ coordinateFormat, assets, selectedId, visible, faile
               className={
                 'asset-row' +
                 (active ? ' is-selected' : '') +
-                (visible && !visible.includes(asset.assetId) ? ' outside' : '')
+                (offMap ? ' outside' : '')
               }
               aria-pressed={active}
               onClick={() => select(asset.assetId)}
@@ -72,18 +73,17 @@ export function AssetList({ coordinateFormat, assets, selectedId, visible, faile
                 <small className={needsAttention(asset) ? 'warning' : ''}>
                   {summary(asset)}
                 </small>
+                {offMap && <span className="off-map">Off map</span>}
               </span>
             </button>
-            {active && (
-              <button
-                className="inspect"
-                aria-label={'Inspect ' + assetName(asset)}
-                title="Inspect Asset"
-                onClick={() => inspect(asset.assetId)}
-              >
-                ›
-              </button>
-            )}
+            <button
+              className={'inspect' + (active ? ' is-active' : '')}
+              aria-label={'Inspect ' + assetName(asset)}
+              title="Inspect Asset"
+              onClick={() => inspect(asset.assetId)}
+            >
+              ›
+            </button>
           </li>
         );
       })}

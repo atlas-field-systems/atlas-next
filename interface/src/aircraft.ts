@@ -28,8 +28,17 @@ export function aircraftEntity(asset: Asset, terrainVisibility: boolean, cameraR
   };
 }
 
+export type AircraftStatus = 'height-unavailable' | 'coverage-unavailable' | 'coverage-loading' | 'coverage';
+
+export const aircraftStatusText: Record<AircraftStatus, string> = {
+  'height-unavailable': 'Aircraft height conversion unavailable',
+  'coverage-unavailable': 'Camera coverage unavailable',
+  'coverage-loading': 'Loading camera coverage…',
+  coverage: 'Camera coverage'
+};
+
 /**
- * The status line for the selected aircraft in 3D: a height conversion
+ * The status of the selected aircraft in 3D: a height conversion
  * failure first, otherwise its live camera coverage.
  */
 export function useAircraftStatus<P extends Properties>(
@@ -37,20 +46,20 @@ export function useAircraftStatus<P extends Properties>(
   selected: Asset | undefined,
   showAircraft3d: boolean,
   cameraRange: number | undefined
-): string {
-  const [coverage, setCoverage] = useState('');
+): AircraftStatus | undefined {
+  const [coverage, setCoverage] = useState<AircraftStatus>();
   const aircraft = showAircraft3d && selected && isAircraft(selected) ? selected : undefined;
   const cameraAssetId = aircraft?.inContact === true && aircraft.reports.camera && cameraRange ? aircraft.assetId : undefined;
   useEffect(() => {
     if (!viewport || !cameraAssetId) {
-      setCoverage('');
+      setCoverage(undefined);
       return;
     }
     const report = () => {
       const state = viewport.getEntityState(cameraAssetId);
-      if (state?.coverage === 'unavailable' || state?.placement === 'below-terrain') setCoverage('Camera coverage unavailable');
-      else if (state?.placement === 'airborne' && state.coverage === 'ready') setCoverage('Camera coverage');
-      else setCoverage('Loading camera coverage…');
+      if (state?.coverage === 'unavailable' || state?.placement === 'below-terrain') setCoverage('coverage-unavailable');
+      else if (state?.placement === 'airborne' && state.coverage === 'ready') setCoverage('coverage');
+      else setCoverage('coverage-loading');
     };
     report();
     return viewport.on('entitychange', ({ ids }) => {
@@ -58,6 +67,6 @@ export function useAircraftStatus<P extends Properties>(
     });
   }, [viewport, cameraAssetId]);
   const position = aircraft?.reports.position;
-  if (position && altitudeConversionUnavailable(position)) return 'Aircraft height conversion unavailable';
-  return cameraAssetId ? coverage : '';
+  if (position && altitudeConversionUnavailable(position)) return 'height-unavailable';
+  return cameraAssetId ? coverage : undefined;
 }
