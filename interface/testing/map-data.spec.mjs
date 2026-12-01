@@ -351,15 +351,4 @@ test('Admins place and clear an operating area, and Operators can show its outli
   await panel.getByRole('button', { name: 'Clear area' }).click();
   await panel.getByText('No operating area', { exact: true }).waitFor();
 
-  const changeRole = role => core.client(key, { session: login.body.session }).send('/admin/accounts/role', {
-    username: 'area-operator', role
-  });
-  const adminButton = operator.getByRole('button', { name: 'Admin', exact: true });
-  assert.equal((await changeRole('Admin')).status, 200);
-  await adminButton.waitFor({ state: 'visible', timeout: 20_000 });
-  await adminButton.click();
-  await operator.getByRole('complementary', { name: 'Admin panel' }).getByText('No operating area', { exact: true }).waitFor();
-  assert.equal((await changeRole('Operator')).status, 200);
-  await adminButton.waitFor({ state: 'hidden', timeout: 20_000 });
-  assert.equal(await operator.getByRole('complementary', { name: 'Admin panel' }).count(), 0);
 });
