@@ -57,7 +57,7 @@ export async function startCore(config: Config) {
   const plugins = pluginRoutes(observations);
   const objects = objectRoutes(run.directory, plugins.identify);
   const features = geoFeatureRoutes(append);
-  const maps = mapData(config.dataDir, config.mapDataSources, run.diagnostic, mapCacheBytes);
+  const maps = mapData(config.dataDir, config.mapDataSources, run.diagnostic, mapCacheBytes, session => accounts.adminStatus(session));
   const readPicture = pictureReader(contact, assets, tasks, observations, features, objects);
   const routes: Route[] = [
     { method: 'GET', path: /^\/picture$/, handle: ({ reply }) => reply(200, readPicture()) },

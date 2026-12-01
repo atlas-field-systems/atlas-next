@@ -10,6 +10,7 @@ COPY interface/package.json interface/
 COPY interface/vendor interface/vendor
 RUN npm ci --ignore-scripts
 COPY protocol protocol
+COPY core/server/map/operating-area-geometry.ts core/server/map/
 COPY interface interface
 RUN npm run build -w interface
 
