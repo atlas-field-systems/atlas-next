@@ -3,6 +3,7 @@ import { open } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import type { Context, Route } from '../http/routing.ts';
+import { mapHeights } from './heights.ts';
 import { installWorldLayer, tileFormats, worldMaxZoom, worldTilePath, type MapDataSources } from './world-layer.ts';
 
 export type { MapDataSources } from './world-layer.ts';
@@ -55,8 +56,10 @@ function fontStack(segment: string) {
 
 export function mapData(dataDir: string, sources: MapDataSources | undefined, diagnostic: Context['diagnostic']) {
   const world = join(dataDir, 'map', 'world');
+  const heights = mapHeights(world);
   const controller = new AbortController();
   const routes: Route[] = [
+    heights.route,
     { method: 'GET', path: /^\/map\/style\.json(?:\?.*)?$/,
       handle: context => sendFile(context, join(world, 'style.json'), 'application/json') },
     { method: 'GET', path: /^\/map\/tiles\/(vector|terrain)\/(\d+)\/(\d+)\/(\d+)\.(pbf|webp)(?:\?.*)?$/,
@@ -83,6 +86,7 @@ export function mapData(dataDir: string, sources: MapDataSources | undefined, di
   ];
   return {
     routes,
+    lookupHeights: heights.lookupHeights,
     start() {
       if (sources === false) return;
       void installWorldLayer(world, sources, controller.signal).catch(error => {
