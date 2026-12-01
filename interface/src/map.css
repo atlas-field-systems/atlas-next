@@ -192,7 +192,7 @@
   right: 10px;
   padding: 3px 7px;
   color: var(--quiet);
-  background: rgb(23 26 25 / 0.82);
+  background: var(--overlay);
   border-radius: 3px;
   font-size: 11px;
   pointer-events: none;
@@ -214,11 +214,11 @@
 .atlas-map .rl-map-control {
   color: var(--ink);
   background: var(--surface);
-  border-color: #535a53;
+  border-color: var(--control-trim);
 }
 .atlas-map .maplibregl-ctrl-group {
   background: var(--surface);
-  box-shadow: 0 0 0 1px #535a53;
+  box-shadow: 0 0 0 1px var(--control-trim);
 }
 .atlas-map .maplibregl-ctrl-group button + button {
   border-top-color: #3a403a;
@@ -231,12 +231,12 @@
 }
 .atlas-map .maplibregl-ctrl-scale {
   color: var(--ink);
-  background: rgb(23 26 25 / 0.82);
+  background: var(--overlay);
   border-color: var(--quiet);
 }
 .atlas-map .maplibregl-ctrl-attrib {
   color: var(--quiet);
-  background: rgb(23 26 25 / 0.82);
+  background: var(--overlay);
 }
 .atlas-map .maplibregl-ctrl-attrib a {
   color: var(--quiet);
@@ -251,6 +251,10 @@
   margin-right: 5px;
   color: var(--ok);
 }
-.map-camera-status.is-unavailable::before {
+.map-camera-status.is-coverage-loading::before {
+  color: var(--quiet);
+}
+.map-camera-status.is-coverage-unavailable::before,
+.map-camera-status.is-height-unavailable::before {
   color: var(--warning);
 }
