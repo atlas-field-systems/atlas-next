@@ -1,3 +1,4 @@
+import { computeRangeArea } from './area-range.ts';
 import type { ObservationArea, ObservationHorizontalError, ObservationLinearRing, ObservationMeasurement, ObservationPosition } from '@atlas/protocol';
 
 export type HeightLookup = (points: readonly { latitude: number; longitude: number }[]) =>
@@ -21,7 +22,7 @@ function clampLatitude(latitude: number): number {
   return Math.max(-90, Math.min(90, latitude));
 }
 
-function localProjection(originLat: number, originLon: number) {
+export function localProjection(originLat: number, originLon: number) {
   const cosLat = Math.max(1e-6, Math.cos(originLat * DEG_TO_RAD));
   return {
     toLocal(latitude: number, longitude: number): LocalPoint {
@@ -68,7 +69,7 @@ function pointInRing(x: number, y: number, ring: readonly LocalPoint[]): boolean
   return inside;
 }
 
-function ellipseAxes(error: ObservationHorizontalError) {
+export function ellipseAxes(error: ObservationHorizontalError) {
   if (error.type === 'circle') {
     const r = Math.max(error.radius, MIN_RADIUS_M);
     return { semiMajor: r, semiMinor: r, orientationRad: 0 };
@@ -123,7 +124,7 @@ function simplifyGridLoop(loop: readonly [number, number][]): [number, number][]
   return kept;
 }
 
-function extractGridPolygons(
+export function extractGridPolygons(
   active: ReadonlySet<string>,
   minX: number,
   minY: number,
@@ -215,7 +216,7 @@ function extractGridPolygons(
     : { type: 'MultiPolygon', coordinates: polygons };
 }
 
-async function safeLookupHeights(
+export async function safeLookupHeights(
   points: readonly { latitude: number; longitude: number }[],
   lookupHeights: HeightLookup
 ): Promise<readonly ({ height: number } | undefined)[]> {
@@ -303,6 +304,10 @@ export async function computeObservationArea(
   measurement: ObservationMeasurement,
   lookupHeights: HeightLookup
 ): Promise<ObservationArea | undefined> {
+  if (measurement.type === 'range' || measurement.type === 'bearing-range') {
+    return computeRangeArea(measurement, lookupHeights);
+  }
+
   if (measurement.type === 'point') {
     const projection = localProjection(measurement.latitude, measurement.longitude);
     const ring = horizontalErrorRing(measurement.horizontalError);
