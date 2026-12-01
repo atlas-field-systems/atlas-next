@@ -2,6 +2,8 @@
 
 The Command Interface for [#90](https://github.com/atlas-field-systems/atlas-next/issues/90) is a static React application for watching a Core Run, inspecting Assets and Observations, drawing Geo features, and requesting Tasks.
 
+Use the Command Interface on a laptop. Detected mobile browsers show a laptop-required notice before connecting to Core. Firefox on Android can open the laptop layout in desktop mode with a mouse attached.
+
 From the repository root, use Node 24 or newer with uv and OpenSSL installed, install the dependencies with `npm ci`, and run `npm run demo -w interface`. The demo prints a local map URL and starts its own Core, gateway, and simulated Assets. Stop it with Ctrl+C.
 
 Open `/map` for the map. In a closed Run, `/map` redirects to `/login` and returns after sign-in. In an Open Run, it goes straight to the map. Select an Asset on the map, open Assets to inspect it, then close and reopen the panel. Double-click an Asset on the map to open its details directly. In the list, a single click selects and a double-click centers the map.
