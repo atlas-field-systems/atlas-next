@@ -7,7 +7,7 @@ import { pointObservation } from '../../core/server/testing/point-observation.ts
 const ring = [[10, 30], [11, 30], [11, 31], [10, 30]];
 const polygon = { type: 'Polygon', coordinates: [ring] };
 const multiPolygon = { type: 'MultiPolygon', coordinates: [[ring], [ring.map(([x, y]) => [x + 2, y])]] };
-const row = { observationId: 'sighting', assetId: 'sensor', payload: pointObservation };
+const row = { observationId: 'observation-1', assetId: 'sensor', payload: pointObservation };
 let vite, observationRows, groundAreaFeature, bearingGuide, observationFeature;
 before(async () => {
   vite = await createServer({ configFile: false, server: { middlewareMode: true, ws: false } });
@@ -23,7 +23,8 @@ test('Picture accepts either ground-area shape and an omitted area', () => {
 });
 
 test('Picture rejects invalid ground areas', () => {
-  for (const area of [null, { type: 'LineString', coordinates: ring }, { type: 'Polygon', coordinates: [] }]) {
+  const openRing = [[10, 30], [11, 30], [11, 31], [10, 31]];
+  for (const area of [null, { type: 'LineString', coordinates: ring }, { type: 'Polygon', coordinates: [] }, { type: 'Polygon', coordinates: [openRing] }]) {
     assert.throws(() => observationRows([{ ...row, area }]), /Invalid Observation in Picture/);
   }
 });

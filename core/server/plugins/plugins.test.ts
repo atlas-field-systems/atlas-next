@@ -5,14 +5,8 @@ import { writeFile } from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
 import test from 'node:test';
-import { isObservationArea } from '@atlas/protocol';
 import { isRecord, startTestCore } from '../testing/harness.ts';
-
-function stripArea(row: unknown) {
-  assert.ok(isRecord(row) && isObservationArea(row.area));
-  const { area: _area, ...rest } = row;
-  return rest;
-}
+import { stripObservationArea as stripArea } from '../observations/testing.ts';
 
 type TestCore = Awaited<ReturnType<typeof startTestCore>>;
 

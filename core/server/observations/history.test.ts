@@ -1,16 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { isObservationArea } from '@atlas/protocol';
 import { isRecord, startTestCore } from '../testing/harness.ts';
 import { pointObservation } from '../testing/point-observation.ts';
+import { stripObservationArea } from './testing.ts';
 
 function stripAreas(body: unknown) {
   assert.ok(Array.isArray(body));
-  return body.map((row: unknown) => {
-    assert.ok(isRecord(row) && isObservationArea(row.area));
-    const { area: _area, ...rest } = row;
-    return rest;
-  });
+  return body.map(stripObservationArea);
 }
 
 test('history orders a maker’s thread by observed time and keeps arrival order for ties', async t => {

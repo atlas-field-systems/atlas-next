@@ -1,7 +1,8 @@
 import type { Route } from '../http/routing.ts';
 import { randomUUID } from 'node:crypto';
-import { isObservation, validationErrors, type ObservationArea, type ObservationIndexFields } from '@atlas/protocol';
-import { computeObservationArea, type HeightLookup } from './area.ts';
+import { isObservation, isObservationArea, validationErrors, type ObservationArea, type ObservationIndexFields } from '@atlas/protocol';
+import { computeObservationArea } from './area.ts';
+import type { HeightLookup } from './area-geometry.ts';
 
 type Maker = { assetId: string; pluginId?: never } | { pluginId: string; assetId?: never };
 type Observation = Readonly<Maker & { observationId: string; payload: ObservationIndexFields; area?: ObservationArea }>;
@@ -39,12 +40,13 @@ export class Observations {
     this.lookupHeights = lookupHeights;
   }
 
-  async record(maker: Maker, payload: unknown, beforeCommit?: () => void) {
+  async record(maker: Maker, payload: unknown, reauthorize: () => void) {
     if (!isObservation(payload)) return { status: 400, body: { reasons: validationErrors(isObservation) } };
 
     // Compute the derived ground area once on ingest (D307) before appending the raw event.
-    const area = await computeObservationArea(payload.measurement, this.lookupHeights);
-    beforeCommit?.();
+    const computed = await computeObservationArea(payload.measurement, this.lookupHeights);
+    const area = computed && isObservationArea(computed) ? computed : undefined;
+    reauthorize();
 
     const observationId = randomUUID();
     this.append({ type: 'report', kind: 'observation', ...maker, payload, observationId });

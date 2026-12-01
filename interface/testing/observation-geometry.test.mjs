@@ -41,7 +41,7 @@ test('bearing + range guides stop where a ridge blocks the line of sight', () =>
 
 test('descending bearing guides terminate at the surface without continuing underground', () => {
   const measurement = { type: 'bearing', observer, azimuth: { value: 294, error: 7 }, elevation };
-  const points = elevationGeometry(measurement, { altitude: 480, metresPerPixel: 3, key: 'sighting', terrain });
+  const points = elevationGeometry(measurement, { altitude: 480, metresPerPixel: 3, key: 'observation-1', terrain });
   assert.equal(points.filter(point => point.properties.altitude === 400.25).length, 3);
   assert.ok(points.every(point => point.properties.altitude >= 400));
 });

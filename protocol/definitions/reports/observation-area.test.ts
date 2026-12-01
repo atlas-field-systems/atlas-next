@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { validate } from '../../index.ts';
+import { isObservationArea, validate } from '../../index.ts';
 
 const ring = [[-122.41, 37.77], [-122.40, 37.77], [-122.40, 37.78], [-122.41, 37.77]];
 const hole = [[-122.408, 37.772], [-122.402, 37.772], [-122.402, 37.776], [-122.408, 37.772]];
@@ -22,6 +22,7 @@ test('refuses non-polygon GeoJSON, empty rings, extra fields and out-of-range co
     { type: 'Point', coordinates: [-122.41, 37.77] },
     { type: 'Polygon', coordinates: [] },
     { type: 'Polygon', coordinates: [ring.slice(0, 3)] },
+    { type: 'Polygon', coordinates: [[[-122.41, 37.77], [-122.40, 37.77], [-122.40, 37.78], [-122.41, 37.78]]] },
     { type: 'Polygon', coordinates: [ring], extra: true },
     { type: 'Polygon', coordinates: [[[-181, 0], [0, 0], [0, 1], [-181, 0]]] },
     { type: 'Polygon', coordinates: [[[0, 91], [1, 0], [0, 1], [0, 91]]] },
@@ -30,5 +31,6 @@ test('refuses non-polygon GeoJSON, empty rings, extra fields and out-of-range co
     { type: 'MultiPolygon', coordinates: [[]] },
   ]) {
     assert.ok(validate('observationArea', invalid).length, JSON.stringify(invalid));
+    assert.equal(isObservationArea(invalid), false, JSON.stringify(invalid));
   }
 });
