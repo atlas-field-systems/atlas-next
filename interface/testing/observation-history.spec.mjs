@@ -59,9 +59,11 @@ test('Observation history loads and catches up while new samples arrive', { time
     await row.click();
     await initialResponse.promise;
     await publish(2);
-    await row.getByText(/12:00:02/).waitFor();
+    // The row's title time shows the newest sample; its selected details repeat the full timestamp.
+    const rowTime = row.locator('time.observation-time');
+    await rowTime.getByText(/12:00:02/).waitFor();
     await publish(3);
-    await row.getByText(/12:00:03/).waitFor();
+    await rowTime.getByText(/12:00:03/).waitFor();
 
     const history = page.getByRole('region', { name: 'Thread history' });
     releaseInitial.resolve();
