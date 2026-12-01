@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -7,6 +7,7 @@ import { gzipSync } from 'node:zlib';
 import { chromium } from 'playwright';
 import { protocolVersion } from '@atlas/protocol';
 import { createTestDirectory, setupAdmin, startTestCore } from '../../core/server/testing/harness.ts';
+import { pointObservation } from '../../core/server/testing/point-observation.ts';
 
 const key = 'command-key';
 const username = 'map-operator';
@@ -57,6 +58,7 @@ test('the authenticated map uses Core tiles, labels, sprites and terrain and lea
     // MVT v2 with one point in the "place" layer at about 98 W, 40 N.
     'tiles/vector/0/0/0.pbf': gzipSync(Buffer.from('1a170a05706c61636512091801220509be0e9e182880207802', 'hex')),
     'tiles/terrain/0/0/0.webp': webp,
+    'geoid/egm2008.tif': await readFile(new URL('../../core/server/map/fixtures/test-geoid.tif', import.meta.url)),
     'fonts/Noto Sans Regular/0-255.pbf': Buffer.alloc(0),
     'sprites/ofm.json': '{}',
     'sprites/ofm.png': png,
@@ -72,6 +74,13 @@ test('the authenticated map uses Core tiles, labels, sprites and terrain and lea
   const core = await startTestCore(t, dataDir, [], undefined, {
     interfaceDir: fileURLToPath(new URL('../dist/', import.meta.url))
   });
+  const gateway = await core.registerGateway();
+  const sensor = await gateway.register({ description: { type: 'sensor', commands: [], reports: ['observation'], settings: [] } });
+  assert.equal(sensor.status, 201);
+  const observation = await gateway.send('/assets/' + sensor.body.assetId + '/reports/observation', {
+    ...pointObservation, measurement: { ...pointObservation.measurement, altitude: { value: 450, error: 1 } }
+  });
+  assert.equal(observation.status, 201);
   const outside = [];
   await page.route('**/*', async route => {
     const url = new URL(route.request().url());
@@ -84,7 +93,7 @@ test('the authenticated map uses Core tiles, labels, sprites and terrain and lea
   await page.getByLabel('API key').fill(key);
   await page.getByLabel('Username').fill(username);
   await page.getByLabel('Password').fill(password);
-  const mapResponses = ['style.json', 'tiles/vector/', 'tiles/terrain/', 'fonts/', 'sprites/'].map(path =>
+  const mapResponses = ['style.json', 'tiles/vector/', 'tiles/terrain/', 'fonts/', 'sprites/', 'geoid/egm2008.tif'].map(path =>
     page.waitForResponse(response => response.url().startsWith(core.url.origin + '/map/' + path) && response.ok())
       .catch(error => { throw new Error('Core did not serve ' + path + ' to the map', { cause: error }); }));
   const [responses] = await Promise.all([Promise.all(mapResponses), page.getByRole('button', { name: 'Sign in' }).click()]);
@@ -93,6 +102,9 @@ test('the authenticated map uses Core tiles, labels, sprites and terrain and lea
     assert.equal(headers.authorization, 'Bearer ' + key);
     assert.equal(headers['atlas-protocol-version'], protocolVersion);
   }
+  const grid = responses.find(response => response.url().endsWith('/geoid/egm2008.tif'));
+  assert.equal(grid.status(), 206);
+  assert.match((await grid.request().allHeaders()).range, /^bytes=\d+-\d+$/);
   const credits = page.locator('.maplibregl-ctrl-attrib');
   await credits.getByText('OpenFreeMap test credit', { exact: false }).waitFor({ state: 'attached' });
   assert.match(await credits.textContent(), /Mapterhorn test credit/);
