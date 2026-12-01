@@ -1,14 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { isObservationArea } from '@atlas/protocol';
 import { isRecord, startTestCore } from '../testing/harness.ts';
 import { pointObservation } from '../testing/point-observation.ts';
-
-function stripArea(row: unknown) {
-  assert.ok(isRecord(row) && isObservationArea(row.area));
-  const { area: _area, ...rest } = row;
-  return rest;
-}
+import { stripObservationArea as stripArea } from './testing.ts';
 
 function assertObservations(actual: unknown, expected: { observationId: string }[]) {
   assert.ok(Array.isArray(actual));

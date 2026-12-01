@@ -92,3 +92,43 @@ test('A skyward bearing can hit rising terrain', async () => {
   assert.ok(result.min > 430 && result.min < 440);
   assert.ok(result.max > 510 && result.max < 520);
 });
+
+test('Bearing stops at a 40 m wide ridge between 100 m marks', async () => {
+  const narrowRidge: HeightLookup = async points =>
+    points.map(point => {
+      const northMetres = point.latitude * 111_195;
+      return { height: northMetres >= 1030 && northMetres <= 1070 ? 250 : 0 };
+    });
+  const clipped = await bounds(bearing, narrowRidge);
+  assert.ok(clipped.max < 1200, `expected stop at narrow ridge, got ${clipped.max}`);
+});
+
+test('Bearing terrain trace checks observer horizontal error positions', async () => {
+  // Ridge sits 60 m east of nominal ray at 1000 m north; nominal ray misses it,
+  // but observer horizontal error circle (radius 80 m) hits it with a skyward bearing.
+  const offsetRidge: HeightLookup = async points =>
+    points.map(point => {
+      const northMetres = point.latitude * 111_195;
+      const eastMetres = point.longitude * 111_195;
+      const onRidge = northMetres >= 950 && northMetres <= 1050 && eastMetres >= 50 && eastMetres <= 120;
+      return { height: onRidge ? 300 : 0 };
+    });
+  const skyward = {
+    ...bearing,
+    azimuth: { value: 0, error: 0.5 },
+    elevation: { value: 5, error: 1 },
+    observer: { ...bearing.observer, horizontalError: { type: 'circle' as const, radius: 80 } },
+  };
+  const area = await computeObservationArea(skyward, offsetRidge);
+  assert.ok(area, 'expected ridge hit from inside observer horizontal error circle');
+  assert.deepEqual(validate('observationArea', area), []);
+});
+
+test('Offline sea-level bearing without elevation falls back to 50 km without terrain clipping', async () => {
+  const seaLevel = {
+    ...bearing,
+    observer: { ...bearing.observer, altitude: { value: 0, error: 0 } },
+  };
+  const result = await bounds(seaLevel, offline);
+  assert.ok(Math.abs(result.max - 50_000) < 1, `expected 50 km offline fallback, got ${result.max}`);
+});

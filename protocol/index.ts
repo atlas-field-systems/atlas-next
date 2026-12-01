@@ -52,7 +52,20 @@ export type ObservationMeasurement =
 
 export type ObservationIndexFields = { observedAt: string; threadId?: string; measurement: ObservationMeasurement };
 export const isObservation = ajv.compile<ObservationIndexFields>(observation);
-export const isObservationArea = ajv.compile<ObservationArea>(observationArea);
+const isObservationAreaSchema = ajv.compile<ObservationArea>(observationArea);
+
+function ringsClosed(area: ObservationArea): boolean {
+  const rings = area.type === 'Polygon' ? area.coordinates : area.coordinates.flat();
+  return rings.every(ring => {
+    const first = ring[0];
+    const last = ring[ring.length - 1];
+    return first[0] === last[0] && first[1] === last[1];
+  });
+}
+
+export function isObservationArea(value: unknown): value is ObservationArea {
+  return isObservationAreaSchema(value) && ringsClosed(value);
+}
 
 export type CameraReport = { bearing: number; elevation: number; fovX: number; fovY: number };
 export const isCameraReport = ajv.compile<CameraReport>(camera);
@@ -61,7 +74,7 @@ const validators = {
   camera: isCameraReport,
   openRun: ajv.compile(openRun),
   observation: isObservation,
-  observationArea: isObservationArea,
+  observationArea: isObservationAreaSchema,
   geoFeature: ajv.compile(geoFeature),
   objectDeleted: ajv.compile(objectDeletedSchema),
   object: ajv.compile(objectSchema),
@@ -85,7 +98,11 @@ const validators = {
 
 export function validate(kind: keyof typeof validators, record: unknown): string[] {
   const check = validators[kind];
-  return check(record) ? [] : validationErrors(check);
+  if (!check(record)) return validationErrors(check);
+  if (kind === 'observationArea' && !ringsClosed(record as ObservationArea)) {
+    return ['linear ring must start and end at the same position'];
+  }
+  return [];
 }
 
 export function validationErrors(check: ValidateFunction): string[] {

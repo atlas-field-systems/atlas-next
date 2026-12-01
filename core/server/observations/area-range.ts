@@ -1,5 +1,5 @@
 import type { ObservationMeasurement } from '@atlas/protocol';
-import { ellipseAxes, extractGridPolygons, localProjection, safeLookupHeights, type HeightLookup } from './area.ts';
+import { ellipseAxes, extractGridPolygons, localProjection, safeLookupHeights, type HeightLookup } from './area-geometry.ts';
 
 type RangeMeasurement = Extract<ObservationMeasurement, { type: 'range' | 'bearing-range' }>;
 type Interval = { low: number; high: number };
@@ -126,5 +126,5 @@ export async function computeRangeArea(measurement: RangeMeasurement, lookupHeig
     }
   }
 
-  return extractGridPolygons(active, minX, minY, dx, dy, projection.toWgs84);
+  return extractGridPolygons(active, minX, minY, dx, dy, projection);
 }

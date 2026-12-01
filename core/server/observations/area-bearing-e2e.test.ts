@@ -1,24 +1,14 @@
 import assert from 'node:assert/strict';
-import { copyFile, mkdir, readFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { isObservationArea } from '@atlas/protocol';
 import { createTestDirectory, isRecord, startTestCore } from '../testing/harness.ts';
+import { installTerrainFixtures } from './testing.ts';
 
 for (const withTerrain of [true, false]) {
   test(`Core serves bearing ground areas ${withTerrain ? 'with terrain' : 'offline'}`, async t => {
     const dataDir = await createTestDirectory('atlas-obs-bearing-');
-    if (withTerrain) {
-      for (const [path, fixture] of [
-        ['tiles/terrain/0/0/0.webp', 'terrain-world.webp'],
-        ['tiles/terrain/6/32/31.webp', 'terrain-detail.webp'],
-        ['geoid/egm2008.tif', 'test-geoid.tif'],
-      ]) {
-        const destination = join(dataDir, 'map', 'world', path);
-        await mkdir(dirname(destination), { recursive: true });
-        await copyFile(new URL('../map/fixtures/' + fixture, import.meta.url), destination);
-      }
-    }
+    if (withTerrain) await installTerrainFixtures(dataDir);
 
     const core = await startTestCore(t, dataDir);
     const gateway = await core.registerGateway();

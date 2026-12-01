@@ -123,11 +123,50 @@ test('Area returns polygon, narrows to altitude band on terrain, handles inverte
   assertValidArea(await computeObservationArea(banded, offline));
 });
 
-test('Point near the antimeridian wraps longitudes into [-180, 180]', async () => {
+test('Point near the antimeridian splits into a MultiPolygon without globe-spanning edges', async () => {
   const point: ObservationMeasurement = {
     type: 'point', latitude: 0, longitude: 179.999,
     horizontalError: { type: 'circle', radius: 500 },
   };
   const area = assertValidArea(await computeObservationArea(point, offline));
+  assert.equal(area.type, 'MultiPolygon');
+  assert.equal(area.coordinates.length, 2);
+  for (const polygon of area.coordinates) {
+    for (const ring of polygon) {
+      for (let i = 0; i < ring.length - 1; i++) {
+        assert.ok(Math.abs(ring[i + 1][0] - ring[i][0]) < 1, 'edge must not span the globe');
+      }
+    }
+  }
+});
+
+test('Zero-radius Point and degenerate Area omit area instead of serving invalid or inflated rings', async () => {
+  const zeroPoint: ObservationMeasurement = {
+    type: 'point', latitude: 0, longitude: 0,
+    horizontalError: { type: 'circle', radius: 0 },
+  };
+  assert.equal(await computeObservationArea(zeroPoint, offline), undefined);
+
+  const degenerateArea: ObservationMeasurement = {
+    type: 'area',
+    corners: [
+      { latitude: 1, longitude: -180 },
+      { latitude: 2, longitude: -179 },
+      { latitude: 1, longitude: 180 },
+    ],
+  };
+  assert.equal(await computeObservationArea(degenerateArea, offline), undefined);
+});
+
+test('Point with a narrow 4 m altitude band on a 10% slope preserves the strip', async () => {
+  // 10% slope rising east-west: 0.1 m per metre east (~11,132 m per degree).
+  const tenPercentSlope: HeightLookup = async points =>
+    points.map(point => ({ height: point.longitude * 11_132 }));
+  const point: ObservationMeasurement = {
+    type: 'point', latitude: 0, longitude: 0,
+    horizontalError: { type: 'circle', radius: 120 },
+    altitude: { value: 2, error: 2 }, // 4 m band [0, 4] m
+  };
+  const area = assertValidArea(await computeObservationArea(point, tenPercentSlope));
   assert.equal(area.type, 'Polygon');
 });
