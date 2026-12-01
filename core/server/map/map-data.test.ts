@@ -10,13 +10,13 @@ import { gzipSync } from 'node:zlib';
 import { protocolVersion } from '@atlas/protocol';
 import sharp from 'sharp';
 import { create } from 'tar';
-import { createTestDirectory, isRecord, parseJson, startTestCore } from '../testing/harness.ts';
+import { createTestDirectory, isRecord, parseJson, setupAdmin, startTestCore } from '../testing/harness.ts';
 
 const retinaSprite = 'ofm@2x';
 
-function mapRequest(core: Awaited<ReturnType<typeof startTestCore>>, path: string, headers: Record<string, string> = {}, key = core.apiKey) {
+function mapRequest(core: Awaited<ReturnType<typeof startTestCore>>, path: string, headers: Record<string, string> = {}, key = core.apiKey, method = 'GET') {
   return new Promise<{ status: number | undefined; headers: IncomingHttpHeaders; body: Buffer }>((resolve, reject) => {
-    const req = request(new URL(path, core.url), { agent: false, ca: core.cert, headers: {
+    const req = request(new URL(path, core.url), { method, agent: false, ca: core.cert, headers: {
       ...(key && { authorization: 'Bearer ' + key }), 'atlas-protocol-version': protocolVersion, ...headers
     } }, res => {
       const chunks: Buffer[] = [];
@@ -26,6 +26,53 @@ function mapRequest(core: Awaited<ReturnType<typeof startTestCore>>, path: strin
     req.on('error', reject).end();
   });
 }
+
+const adminAreaPath = '/admin/operating-area';
+const publicAreaPath = '/map/operating-area';
+const areaPassword = 'test-area-password';
+
+async function areaSession(core: Awaited<ReturnType<typeof startTestCore>>, username: string) {
+  const login = await core.client().send('/login', { username, password: areaPassword });
+  assert.equal(login.status, 200);
+  assert.ok(isRecord(login.body) && typeof login.body.session === 'string');
+  return login.body.session;
+}
+
+test('Only an Admin can set and clear the operating area across Runs', async t => {
+  const dataDir = await createTestDirectory('atlas-operating-area-');
+  setupAdmin(dataDir, 'area-admin', areaPassword);
+  const core = await startTestCore(t, dataDir);
+  const adminSession = await areaSession(core, 'area-admin');
+  const admin = core.client(core.apiKey, { session: adminSession });
+  assert.equal((await admin.send('/admin/accounts/create', {
+    username: 'area-operator', password: areaPassword, role: 'Operator'
+  })).status, 201);
+  const operatorSession = await areaSession(core, 'area-operator');
+  const operator = core.client(core.apiKey, { session: operatorSession });
+  const selection = { centre: { latitude: 45.1, longitude: 6.2 }, side: 100 };
+  assert.deepEqual(await operator.send(publicAreaPath), { status: 200, body: { area: null } });
+  assert.equal((await operator.send(adminAreaPath)).status, 403);
+  assert.equal((await operator.call(adminAreaPath, 'PUT', selection)).status, 403);
+  assert.equal((await operator.call(adminAreaPath, 'DELETE')).status, 403);
+  assert.equal((await core.client().send(adminAreaPath)).status, 401);
+  const result = await admin.call(adminAreaPath, 'PUT', selection);
+  assert.equal(result.status, 200);
+  assert.ok(isRecord(result.body) && isRecord(result.body.area));
+  const { area } = result.body;
+  assert.deepEqual({ centre: area.centre, side: area.side }, selection);
+  assert.deepEqual(await operator.send(publicAreaPath), { status: 200, body: { area } });
+  await core.close();
+
+  const restarted = await startTestCore(t, dataDir);
+  assert.deepEqual(await restarted.client().send(publicAreaPath), { status: 200, body: { area } });
+  const headers = { 'x-atlas-session': await areaSession(restarted, 'area-admin') };
+  assert.equal((await mapRequest(restarted, adminAreaPath, headers, restarted.apiKey, 'DELETE')).status, 204);
+  assert.deepEqual(await restarted.client().send(publicAreaPath), { status: 200, body: { area: null } });
+  await restarted.close();
+
+  const cleared = await startTestCore(t, dataDir);
+  assert.deepEqual(await cleared.client().send(publicAreaPath), { status: 200, body: { area: null } });
+});
 
 test('Core serves map data copied in by an Admin with normal API authorization', async t => {
   const dataDir = await createTestDirectory('atlas-world-layer-');
@@ -166,6 +213,91 @@ async function upstream(t: TestContext, vector: Buffer, terrain: Buffer) {
     style: base + '/style', fonts: base + '/fonts.tar.gz', sprites: base + '/sprites.tar.gz', geoid: base + '/egm2008.tif'
   } };
 }
+
+async function areaProgress(admin: ReturnType<Awaited<ReturnType<typeof startTestCore>>['client']>) {
+  const deadline = AbortSignal.timeout(10000);
+  for (;;) {
+    const result = await admin.send(adminAreaPath);
+    assert.equal(result.status, 200);
+    assert.ok(isRecord(result.body) && isRecord(result.body.progress));
+    const progress = result.body.progress;
+    if (progress.percent === 100) return progress;
+    await setTimeout(25, undefined, { signal: deadline });
+  }
+}
+
+test('Core prepares full detail, protects it offline and releases the previous area when moved', async t => {
+  const server = await upstream(t, Buffer.alloc(0), Buffer.alloc(0));
+  const dataDir = await createTestDirectory('atlas-area-cache-');
+  await writeFile(join(dataDir, 'settings.json'), JSON.stringify({ mapCacheBytes: 80 }));
+  setupAdmin(dataDir, 'area-admin', areaPassword);
+  const vector = gzipSync('vector');
+  const firstTerrain = Buffer.alloc(16, 1);
+  const nextTerrain = Buffer.alloc(16, 2);
+  const pressure = Buffer.alloc(78, 3);
+  server.assets.set('/detail/14/8237/8146.pbf', vector);
+  server.assets.set('/terrain/18/131800/130343.webp', firstTerrain);
+  server.assets.set('/terrain/18/130343/131800.webp', nextTerrain);
+  server.assets.set('/terrain/7/11/20.webp', pressure);
+  const core = await startTestCore(t, dataDir, [], undefined, { mapDataSources: server.sources });
+  const admin = core.client(core.apiKey, { session: await areaSession(core, 'area-admin') });
+  const prepare = (latitude: number, longitude: number, side = 1) =>
+    admin.call(adminAreaPath, 'PUT', { centre: { latitude, longitude }, side });
+  const firstTile = '/map/tiles/terrain/18/131800/130343.webp';
+  const nextTile = '/map/tiles/terrain/18/130343/131800.webp';
+
+  const big = await prepare(1, 1, 1_000_000);
+  assert.equal(big.status, 400);
+  assert.ok(isRecord(big.body) && typeof big.body.error === 'string');
+  assert.match(big.body.error, /too large.*3,000.*smaller/i);
+  assert.deepEqual(await core.client().send(publicAreaPath), { status: 200, body: { area: null } });
+  assert.ok(!server.requests.some(({ path }) => path.startsWith('/detail/')));
+
+  assert.equal((await prepare(1, 1)).status, 200);
+  assert.deepEqual(await areaProgress(admin), { percent: 100, done: 2, failed: 0, total: 2 });
+  assert.ok(server.requests.filter(({ path }) => path.startsWith('/detail/')).every(({ agent }) => agent?.startsWith('Atlas-Core/')));
+  assert.deepEqual((await mapRequest(core, '/map/tiles/terrain/7/11/20.webp')).body, pressure);
+  server.setOnline(false);
+  assert.deepEqual((await mapRequest(core, '/map/tiles/vector/14/8237/8146.pbf')).body, vector);
+  assert.deepEqual((await mapRequest(core, firstTile)).body, firstTerrain);
+
+  server.setOnline(true);
+  assert.equal((await prepare(-1, -1)).status, 200);
+  assert.deepEqual(await areaProgress(admin), { percent: 100, done: 1, failed: 0, total: 1 });
+  server.setOnline(false);
+  assert.deepEqual((await mapRequest(core, firstTile)).body, firstTerrain);
+  assert.deepEqual((await mapRequest(core, nextTile)).body, nextTerrain);
+  await core.close();
+
+  await writeFile(join(dataDir, 'settings.json'), JSON.stringify({ mapCacheBytes: nextTerrain.length }));
+  const restarted = await startTestCore(t, dataDir);
+  const offlineAdmin = restarted.client(restarted.apiKey, { session: await areaSession(restarted, 'area-admin') });
+  assert.deepEqual(await areaProgress(offlineAdmin), { percent: 100, done: 1, failed: 0, total: 1 });
+  assert.equal((await mapRequest(restarted, firstTile)).status, 404);
+  assert.deepEqual((await mapRequest(restarted, nextTile)).body, nextTerrain);
+});
+
+test('The OpenFreeMap byte budget stops preparation traffic and reports unfinished tiles', async t => {
+  const server = await upstream(t, Buffer.alloc(0), Buffer.alloc(0));
+  const dataDir = await createTestDirectory('atlas-area-byte-budget-');
+  setupAdmin(dataDir, 'area-admin', areaPassword);
+  const body = Buffer.alloc(8_000_000, 1);
+  const paths = ['0/0/0', '1/1/0', '2/2/1', '3/4/3', '4/8/7', '5/16/15', '6/32/31', '7/64/63']
+    .map(tile => `/detail/${tile}.pbf`);
+  for (const path of paths) server.assets.set(path, body);
+  const core = await startTestCore(t, dataDir, [], undefined, { mapDataSources: server.sources });
+  const admin = core.client(core.apiKey, { session: await areaSession(core, 'area-admin') });
+  assert.equal((await admin.call(adminAreaPath, 'PUT', { centre: { latitude: 1, longitude: 1 }, side: 1 })).status, 200);
+  assert.deepEqual(await areaProgress(admin), { percent: 100, done: 6, failed: 9, total: 15 });
+  assert.deepEqual(server.requests.filter(({ path }) => path.startsWith('/detail/')).map(({ path }) => path), paths.slice(0, 7));
+  const diagnostic = await readFile(join(dirname(core.eventLog), 'diagnostic.log'), 'utf8');
+  assert.equal(diagnostic.match(/50 MB OpenFreeMap download limit/g)?.length, 1);
+  server.setOnline(false);
+  const loaded = await mapRequest(core, '/map/tiles/vector/5/16/15.pbf');
+  assert.deepEqual(loaded.body, gzipSync(body));
+  const fallback = await mapRequest(core, '/map/tiles/vector/6/32/31.pbf');
+  assert.notDeepEqual(fallback.body, loaded.body);
+});
 
 test('a fresh Core extracts the world layer once and can serve the same copy offline', async t => {
   const high = Buffer.from('excluded');

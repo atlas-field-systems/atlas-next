@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -199,4 +201,120 @@ test('MapLibre renders the held world layer at a deep zoom with no upstream', as
   assert.ok([...responses].some(([path, status]) => path.startsWith('/map/tiles/vector/14/') && status === 200));
   assert.ok([...responses].some(([path, status]) => path.startsWith('/map/tiles/terrain/18/') && status === 200));
   assert.deepEqual(drawn, []);
+});
+
+test('Admins place and clear an operating area, and Operators can show its outline', async t => {
+  const dataDir = await createTestDirectory('atlas-ui-operating-area-');
+  setupAdmin(dataDir, username, password);
+  await mkdir(join(dataDir, 'map', 'world'), { recursive: true });
+  const terrain = Promise.withResolvers();
+  const upstream = createServer((req, res) => {
+    if (req.url === '/planet') return res.end(JSON.stringify({ tiles: ['/vector/{z}/{x}/{y}.pbf'] }));
+    if (req.url === '/vector/14/8237/8146.pbf') return res.end('vector tile');
+    if (req.url === '/terrain/18/131800/130343.webp') {
+      void terrain.promise.then(() => res.end('terrain tile'));
+      return;
+    }
+    res.writeHead(404).end();
+  }).listen(0, '127.0.0.1');
+  await once(upstream, 'listening');
+  t.after(() => { terrain.resolve(); upstream.closeAllConnections(); upstream.close(); });
+  const source = `http://127.0.0.1:${upstream.address().port}`;
+  const core = await startTestCore(t, dataDir, [], undefined, {
+    interfaceDir: fileURLToPath(new URL('../dist/', import.meta.url)),
+    mapDataSources: { vectorTileJson: source + '/planet', terrainTiles: source + '/terrain/{z}/{x}/{y}.webp' }
+  });
+  const login = await core.commandInterface.send('/login', { username, password });
+  assert.equal(login.status, 200);
+  const account = await core.client(key, { session: login.body.session }).send('/admin/accounts/create', {
+    username: 'area-operator', password, role: 'Operator'
+  });
+  assert.equal(account.status, 201);
+  const browser = await chromium.launch({
+    channel: process.env.ATLAS_BROWSER_CHANNEL ?? 'chrome', args: ['--enable-unsafe-swiftshader']
+  });
+  t.after(() => browser.close());
+
+  async function signedIn(as) {
+    const page = await browser.newPage({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 800 } });
+    page.setDefaultTimeout(10_000);
+    page.on('pageerror', error => t.diagnostic(error.message));
+    await page.goto(new URL('/map', core.url).href);
+    await page.getByLabel('API key').fill(key);
+    await page.getByLabel('Username').fill(as);
+    await page.getByLabel('Password').fill(password);
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await page.getByRole('button', { name: 'Settings', exact: true }).waitFor();
+    return page;
+  }
+
+  async function screenshot(page, name) {
+    const dir = process.env.ATLAS_TEST_ARTIFACT_DIR;
+    if (!dir) return;
+    await mkdir(dir, { recursive: true });
+    await page.screenshot({ path: join(dir, `operating-area-${name}.png`) });
+  }
+
+  async function hasOutline(page) {
+    const { data } = await sharp(await page.locator('.maplibregl-canvas').screenshot()).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+    for (let index = 0; index < data.length; index += 3) {
+      const red = data[index];
+      const green = data[index + 1];
+      const blue = data[index + 2];
+      if (red > 130 && green > 190 && blue > 110 && green - red > 20 && red - blue > 16) return true;
+    }
+    return false;
+  }
+
+  async function goToArea(page) {
+    await page.getByLabel('Go to coordinates').fill('1, 1');
+    await page.getByRole('button', { name: 'Go', exact: true }).click();
+  }
+
+  const admin = await signedIn(username);
+  await admin.getByRole('button', { name: 'Admin', exact: true }).click();
+  const panel = admin.getByRole('complementary', { name: 'Admin panel' });
+  await panel.getByText('No operating area', { exact: true }).waitFor();
+  await screenshot(admin, 'empty');
+  await goToArea(admin);
+  await panel.getByLabel('Side length (km)').fill('2');
+  await panel.getByRole('button', { name: 'Edit on map' }).click();
+  const canvas = admin.locator('.maplibregl-canvas');
+  const box = await canvas.boundingBox();
+  await canvas.click({ position: { x: Math.floor(box.width / 2), y: Math.floor(box.height / 2) } });
+  const prepare = panel.getByRole('button', { name: 'Prepare', exact: true });
+  await panel.getByLabel('Side length (km)').fill('1000');
+  await prepare.click();
+  await panel.getByRole('alert').filter({ hasText: 'Operating area too large' }).waitFor();
+  await panel.getByLabel('Side length (km)').fill('2');
+  const prepared = admin.waitForResponse(response => response.url().endsWith('/admin/operating-area') && response.request().method() === 'PUT');
+  assert.equal(await hasOutline(admin), true);
+  await screenshot(admin, 'placement');
+  await prepare.click();
+  assert.equal((await prepared).status(), 200);
+  await panel.getByText(/1 of \d+ ready/).waitFor();
+  await screenshot(admin, 'progress');
+  terrain.resolve();
+  await panel.getByText('2 of 2 ready', { exact: true }).waitFor();
+  await screenshot(admin, 'ready');
+
+  const operator = await signedIn('area-operator');
+  assert.equal(await operator.getByRole('button', { name: 'Admin', exact: true }).count(), 0);
+  await operator.getByRole('button', { name: 'Settings', exact: true }).click();
+  await goToArea(operator);
+  const outline = operator.getByLabel('Operating area outline');
+  assert.equal(await outline.isChecked(), false);
+  assert.equal(await hasOutline(operator), false);
+  const read = operator.waitForResponse(response => response.url().endsWith('/map/operating-area'));
+  await outline.check();
+  assert.equal((await read).status(), 200);
+  // Capture the visible map across render frames, independent of the layer implementation.
+  for (let attempts = 0; attempts < 10 && !(await hasOutline(operator)); attempts++) {
+    await operator.evaluate(() => new Promise(requestAnimationFrame));
+  }
+  assert.equal(await hasOutline(operator), true);
+  await outline.uncheck();
+  assert.equal(await hasOutline(operator), false);
+  await panel.getByRole('button', { name: 'Clear area' }).click();
+  await panel.getByText('No operating area', { exact: true }).waitFor();
 });

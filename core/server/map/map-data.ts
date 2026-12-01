@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import type { Context, Route } from '../http/routing.ts';
 import { mapHeights } from './heights.ts';
+import { prepareOperatingArea } from './operating-area.ts';
 import { tileCache } from './tile-cache.ts';
 import { overzoomTile } from './tile-fallback.ts';
 import { tileSource } from './tile-source.ts';
@@ -78,7 +79,8 @@ function fontStack(segment: string) {
   } catch { /* Invalid URL encoding. */ }
 }
 
-export function mapData(dataDir: string, sources: MapDataSources | undefined, diagnostic: Context['diagnostic'], cacheBytes: number) {
+export function mapData(dataDir: string, sources: MapDataSources | undefined, diagnostic: Context['diagnostic'], cacheBytes: number,
+  adminStatus: (session: string | undefined) => number) {
   const world = join(dataDir, 'map', 'world');
   const controller = new AbortController();
   const cache = tileCache(join(dataDir, 'map', 'tile-cache.sqlite'), cacheBytes);
@@ -95,18 +97,30 @@ export function mapData(dataDir: string, sources: MapDataSources | undefined, di
     return await readWorldTile(kind, z, x, y) ?? cache.get(tileId(kind, z, x, y))?.bytes;
   }
 
+  const area = prepareOperatingArea({ cache, adminStatus, diagnostic, async prepareTile({ kind, z, x, y }, options, download) {
+    if (options.signal.aborted) return 'failed';
+    if (await lookupTile(kind, z, x, y)) return 'tile';
+    if (!fetchTile || !download || options.signal.aborted) return 'failed';
+    const result = await fetchTile(kind, z, x, y, options);
+    if (result.kind === 'tile' && !options.signal.aborted)
+      cache.put(tileId(kind, z, x, y), result.bytes, 0, true);
+    return result.kind;
+  } });
+
   async function requestedTile(kind: TileKind, z: number, x: number, y: number) {
     const worldTile = await readWorldTile(kind, z, x, y);
     if (worldTile) return worldTile;
     const id = tileId(kind, z, x, y);
     const held = cache.get(id);
     if (held) cache.recordRead(id);
-    if (!fetchTile || (held && Date.now() - held.fetchedAt <= refreshAfter)) return held?.bytes;
+    const position = { kind, z, x, y };
+    if (!fetchTile || (held && (area.covers(position) || Date.now() - held.fetchedAt <= refreshAfter))) return held?.bytes;
     let request = pending.get(id);
     if (!request) {
-      const download = { reads: 0, result: fetchTile(kind, z, x, y).then(bytes => {
-        if (bytes && !controller.signal.aborted) cache.put(id, bytes, download.reads);
-        return bytes;
+      const download = { reads: 0, result: fetchTile(kind, z, x, y).then(result => {
+        if (result.kind !== 'tile') return;
+        if (!controller.signal.aborted) cache.put(id, result.bytes, download.reads, area.covers(position));
+        return result.bytes;
       }).finally(() => pending.delete(id)) };
       request = download;
       pending.set(id, request);
@@ -131,6 +145,7 @@ export function mapData(dataDir: string, sources: MapDataSources | undefined, di
 
   const heights = mapHeights(world, tileMaxZoom.terrain, (z, x, y) => lookupTile('terrain', z, x, y));
   const routes: Route[] = [
+    ...area.routes,
     heights.route,
     { method: 'GET', path: /^\/map\/style\.json(?:\?.*)?$/,
       handle: async context => {
@@ -166,12 +181,14 @@ export function mapData(dataDir: string, sources: MapDataSources | undefined, di
     routes,
     lookupHeights: heights.lookupHeights,
     start() {
+      area.start();
       if (sources === false) return;
       void installWorldLayer(world, sources, controller.signal).catch(error => {
         if (!controller.signal.aborted) diagnostic('Could not install the map world layer: ' + String(error));
       });
     },
     close() {
+      area.close();
       controller.abort();
       cache.close();
     }
