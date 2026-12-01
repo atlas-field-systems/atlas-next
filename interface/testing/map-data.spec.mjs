@@ -5,6 +5,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { chromium } from 'playwright';
+import sharp from 'sharp';
 import { protocolVersion } from '@atlas/protocol';
 import { createTestDirectory, setupAdmin, startTestCore } from '../../core/server/testing/harness.ts';
 
@@ -107,4 +108,75 @@ test('the authenticated map uses Core tiles, labels, sprites and terrain and lea
   assert.equal(customHeaders.authorization, undefined);
   assert.equal(customHeaders['atlas-protocol-version'], undefined);
   t.diagnostic('Verified Core-only map requests and attribution, then switched to a custom tile server.');
+});
+
+test('MapLibre renders the held world layer at a deep zoom with no upstream', async t => {
+  const dataDir = await createTestDirectory('atlas-offline-map-');
+  const browser = await chromium.launch({
+    channel: process.env.ATLAS_BROWSER_CHANNEL ?? 'chrome', args: ['--enable-unsafe-swiftshader']
+  });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ ignoreHTTPSErrors: true, viewport: { width: 480, height: 320 } });
+  const flat = { width: 512, height: 512, channels: 3, background: { r: 128, g: 0, b: 0 } };
+  const worldTerrain = await sharp({ create: flat }).webp({ lossless: true }).toBuffer();
+  const localTerrain = await sharp({ create: flat }).composite([{
+    input: { create: { width: 256, height: 256, channels: 3, background: { r: 131, g: 232, b: 0 } } }, left: 0, top: 256
+  }]).webp({ lossless: true }).toBuffer();
+  const style = {
+    version: 8,
+    sources: {
+      openmaptiles: { type: 'vector', tiles: ['/map/tiles/vector/{z}/{x}/{y}.pbf'], maxzoom: 6 },
+      terrain: { type: 'raster-dem', tiles: ['/map/tiles/terrain/{z}/{x}/{y}.webp'], maxzoom: 6, tileSize: 512, encoding: 'terrarium' }
+    },
+    layers: [{ id: 'place', type: 'circle', source: 'openmaptiles', 'source-layer': 'place' }],
+    terrain: { source: 'terrain' }
+  };
+  for (const [name, bytes] of Object.entries({
+    'map/world/style.json': JSON.stringify(style),
+    // An MVT point over the 1000 m quadrant of z6/32/32.
+    'map/world/tiles/vector/6/32/32.pbf': gzipSync(Buffer.from('1a170a05706c61636512091801220509801080302880207802', 'hex')),
+    'map/world/tiles/terrain/5/16/16.webp': worldTerrain,
+    'map/world/tiles/terrain/6/32/32.webp': localTerrain,
+    'ui/index.html': '<!DOCTYPE html><div id="map" style="position:fixed;inset:0"></div>'
+  })) {
+    const path = join(dataDir, name);
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, bytes);
+  }
+  const core = await startTestCore(t, dataDir, [], undefined, { interfaceDir: join(dataDir, 'ui') });
+  const responses = new Map();
+  page.on('response', response => responses.set(new URL(response.url()).pathname, response.status()));
+  t.after(() => t.diagnostic('Map responses: ' + JSON.stringify([...responses])));
+  await page.context().route(/\/maplibre-gl(?:-shared|-worker)?\.mjs$/, route => route.fulfill({
+    path: fileURLToPath(new URL('.' + new URL(route.request().url()).pathname, import.meta.resolve('maplibre-gl'))),
+    contentType: 'text/javascript'
+  }));
+  await page.goto(new URL('/map', core.url).href);
+  const drawn = await page.evaluate(async ({ key, protocolVersion }) => {
+    const { Map } = await import('/maplibre-gl.mjs');
+    const headers = { authorization: 'Bearer ' + key, 'atlas-protocol-version': protocolVersion };
+    const style = await (await fetch('/map/style.json', { headers })).json();
+    for (const source of Object.values(style.sources)) source.tiles = source.tiles.map(path => location.origin + path);
+    const centre = [1.40625, -Math.atan(Math.sinh(3 * Math.PI / 128)) * 180 / Math.PI];
+    const map = new Map({
+      container: 'map', style, center: centre, zoom: 20, interactive: false, attributionControl: false,
+      transformRequest: url => ({ url, headers })
+    });
+    const errors = [];
+    map.on('error', event => errors.push(event.error.message));
+    return new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => reject(new Error('Map did not render the held feature and terrain')), 30_000);
+      map.on('render', () => {
+        const elevation = map.queryTerrainElevation(centre);
+        if (elevation > 0 && map.queryRenderedFeatures(map.project(centre), { layers: ['place'] }).length) {
+          clearTimeout(timeout);
+          resolve({ elevation, errors });
+        }
+      });
+    });
+  }, { key: core.apiKey, protocolVersion });
+  assert.ok([...responses].some(([path, status]) => path.startsWith('/map/tiles/vector/14/') && status === 200));
+  assert.ok([...responses].some(([path, status]) => path.startsWith('/map/tiles/terrain/18/') && status === 200));
+  assert.equal(drawn.elevation, 1000);
+  assert.deepEqual(drawn.errors, []);
 });
