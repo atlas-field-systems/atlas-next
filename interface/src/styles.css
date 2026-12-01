@@ -104,7 +104,7 @@ nav button {
   text-align: left;
   border-radius: 3px;
 }
-nav button:last-child {
+nav .settings-nav {
   margin-top: auto;
 }
 nav svg {

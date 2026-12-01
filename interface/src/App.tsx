@@ -13,13 +13,15 @@ import { AssetControls } from './AssetControls';
 import { AssetList } from './AssetList';
 import { commandNames, type Task } from './task-picture';
 import { TaskQueuePanel } from './TaskQueuePanel';
+import { OperatingAreaPanel, useOperatingArea } from './OperatingArea';
 
 const navigation = [
   ['list', 'Assets', 'M3 7h18v10H3z M7 12h10'],
   ['tracks', 'Tracks', 'M3 18l6-8 5 3 7-9'],
   ['geo', 'Geo features', 'M4 7l9-4 7 7-4 10-12-3z'],
   ['observations', 'Observations', 'M2 12q10-14 20 0-10 14-20 0z M14 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0'],
-  ['settings', 'Settings', 'M3 7h8m5 0h5M3 17h3m5 0h10M11 4v6m-5 4v6']
+  ['settings', 'Settings', 'M3 7h8m5 0h5M3 17h3m5 0h10M11 4v6m-5 4v6'],
+  ['admin', 'Admin', 'M12 3l8 3v5c0 4.5-3 7.5-8 10-5-2.5-8-5.5-8-10V6z M8.5 12l2.5 2.5 4.5-5']
 ] as const;
 
 type Panel = typeof navigation[number][0] | 'details';
@@ -89,7 +91,7 @@ function AssetDetails({
   );
 }
 
-export default function App({ onSignOut }: { onSignOut?: () => void }) {
+export default function App({ isAdmin, onSignOut }: { isAdmin: boolean; onSignOut?: () => void }) {
   const { preferences, update } = useMapPreferences();
   const basemap = useMemo(() => ({ kind: preferences.basemap, customTileUrl: preferences.customTileUrl }),
     [preferences.basemap, preferences.customTileUrl]);
@@ -115,6 +117,7 @@ export default function App({ onSignOut }: { onSignOut?: () => void }) {
   }
   if (selection?.kind === 'asset' && !selected && status === 'connected') setSelection(null);
   const [panel, setPanel] = useState<Panel | null>('list');
+  const area = useOperatingArea(isAdmin && panel === 'admin', preferences.showOperatingArea);
   const [hiddenTypes, setHiddenTypes] = useState<ReadonlySet<ObservationType>>(new Set());
   function toggleObservation(type: ObservationType) {
     setHiddenTypes(previous => {
@@ -178,9 +181,10 @@ export default function App({ onSignOut }: { onSignOut?: () => void }) {
         </span>
       </header>
       <nav aria-label="Map navigation">
-        {navigation.map(([key, label, path]) => (
+        {navigation.filter(([key]) => key !== 'admin' || isAdmin).map(([key, label, path]) => (
           <button
             key={key}
+            className={key === 'settings' ? 'settings-nav' : undefined}
             aria-label={label}
             title={label}
             aria-expanded={activeMenu === key}
@@ -216,6 +220,7 @@ export default function App({ onSignOut }: { onSignOut?: () => void }) {
               toggle={toggleObservation} preview={setPreview} selected={observation} select={showObservation} />
           )}
           {panel === 'settings' && <Settings preferences={preferences} update={update} onSignOut={onSignOut} />}
+          {panel === 'admin' && isAdmin && <OperatingAreaPanel area={area} coordinateFormat={preferences.coordinateFormat} />}
           {panel === 'details' && selected && (
             <AssetDetails waypoints={taskQueue.controls} asset={selected} coordinateFormat={preferences.coordinateFormat}
               cameraRange={cameraRange} onCameraRange={setCameraRange}
@@ -238,6 +243,8 @@ export default function App({ onSignOut }: { onSignOut?: () => void }) {
           </div>
         )}
         <AssetMap
+          operatingArea={area.visibleArea}
+          onOperatingAreaPick={area.picking ? area.pick : undefined}
           attentionIds={attentionIds}
           showAssetLabels={preferences.showAssetLabels}
           coordinateFormat={preferences.coordinateFormat}

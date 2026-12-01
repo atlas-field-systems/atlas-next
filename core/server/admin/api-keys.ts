@@ -74,7 +74,7 @@ export class ApiKeys {
 
 export function apiKeyRoutes(keys: ApiKeys, accounts: Accounts, disconnect: (id: string) => void): Route[] {
   return [{
-    path: /^\/api-keys(?:\/([a-f0-9]{64}))?$/,
+    path: /^\/admin\/api-keys(?:\/([a-f0-9]{64}))?$/,
     handle({ req, reply, withJson }, [, id]) {
       const session = req.headers['x-atlas-session'];
       const authorize = () => accounts.adminStatus(typeof session === 'string' ? session : '');

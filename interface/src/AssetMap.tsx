@@ -9,7 +9,8 @@ import { assetName, type Asset } from './picture';
 import { assetSymbolKey, registerAssetSymbols, type SelectionState } from './asset-symbols';
 import { aircraftEntity, isAircraft, useAircraftStatus } from './aircraft';
 import { CoordinateEntry } from './CoordinateEntry';
-import { basemapFor, type BasemapPreference } from './basemap';
+import { basemapFor, darkBasemap, type BasemapPreference } from './basemap';
+import { fetchCoreElevation, transformCoreMapRequest, useCoreMapData } from './map-data';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import '@ridgeline/map/style.css';
 import './map.css';
@@ -19,6 +20,7 @@ import { feedKey, type Observation, type ObservationType } from './picture';
 import { WaypointLayer, type TaskControls } from './WaypointLayer';
 import { createGeoEditor, geoMapStyle, type GeoEditor, type GeoFeature } from './geo-drawing';
 import { saveGeometry } from './geo-features';
+import type { AreaCentre, OperatingArea } from '../../shared/map-geometry';
 
 export interface AssetMapProps {
   geoFeatures?: readonly GeoFeature[];
@@ -45,6 +47,8 @@ export interface AssetMapProps {
   cameraTerrainVisibility?: boolean;
   selectedCameraRange?: number;
   attentionIds?: ReadonlySet<string>;
+  operatingArea?: OperatingArea | null;
+  onOperatingAreaPick?: (centre: AreaCentre) => OperatingArea | undefined;
   className?: string;
 }
 
@@ -60,6 +64,16 @@ type AssetFeatureProperties = {
   kind?: 'asset' | 'geo' | 'observation';
   observationKey?: string;
 };
+
+const outlineId = 'atlas-operating-area';
+
+function outlineBounds({ bounds: { west, east, north, south }, centre }: OperatingArea) {
+  if (east < west) {
+    if (centre.longitude < 0) west -= 360;
+    else east += 360;
+  }
+  return { west, east, north, south };
+}
 
 function featureFor(
   asset: Asset,
@@ -116,6 +130,8 @@ export const AssetMap = forwardRef<AssetMapHandle, AssetMapProps>(function Asset
     cameraTerrainVisibility = false,
     selectedCameraRange,
     attentionIds = new Set<string>(),
+    operatingArea,
+    onOperatingAreaPick,
     className
   },
   ref
@@ -131,6 +147,10 @@ export const AssetMap = forwardRef<AssetMapHandle, AssetMapProps>(function Asset
   labelsRef.current = showAssetLabels;
   const framedRef = useRef(false);
   const [map, setMap] = useState<import('maplibre-gl').Map | null>(null);
+  const pickArea = useRef(onOperatingAreaPick);
+  pickArea.current = onOperatingAreaPick;
+  const placingArea = Boolean(onOperatingAreaPick);
+  const mapData = useCoreMapData(map);
   const geoEditorRef = useRef<GeoEditor | null>(null);
   const geoCallbacks = useRef({ onGeoOpen, onGeoSelect });
   geoCallbacks.current = { onGeoOpen, onGeoSelect };
@@ -182,10 +202,12 @@ export const AssetMap = forwardRef<AssetMapHandle, AssetMapProps>(function Asset
     setWorkerUrl(workerUrl);
     const viewport = createViewport<AssetFeatureProperties>({
       container: host,
-      basemap: basemapFor(basemapPreference),
-      terrain,
+      basemap: darkBasemap,
+      terrain: false,
       projection,
-      hillshade: true,
+      hillshade: false,
+      elevation: { tiles: [] },
+      fetchElevation: fetchCoreElevation,
       hillshadeOptions: { intensity: 0.2, shadowColor: '#202b24', highlightColor: '#b1b6a3' },
       camera: { center: [-98.5795, 39.8283], zoom: 3.2 },
       name: (feature) => feature.properties.name ?? '',
@@ -216,6 +238,7 @@ export const AssetMap = forwardRef<AssetMapHandle, AssetMapProps>(function Asset
       }),
       onError: (error) => console.warn('Atlas map error', error)
     });
+    viewport.map.setTransformRequest(transformCoreMapRequest);
     attachEntities(viewport);
     viewportRef.current = viewport;
     const geoEditor = createGeoEditor(viewport, saveGeometry, id => geoCallbacks.current.onGeoSelect?.(id));
@@ -306,7 +329,7 @@ export const AssetMap = forwardRef<AssetMapHandle, AssetMapProps>(function Asset
         } else selectRef.current(id);
       }),
       viewport.on('click', ({ point, features, attachments }) => {
-        if (features.length || attachments.length || geoEditor.getState().active) return;
+        if (features.length || attachments.length || geoEditor.getState().active || pickArea.current) return;
         const key = observationAt(viewport.map, point);
         if (key) observationSelectRef.current(key);
       }),
@@ -314,7 +337,7 @@ export const AssetMap = forwardRef<AssetMapHandle, AssetMapProps>(function Asset
       viewport.on('datachange', reportVisible)
     ];
     const doubleClick = (event: MouseEvent) => {
-      if (event.target !== viewport.map.getCanvas()) return;
+      if (event.target !== viewport.map.getCanvas() || pickArea.current) return;
       const bounds = viewport.map.getCanvas().getBoundingClientRect();
       const point = { x: event.clientX - bounds.left, y: event.clientY - bounds.top };
       const found = viewport.queryFeatures([
@@ -359,6 +382,43 @@ export const AssetMap = forwardRef<AssetMapHandle, AssetMapProps>(function Asset
 
   useEffect(() => {
     const viewport = viewportRef.current;
+    if (!map || !viewport || !placingArea) return;
+    const release = viewport.acquireInteraction('operating-area');
+    const click = ({ lngLat }: import('maplibre-gl').MapMouseEvent) => {
+      const area = pickArea.current?.({ latitude: lngLat.lat, longitude: lngLat.wrap().lng });
+      if (!area) return;
+      const { west, east, north, south } = outlineBounds(area);
+      const left = map.project([west, area.centre.latitude]);
+      const right = map.project([east, area.centre.latitude]);
+      if (left.dist(right) < 80) viewport.fitBounds([[west, south], [east, north]], { padding: 70, duration: 0 });
+    };
+    map.on('click', click);
+    return () => { map.off('click', click); release(); };
+  }, [map, placingArea]);
+
+  const { west, east, north, south } = operatingArea ? outlineBounds(operatingArea) : {};
+  useEffect(() => {
+    if (!map || west === undefined || east === undefined || north === undefined || south === undefined) return;
+    const data = {
+      type: 'LineString' as const,
+      coordinates: [[west, south], [east, south], [east, north], [west, north], [west, south]]
+    };
+    const draw = () => {
+      if (map.getSource(outlineId)) return;
+      map.addSource(outlineId, { type: 'geojson', data });
+      map.addLayer({ id: outlineId, type: 'line', source: outlineId, paint: { 'line-color': '#b8d69d', 'line-width': 2 } });
+    };
+    map.on('style.load', draw);
+    if (map.isStyleLoaded() || map.getLayer('rl:points')) draw();
+    return () => {
+      map.off('style.load', draw);
+      if (map.getLayer(outlineId)) map.removeLayer(outlineId);
+      if (map.getSource(outlineId)) map.removeSource(outlineId);
+    };
+  }, [map, west, east, north, south]);
+
+  useEffect(() => {
+    const viewport = viewportRef.current;
     if (!map || !viewport) return;
     const controls = attachMapControls(viewport, {
       navigation: true, scale: true, fullscreen: true,
@@ -369,14 +429,18 @@ export const AssetMap = forwardRef<AssetMapHandle, AssetMapProps>(function Asset
   }, [map, coordinateFormat]);
 
   useEffect(() => {
-    viewportRef.current?.configure({ projection, terrain,
-      entityVisibility: { footprints: true, zones: true, groundLines: true }
-    });
-  }, [projection, terrain]);
+    if (mapData) viewportRef.current?.configure({ elevation: mapData.elevation, hillshade: true });
+  }, [mapData]);
 
   useEffect(() => {
-    viewportRef.current?.configure({ basemap: basemapFor(basemapPreference) });
-  }, [basemapPreference.kind, basemapPreference.customTileUrl]);
+    viewportRef.current?.configure({ projection, terrain: Boolean(mapData && terrain),
+      entityVisibility: { footprints: true, zones: true, groundLines: true }
+    });
+  }, [projection, terrain, mapData]);
+
+  useEffect(() => {
+    viewportRef.current?.configure({ basemap: basemapFor(basemapPreference, mapData?.basemap) });
+  }, [basemapPreference.kind, basemapPreference.customTileUrl, mapData]);
 
   useEffect(() => {
     const viewport = viewportRef.current;
@@ -440,7 +504,7 @@ export const AssetMap = forwardRef<AssetMapHandle, AssetMapProps>(function Asset
   const shapeFocus = useMemo(() => mapObservationKey ? [...focusedObservations, mapObservationKey] : focusedObservations,
     [focusedObservations, mapObservationKey]);
   return (
-    <div ref={hostRef} className={['atlas-map', className].filter(Boolean).join(' ')} aria-label="Asset map">
+    <div ref={hostRef} className={['atlas-map', placingArea && 'placing-operating-area', className].filter(Boolean).join(' ')} aria-label="Asset map">
       <CoordinateEntry onGo={center => viewportRef.current?.setCamera({ center, zoom: Math.max(map?.getZoom() ?? 0, 12) })} />
       {aircraftStatus && <output className="map-camera-status">{aircraftStatus}</output>}
       <ObservationShapes map={map} rows={observations} focused={shapeFocus} altitudeRevision={altitudeRevision} />

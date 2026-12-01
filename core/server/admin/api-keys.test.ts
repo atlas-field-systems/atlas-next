@@ -22,7 +22,8 @@ test('Admin manages program access across runs and disconnects a revoked key', a
     return core.client('command-key', { session: body.session });
   }
   let admin = await login('root');
-  const created = await admin.send('/api-keys', { name: 'field gateway' });
+  assert.equal((await admin.send('/api-keys')).status, 404);
+  const created = await admin.send('/admin/api-keys', { name: 'field gateway' });
   assert.equal(created.status, 201);
   const key = created.body;
   assert.ok(key && typeof key === 'object' && 'key' in key && typeof key.key === 'string' && 'id' in key);
@@ -30,15 +31,15 @@ test('Admin manages program access across runs and disconnects a revoked key', a
   await core.close();
   core = await startTestCore(t, core.dataDir);
   admin = await login('root');
-  const list = await admin.send('/api-keys');
+  const list = await admin.send('/admin/api-keys');
   assert.equal(list.status, 200);
   assert.ok(Array.isArray(list.body) && list.body.some((row: unknown) => isRecord(row) && row.id === key.id && row.name === 'field gateway'));
   assert.ok(!JSON.stringify(list.body).includes(key.key));
-  await admin.send('/accounts/create', { username: 'crew', password: 'password', role: 'Operator' });
+  await admin.send('/admin/accounts/create', { username: 'crew', password: 'password', role: 'Operator' });
   const crew = await login('crew');
-  const path = '/api-keys/' + key.id;
-  assert.equal((await crew.send('/api-keys')).status, 403);
-  assert.equal((await crew.send('/api-keys', { name: 'extra' })).status, 403);
+  const path = '/admin/api-keys/' + key.id;
+  assert.equal((await crew.send('/admin/api-keys')).status, 403);
+  assert.equal((await crew.send('/admin/api-keys', { name: 'extra' })).status, 403);
   assert.equal((await crew.call(path, 'DELETE')).status, 403);
   const first = await core.registerGateway(key.key);
   const second = await core.registerGateway(key.key);
@@ -68,19 +69,19 @@ test('revoking a key that is both issued and configured stops it everywhere', as
     assert.ok(body && typeof body === 'object' && 'session' in body && typeof body.session === 'string');
     return core.client('command-key', { session: body.session });
   };
-  const created = (await (await login()).send('/api-keys', { name: 'gateway' })).body;
+  const created = (await (await login()).send('/admin/api-keys', { name: 'gateway' })).body;
   assert.ok(created && typeof created === 'object' && 'key' in created && typeof created.key === 'string' && 'id' in created);
   await core.close();
   core = await startTestCore(t, core.dataDir, [created.key]);
   const admin = await login();
   const readKey = async () => {
-    const { status, body } = await admin.send('/api-keys');
+    const { status, body } = await admin.send('/admin/api-keys');
     assert.equal(status, 200);
     assert.ok(Array.isArray(body));
     const rows: unknown[] = body;
     return rows.filter(isRecord).filter(row => row.id === created.id);
   };
-  const path = '/api-keys/' + created.id;
+  const path = '/admin/api-keys/' + created.id;
   assert.deepEqual(await readKey(), [{ id: created.id, name: 'gateway' }]);
 
   const db = new DatabaseSync(core.dataDir + '/api-keys.sqlite');

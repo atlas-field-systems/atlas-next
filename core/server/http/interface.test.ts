@@ -23,6 +23,7 @@ test('Core serves the built interface and preserves API routing', async t => {
     req.on('error', reject).end();
   });
   assert.equal((await call('/map')).body, '<!doctype html><title>Atlas</title>');
+  assert.equal((await call('/map/style.json')).status, 401);
   assert.equal((await call('/login')).body, '<!doctype html><title>Atlas</title>');
   const asset = await call('/assets/app.js');
   assert.equal(asset.body, 'console.log("Atlas");');

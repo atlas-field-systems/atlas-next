@@ -6,6 +6,7 @@ export type MapPreferences = {
   basemap: BasemapKind;
   customTileUrl: string;
   showAssetLabels: boolean;
+  showOperatingArea: boolean;
   coordinateFormat: CoordinateFormat;
   projection: 'flat' | 'globe';
   terrain: boolean;
@@ -18,6 +19,7 @@ export const defaultMapPreferences: MapPreferences = {
   basemap: 'topographic',
   customTileUrl: '',
   showAssetLabels: true,
+  showOperatingArea: false,
   coordinateFormat: 'dd',
   projection: 'flat',
   terrain: true,
@@ -47,6 +49,7 @@ function readPreferences(): MapPreferences {
       basemap: record.basemap === 'dark' || record.basemap === 'custom' ? record.basemap : 'topographic',
       customTileUrl: typeof record.customTileUrl === 'string' ? record.customTileUrl : '',
       showAssetLabels: record.showAssetLabels !== false,
+      showOperatingArea: record.showOperatingArea === true,
       coordinateFormat: record.coordinateFormat === 'ddm' || record.coordinateFormat === 'dms' ? record.coordinateFormat : 'dd',
       projection: record.projection === 'globe' ? 'globe' : 'flat',
       terrain: typeof record.terrain === 'boolean' ? record.terrain : defaultMapPreferences.terrain,

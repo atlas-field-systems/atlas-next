@@ -1,0 +1,28 @@
+{
+  "$id": "urn:atlas:operating-area-response",
+  "type": "object",
+  "required": ["area"],
+  "additionalProperties": false,
+  "properties": {
+    "area": {
+      "type": ["object", "null"],
+      "required": ["centre", "side", "bounds"],
+      "additionalProperties": false,
+      "properties": {
+        "centre": { "$ref": "urn:atlas:set-operating-area-request#/properties/centre" },
+        "side": { "$ref": "urn:atlas:set-operating-area-request#/properties/side" },
+        "bounds": {
+          "type": "object",
+          "required": ["west", "south", "east", "north"],
+          "additionalProperties": false,
+          "properties": {
+            "west": { "$ref": "urn:atlas:heights-request#/definitions/point/properties/longitude" },
+            "south": { "$ref": "urn:atlas:heights-request#/definitions/point/properties/latitude" },
+            "east": { "$ref": "urn:atlas:heights-request#/definitions/point/properties/longitude" },
+            "north": { "$ref": "urn:atlas:heights-request#/definitions/point/properties/latitude" }
+          }
+        }
+      }
+    }
+  }
+}
