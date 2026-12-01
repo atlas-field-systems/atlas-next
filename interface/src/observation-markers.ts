@@ -1,5 +1,5 @@
 import { geographicDestination, type MapFeature } from '@ridgeline/map';
-import { areaCenter, groundRange } from './observation-geometry';
+import { areaCenter } from './observation-geometry';
 import { terrainAltitude } from './geoid';
 import { feedKey, observationName, type Observation, type ObservationType } from './picture';
 
@@ -46,10 +46,12 @@ function observationAnchor(measurement: Measurement): Coordinates {
   if (measurement.type === 'area') return areaCenter(measurement.corners);
   if (measurement.type === 'point') return measurement;
   if (measurement.type !== 'bearing-range' || measurement.azimuth.error >= 180) return measurement.observer;
-  const { observer, azimuth } = measurement;
+  const { observer, azimuth, elevation, range } = measurement;
   if (Math.abs(observer.latitude) === 90) return observer;
+  // The marker represents the nominal reading. Core supplies the uncertainty area.
+  const inclination = (elevation?.value ?? 0) * Math.PI / 180;
   const [longitude, latitude] = geographicDestination(
-    [observer.longitude, observer.latitude], groundRange(measurement).middle, azimuth.value
+    [observer.longitude, observer.latitude], range.value * Math.cos(inclination), azimuth.value
   );
   return { longitude, latitude };
 }

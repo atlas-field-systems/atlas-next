@@ -1,17 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { geographicDistance } from '@ridgeline/map';
 import type { Map as ViewportMap, GeoJSONSource } from 'maplibre-gl';
-import type { FeatureCollection, Geometry, Position } from 'geojson';
+import type { FeatureCollection } from 'geojson';
 import { feedKey, type Observation } from './picture';
 
 import { observationColors as colors } from './observation-markers';
 import { terrainAltitude } from './geoid';
-import { destination, elevationGeometry, measurementGeometry } from './observation-geometry';
+import { destination, elevationGeometry } from './observation-geometry';
 const sourceId = 'observations-areas';
 const elevationLayer = sourceId + '-elevation';
 const elevationDot = 'observation-elevation-dot';
 const observerOrigin = 'observation-origin';
-const shapeLayers = [sourceId + '-dot', sourceId + '-bearing', sourceId + '-edge', sourceId];
+const shapeLayers = [sourceId + '-bearing', sourceId + '-edge', sourceId];
 
 export function observationAt(map: ViewportMap, { x, y }: { x: number; y: number }) {
   if (!map.getLayer(sourceId)) return;
@@ -24,29 +24,17 @@ type Measurement = Observation['payload']['measurement'];
 
 type Bearing = Extract<Measurement, { type: 'bearing' }>;
 
-type MeasuredPosition = Extract<Measurement, { type: 'point' }>;
-
-function horizontalFootprint({ latitude, longitude, horizontalError }: Omit<MeasuredPosition, 'type'>): Geometry | undefined {
-  const origin: [number, number] = [longitude, latitude];
-  const major = horizontalError.type === 'circle' ? horizontalError.radius : horizontalError.semiMajor;
-  const minor = horizontalError.type === 'circle' ? horizontalError.radius : horizontalError.semiMinor;
-  const orientation = horizontalError.type === 'ellipse' ? horizontalError.orientation : 0;
-  if (!major && !minor) return;
-  if (!major || !minor) {
-    const bearing = major ? orientation : orientation + 90;
-    const radius = major || minor;
-    return { type: 'LineString', coordinates: [destination(origin, radius, bearing), destination(origin, radius, bearing + 180)] };
-  }
-  const ring = Array.from({ length: 90 }, (_, step) => {
-    const angle = -step * Math.PI / 45;
-    const along = major * Math.cos(angle), across = minor * Math.sin(angle);
-    return destination(origin, Math.hypot(along, across), orientation + Math.atan2(across, along) * 180 / Math.PI);
-  });
-  return { type: 'Polygon', coordinates: [[...ring, ring[0]]] };
+export function groundAreaFeature(row: Observation): FeatureCollection['features'][number] | undefined {
+  if (!row.area) return;
+  const { type } = row.payload.measurement;
+  return {
+    type: 'Feature', id: row.observationId, geometry: row.area,
+    properties: { color: colors[type], type, observationKey: feedKey(row) }
+  };
 }
 
 // These distances limit the artwork on screen. Neither is a measurement bound.
-function bearingGuide(map: ViewportMap, measurement: Bearing, focused: boolean): FeatureCollection['features'] {
+export function bearingGuide(map: ViewportMap, measurement: Bearing, focused: boolean): FeatureCollection['features'] {
   const { observer, azimuth } = measurement;
   if (azimuth.error >= 180) return []; // A full turn gives no directional information.
   const origin: [number, number] = [observer.longitude, observer.latitude];
@@ -101,6 +89,8 @@ function elevationGuide(map: ViewportMap, row: Observation): FeatureCollection['
   const { measurement } = row.payload;
   if (!('azimuth' in measurement)) return [];
   const { observer } = measurement;
+  // Ridgeline cannot compute offsets in a north-based direction from a pole.
+  if (Math.abs(observer.latitude) === 90) return [];
   const altitude = terrainAltitude({ ...observer, altitude: observer.altitude.value });
   if (altitude === undefined) return [];
   const metresPerPixel = 40_075_017 * Math.cos(observer.latitude * Math.PI / 180) / (512 * 2 ** map.getZoom());
@@ -109,7 +99,7 @@ function elevationGuide(map: ViewportMap, row: Observation): FeatureCollection['
   if (terrain && !sampleTerrain && measurement.type === 'bearing-range') return [];
   const bounds = map.getBounds();
   return elevationGeometry(measurement, {
-    altitude, metresPerPixel, key: feedKey(row),
+    altitude, metresPerPixel, key: feedKey(row), area: row.area,
     terrain: sampleTerrain
       ? position => bounds.contains(position) ? map.queryTerrainElevation(position) : null
       : undefined
@@ -120,15 +110,11 @@ export function ObservationShapes({ map, rows: observations, focused, altitudeRe
   map: ViewportMap | null; rows: Observation[]; focused: readonly string[]; altitudeRevision: number;
 }) {
   const [cameraRevision, setCameraRevision] = useState(0);
-  const rows = useMemo(() => observations.filter(({ payload: { measurement } }) => {
-    if (measurement.type === 'area') return true;
-    const origin = measurement.type === 'point' ? measurement : measurement.observer;
-    // Ridgeline cannot compute offsets in a north-based direction from a pole.
-    return Math.abs(origin.latitude) < 90;
+  const bearings = useMemo(() => observations.flatMap(row => {
+    const { measurement } = row.payload;
+    return measurement.type === 'bearing' && Math.abs(measurement.observer.latitude) < 90
+      ? [{ id: feedKey(row), measurement }] : [];
   }), [observations]);
-  const bearings = useMemo(() => rows.flatMap(row =>
-    row.payload.measurement.type === 'bearing' ? [{ id: feedKey(row), measurement: row.payload.measurement }] : []
-  ), [rows]);
   const followingBearing = bearings.some(({ id }) => focused.includes(id));
   useEffect(() => {
     if (!map || (!bearings.length && !focused.length)) return;
@@ -151,20 +137,11 @@ export function ObservationShapes({ map, rows: observations, focused, altitudeRe
 
   const staticShapes = useMemo<FeatureCollection>(() => ({
     type: 'FeatureCollection',
-    features: rows.flatMap(row => {
-      const { payload: { measurement }, observationId } = row;
-      const properties = { color: colors[measurement.type], type: measurement.type, observationKey: feedKey(row) };
-      const shapes: FeatureCollection['features'] = [];
-      if (measurement.type !== 'point' && measurement.type !== 'bearing')
-        shapes.push({ type: 'Feature', id: observationId, geometry: measurementGeometry(measurement), properties });
-      if (measurement.type === 'point') {
-        const geometry = horizontalFootprint(measurement);
-        if (geometry) shapes.push({ type: 'Feature', id: observationId + ':position', geometry,
-          properties: { ...properties, type: 'position-error' } });
-      }
-      return shapes;
+    features: observations.flatMap(row => {
+      const feature = groundAreaFeature(row);
+      return feature ? [feature] : [];
     })
-  }), [rows]);
+  }), [observations]);
   const data = useMemo<FeatureCollection>(() => ({
     type: 'FeatureCollection',
     features: [
@@ -176,9 +153,9 @@ export function ObservationShapes({ map, rows: observations, focused, altitudeRe
         map ? bearingGuide(map, measurement, focused.includes(id)).map(feature => ({
           ...feature, properties: { ...feature.properties, observationKey: id }
         })) : []),
-      ...rows.flatMap(row => map && focused.includes(feedKey(row)) ? elevationGuide(map, row) : [])
+      ...observations.flatMap(row => map && focused.includes(feedKey(row)) ? elevationGuide(map, row) : [])
     ]
-  }), [map, rows, staticShapes, bearings, focused, cameraRevision, altitudeRevision]);
+  }), [map, observations, staticShapes, bearings, focused, cameraRevision, altitudeRevision]);
   const latest = useRef(data);
   useEffect(() => {
     latest.current = data;
@@ -192,7 +169,7 @@ export function ObservationShapes({ map, rows: observations, focused, altitudeRe
       if (viewport.getSource(sourceId)) return;
       viewport.addSource(sourceId, { type: 'geojson', data: latest.current });
       const before = viewport.getStyle().layers.find(layer => layer.id.startsWith('rl:'))?.id;
-      viewport.addLayer({ id: sourceId, type: 'fill', source: sourceId, filter: ['==', ['geometry-type'], 'Polygon'],
+      viewport.addLayer({ id: sourceId, type: 'fill', source: sourceId, filter: ['in', ['geometry-type'], ['literal', ['Polygon', 'MultiPolygon']]],
         paint: { 'fill-color': ['get', 'color'], 'fill-opacity': ['coalesce', ['get', 'opacity'], ['case', ['==', ['get', 'focused'], true], 0.43, 0.30]] } }, before);
       for (const bearing of [false, true]) {
         viewport.addLayer({ id: sourceId + (bearing ? '-bearing' : '-edge'), type: 'line', source: sourceId,
@@ -201,8 +178,6 @@ export function ObservationShapes({ map, rows: observations, focused, altitudeRe
           paint: { 'line-color': ['get', 'color'], 'line-width': ['case', ['==', ['get', 'focused'], true], 3, 2],
             ...(bearing && { 'line-dasharray': [3, 2] }) } }, before);
       }
-      viewport.addLayer({ id: sourceId + '-dot', type: 'circle', source: sourceId, filter: ['all', ['==', ['geometry-type'], 'Point'], ['!=', ['get', 'type'], 'elevation-guide']],
-        paint: { 'circle-color': ['get', 'color'], 'circle-radius': 3 } }, before);
       if (!viewport.hasImage(elevationDot)) {
         viewport.addImage(elevationDot, { width: 4, height: 4, data: new Uint8Array(Array.from({ length: 16 }, (_, index) =>
           [249, 244, 226, [0, 3, 12, 15].includes(index) ? 0 : 255]).flat()) });
@@ -238,7 +213,7 @@ export function ObservationShapes({ map, rows: observations, focused, altitudeRe
       if (viewport.getLayer(elevationLayer)) viewport.removeLayer(elevationLayer);
       if (viewport.hasImage(elevationDot)) viewport.removeImage(elevationDot);
       if (viewport.hasImage(observerOrigin)) viewport.removeImage(observerOrigin);
-      for (const suffix of ['-dot', '-bearing', '-edge', '']) {
+      for (const suffix of ['-bearing', '-edge', '']) {
         if (viewport.getLayer(sourceId + suffix)) viewport.removeLayer(sourceId + suffix);
       }
       if (viewport.getSource(sourceId)) viewport.removeSource(sourceId);
