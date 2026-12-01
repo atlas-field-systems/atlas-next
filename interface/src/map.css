@@ -47,7 +47,7 @@
 }
 
 .map-settings legend {
-  padding: 0;
+  padding: 0 8px 0 0;
   color: var(--quiet);
   font-size: 11px;
   letter-spacing: .08em;
@@ -190,11 +190,11 @@
   z-index: 2;
   bottom: 48px;
   right: 10px;
-  padding: 4px 7px;
-  color: var(--ink);
-  background: var(--surface);
-  border: 1px solid var(--trim);
+  padding: 3px 7px;
+  color: var(--quiet);
+  background: rgb(23 26 25 / 0.82);
   border-radius: 3px;
+  font-size: 11px;
   pointer-events: none;
 }
 
@@ -208,4 +208,49 @@
 .camera-range input {
   width: 100%;
   margin: 0;
+}
+
+/* Match the map library's overlay controls to the dark operator theme. */
+.atlas-map .rl-map-control {
+  color: var(--ink);
+  background: var(--surface);
+  border-color: #535a53;
+}
+.atlas-map .maplibregl-ctrl-group {
+  background: var(--surface);
+  box-shadow: 0 0 0 1px #535a53;
+}
+.atlas-map .maplibregl-ctrl-group button + button {
+  border-top-color: #3a403a;
+}
+.atlas-map .maplibregl-ctrl-group button:enabled:hover {
+  background: #363c36;
+}
+.atlas-map .maplibregl-ctrl button .maplibregl-ctrl-icon {
+  filter: invert(0.92);
+}
+.atlas-map .maplibregl-ctrl-scale {
+  color: var(--ink);
+  background: rgb(23 26 25 / 0.82);
+  border-color: var(--quiet);
+}
+.atlas-map .maplibregl-ctrl-attrib {
+  color: var(--quiet);
+  background: rgb(23 26 25 / 0.82);
+}
+.atlas-map .maplibregl-ctrl-attrib a {
+  color: var(--quiet);
+}
+.atlas-map .maplibregl-ctrl-attrib-button {
+  filter: invert(0.92);
+  background-color: transparent;
+}
+
+.map-camera-status::before {
+  content: '●';
+  margin-right: 5px;
+  color: var(--ok);
+}
+.map-camera-status.is-unavailable::before {
+  color: var(--warning);
 }

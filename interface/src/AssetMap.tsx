@@ -224,7 +224,7 @@ export const AssetMap = forwardRef<AssetMapHandle, AssetMapProps>(function Asset
           size: 11,
           color: feature.properties.kind === 'observation' ? '#ddede7' : feature.properties.inContact === false ? '#e5b76a' : '#f5f2e9',
           haloColor: '#151918',
-          haloWidth: 2,
+          haloWidth: 3,
           offset: [0, 1.4]
         },
         selected: {
@@ -506,7 +506,7 @@ export const AssetMap = forwardRef<AssetMapHandle, AssetMapProps>(function Asset
   return (
     <div ref={hostRef} className={['atlas-map', placingArea && 'placing-operating-area', className].filter(Boolean).join(' ')} aria-label="Asset map">
       <CoordinateEntry onGo={center => viewportRef.current?.setCamera({ center, zoom: Math.max(map?.getZoom() ?? 0, 12) })} />
-      {aircraftStatus && <output className="map-camera-status">{aircraftStatus}</output>}
+      {aircraftStatus && <output className={'map-camera-status' + (aircraftStatus.endsWith('unavailable') ? ' is-unavailable' : '')}>{aircraftStatus}</output>}
       <ObservationShapes map={map} rows={observations} focused={shapeFocus} altitudeRevision={altitudeRevision} />
       <WaypointLayer map={map} assets={assets} selectedAssetId={selectedAssetId} controls={waypoints} />
     </div>

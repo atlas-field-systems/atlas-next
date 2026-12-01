@@ -1,6 +1,8 @@
 import { useMemo, useRef, useState } from 'react';
 import { AssetMap, type AssetMapHandle } from './AssetMap';
 import { assetSymbolUrl } from './asset-symbols';
+import { isAircraft } from './aircraft';
+import { altitudeConversionUnavailable } from './geoid';
 import { type ObservationType, assetName, feedKey, usePicture, type Asset } from './picture';
 
 import { useTaskQueue, type TaskControls } from './task-queue';
@@ -56,13 +58,15 @@ function AssetDetails({
       </button>
       <img className="detail-symbol" src={assetSymbolUrl(asset.description.type)} alt="" />
       <h2>{assetName(asset)}</h2>
-      <p className={asset.inContact === false ? 'warning' : ''}>{contact(asset)}</p>
+      <p className={asset.inContact === false ? 'warning' : asset.inContact ? 'contact-ok' : ''}>{contact(asset)}</p>
       {failure && <p className="warning">{commandNames[failure.command.name]} failed · {failure.reason}</p>}
       <dl>
         <dt>Battery</dt>
         <dd>{battery ? Math.round(battery.percent) + '%' : 'Unreported'}</dd>
         <dt>Position</dt>
-        <dd>{position ? formatPosition(position, coordinateFormat) : 'Unreported'}</dd>
+        {/* One coordinate per line, so the pair never breaks mid-value. */}
+        <dd className="position-value">{position ? formatPosition(position, coordinateFormat).split(', ').map(part =>
+          <span key={part}>{part}</span>) : 'Unreported'}</dd>
         <dt>Altitude</dt>
         <dd>{position ? position.altitude + ' m' : 'Unreported'}</dd>
         <dt>Heading</dt>
@@ -73,6 +77,8 @@ function AssetDetails({
           <dt>Camera FOV</dt><dd>{camera.fovX}° × {camera.fovY}°</dd>
         </>}
       </dl>
+      {position && isAircraft(asset) && altitudeConversionUnavailable(position) &&
+        <p className="detail-note"><span aria-hidden="true">●</span> Aircraft height conversion unavailable</p>}
       {camera && <label className="camera-range">Camera display range (m)
         <input key={asset.assetId} type="number" min="0.01" step="any" placeholder="Unconfigured" defaultValue={cameraRange}
           onBlur={event => {
@@ -171,8 +177,8 @@ export default function App({ isAdmin, onSignOut }: { isAdmin: boolean; onSignOu
         {Boolean(import.meta.env.ATLAS_SIMULATION) && (
           <a className="symbol-link" href="/map?symbols">Symbol preview</a>
         )}
-        <span role="status" title={error} className={status === 'connected' ? '' : 'warning'}>
-          ● &nbsp;{' '}
+        <span role="status" title={error} className={'core-status' + (status === 'connected' ? ' is-connected' : ' warning')}>
+          <span aria-hidden="true">●</span>{' '}
           {status === 'connected'
             ? 'Core connected'
             : status === 'connecting'
