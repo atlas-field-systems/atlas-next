@@ -1,3 +1,4 @@
+import { bearingArea } from './area-bearing.ts';
 import { computeRangeArea } from './area-range.ts';
 import type { ObservationArea, ObservationHorizontalError, ObservationLinearRing, ObservationMeasurement, ObservationPosition } from '@atlas/protocol';
 
@@ -11,7 +12,7 @@ const ELLIPSE_SEGMENTS = 36;
 const MIN_RADIUS_M = 0.01;
 const GRID_STEPS = 24;
 
-type LocalPoint = [number, number]; // [eastMetres, northMetres]
+export type LocalPoint = [number, number]; // [eastMetres, northMetres]
 
 function wrapLongitude(longitude: number): number {
   const wrapped = ((longitude + 180) % 360 + 360) % 360 - 180;
@@ -49,7 +50,7 @@ function signedArea(ring: readonly LocalPoint[]): number {
   return sum / 2;
 }
 
-function closeRing(points: readonly LocalPoint[]): LocalPoint[] {
+export function closeRing(points: readonly LocalPoint[]): LocalPoint[] {
   const ring = [...points];
   const first = ring[0];
   const last = ring[ring.length - 1];
@@ -306,6 +307,9 @@ export async function computeObservationArea(
 ): Promise<ObservationArea | undefined> {
   if (measurement.type === 'range' || measurement.type === 'bearing-range') {
     return computeRangeArea(measurement, lookupHeights);
+  }
+  if (measurement.type === 'bearing') {
+    return bearingArea(measurement, lookupHeights);
   }
 
   if (measurement.type === 'point') {
