@@ -117,7 +117,6 @@ export default function App({ isAdmin, onSignOut }: { isAdmin: boolean; onSignOu
   }
   if (selection?.kind === 'asset' && !selected && status === 'connected') setSelection(null);
   const [panel, setPanel] = useState<Panel | null>('list');
-  if (panel === 'admin' && !isAdmin) setPanel(null);
   const area = useOperatingArea(isAdmin && panel === 'admin', preferences.showOperatingArea);
   const [hiddenTypes, setHiddenTypes] = useState<ReadonlySet<ObservationType>>(new Set());
   function toggleObservation(type: ObservationType) {
