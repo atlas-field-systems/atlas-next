@@ -6,6 +6,7 @@
   "dependencies": {
     "@atlas/protocol": "*",
     "@mapbox/vector-tile": "^3.0.0",
+    "@maplibre/maplibre-gl-style-spec": "26.4.4",
     "geojson-vt": "^5.0.4",
     "geotiff": "3.0.5",
     "pbf": "^5.2.1",

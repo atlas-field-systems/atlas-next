@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
 import { open } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -6,11 +7,12 @@ import type { Context, Route } from '../http/routing.ts';
 import { mapHeights } from './heights.ts';
 import { prepareOperatingArea } from './operating-area.ts';
 import { terrainDatasets } from './terrain-datasets.ts';
-import { maxTerrainZoom } from './terrain.ts';
+import { composeTerrainTile, maxTerrainZoom } from './terrain.ts';
 import { tileCache } from './tile-cache.ts';
-import { overzoomTile } from './tile-fallback.ts';
+import { tileAtZoom, type TileCoordinate } from './tile-coordinate.ts';
+import { overzoomVectorTile } from './tile-fallback.ts';
 import { tileSource } from './tile-source.ts';
-import { advertiseTileZooms, installWorldLayer, tileFormats, tileMaxZoom, worldMaxZoom, worldTilePath, type MapDataSources, type TileKind } from './world-layer.ts';
+import { installWorldLayer, readWorldStyle, tileFormats, tileMaxZoom, worldMaxZoom, worldTilePath, type MapDataSources, type TileKind } from './world-layer.ts';
 
 export type { MapDataSources } from './world-layer.ts';
 
@@ -87,40 +89,41 @@ export function mapData(dataDir: string, sources: MapDataSources | undefined, di
   const controller = new AbortController();
   const datasets = terrainDatasets(join(dataDir, 'map', 'terrain'), diagnostic, controller.signal);
   const cache = tileCache(join(dataDir, 'map', 'tile-cache.sqlite'), cacheBytes);
-  const fetchTile = sources === false ? undefined : tileSource(sources, controller.signal);
+  const source = sources === false ? undefined : tileSource(sources, controller.signal);
   const pending = new Map<string, { reads: number; result: Promise<Uint8Array | undefined> }>();
-  const tileId = (kind: TileKind, z: number, x: number, y: number) => `${kind}/${z}/${x}/${y}`;
+  let styleFile: { bytes: Buffer; style?: ReturnType<typeof readWorldStyle> } | undefined;
+  const tileId = (kind: TileKind, { z, x, y }: TileCoordinate) => `${kind}/${z}/${x}/${y}`;
 
-  function readWorldTile(kind: TileKind, z: number, x: number, y: number) {
-    if (z <= worldMaxZoom) return readMapFile(worldTilePath(world, kind, z, x, y));
+  function readWorldTile(kind: TileKind, tile: TileCoordinate) {
+    if (tile.z <= worldMaxZoom) return readMapFile(worldTilePath(world, kind, tile));
   }
 
   // Heights can select the finest held tile without fetching or mistaking an overzoom for finer data.
-  async function lookupTile(kind: TileKind, z: number, x: number, y: number) {
-    return await readWorldTile(kind, z, x, y) ?? cache.get(tileId(kind, z, x, y))?.bytes;
+  async function lookupTile(kind: TileKind, tile: TileCoordinate) {
+    return await readWorldTile(kind, tile) ?? cache.get(tileId(kind, tile))?.bytes;
   }
 
-  const area = prepareOperatingArea({ cache, adminStatus, diagnostic, async prepareTile({ kind, z, x, y }, options, download) {
+  const area = prepareOperatingArea({ cache, adminStatus, diagnostic, sourceMaxZoom: source?.maxZoom, async prepareTile({ kind, ...tile }, options) {
     if (options.signal.aborted) return 'failed';
-    if (await lookupTile(kind, z, x, y)) return 'tile';
-    if (!fetchTile || !download || options.signal.aborted) return 'failed';
-    const result = await fetchTile(kind, z, x, y, options);
+    if (await lookupTile(kind, tile)) return 'tile';
+    if (!source || options.signal.aborted) return 'failed';
+    const result = await source.fetchTile(kind, tile, options);
     if (result.kind === 'tile' && !options.signal.aborted)
-      cache.put(tileId(kind, z, x, y), result.bytes, 0, true);
+      cache.put(tileId(kind, tile), result.bytes, 0, true);
     return result.kind;
   } });
 
-  async function requestedTile(kind: TileKind, z: number, x: number, y: number) {
-    const worldTile = await readWorldTile(kind, z, x, y);
+  async function requestedTile(kind: TileKind, tile: TileCoordinate) {
+    const worldTile = await readWorldTile(kind, tile);
     if (worldTile) return worldTile;
-    const id = tileId(kind, z, x, y);
+    const id = tileId(kind, tile);
     const held = cache.get(id);
     if (held) cache.recordRead(id);
-    const position = { kind, z, x, y };
-    if (!fetchTile || (held && Date.now() - held.fetchedAt <= refreshAfter)) return held?.bytes;
+    const position = { kind, ...tile };
+    if (!source || (held && Date.now() - held.fetchedAt <= refreshAfter)) return held?.bytes;
     let request = pending.get(id);
     if (!request) {
-      const download = { reads: 0, result: fetchTile(kind, z, x, y).then(result => {
+      const download = { reads: 0, result: source.fetchTile(kind, tile).then(result => {
         if (result.kind !== 'tile') return;
         if (!controller.signal.aborted) cache.put(id, result.bytes, download.reads, area.covers(position));
         return result.bytes;
@@ -132,34 +135,51 @@ export function mapData(dataDir: string, sources: MapDataSources | undefined, di
     return await request.result ?? held?.bytes;
   }
 
-  async function fallbackTile(kind: TileKind, z: number, x: number, y: number) {
-    for (let ancestor = z - 1; ancestor >= 0; ancestor--) {
-      const scale = 2 ** (z - ancestor);
-      const parent = { z: ancestor, x: Math.floor(x / scale), y: Math.floor(y / scale) };
-      const bytes = await lookupTile(kind, parent.z, parent.x, parent.y);
+  async function vectorTile(tile: TileCoordinate) {
+    const exact = await requestedTile('vector', tile);
+    if (exact) return exact;
+    for (let zoom = tile.z - 1; zoom >= 0; zoom--) {
+      const parent = tileAtZoom(tile, zoom);
+      const bytes = await lookupTile('vector', parent);
       if (!bytes) continue;
       try {
-        return { bytes: await overzoomTile(kind, bytes, parent, { z, x, y }), zoom: ancestor };
+        return await overzoomVectorTile(bytes, parent, tile);
       } catch {
         // An unreadable ancestor cannot cover the request. Try the next held zoom.
       }
     }
   }
 
-  async function baseTile(kind: TileKind, z: number, x: number, y: number) {
-    const bytes = z <= tileMaxZoom[kind] ? await requestedTile(kind, z, x, y) : undefined;
-    return bytes ? { bytes, zoom: z } : fallbackTile(kind, z, x, y);
-  }
-
-  const heights = mapHeights(world, tileMaxZoom.terrain, (z, x, y) => lookupTile('terrain', z, x, y), datasets.samples);
+  const heights = mapHeights(world, tileMaxZoom.terrain, tile => lookupTile('terrain', tile), datasets.samples);
   const routes: Route[] = [
     ...area.routes,
     heights.route,
     { method: 'GET', path: /^\/map\/style\.json(?:\?.*)?$/,
       handle: async context => {
-        const style = await readMapFile(join(world, 'style.json'));
-        if (!style) return context.reply(404, {});
-        sendBytes(context, await datasets.style(advertiseTileZooms(style)), 'application/json');
+        const bytes = await readMapFile(join(world, 'style.json'));
+        if (!bytes) return context.reply(404, {});
+        if (!styleFile?.bytes.equals(bytes)) {
+          styleFile = { bytes };
+          try {
+            styleFile.style = readWorldStyle(bytes);
+          } catch (error) {
+            diagnostic('Could not load the map world style: ' + String(error));
+          }
+        }
+        if (!styleFile.style) return context.reply(404, {});
+        const style = Buffer.from(JSON.stringify(await datasets.style(styleFile.style)));
+        const tag = '"' + createHash('sha256').update(style).digest('hex') + '"';
+        const { req, res, requireKey } = context;
+        requireKey();
+        res.setHeader('etag', tag);
+        if (req.headers['if-none-match']?.split(',').some(value => {
+          const candidate = value.trim();
+          return candidate === '*' || candidate.replace(/^W\//, '') === tag;
+        })) {
+          res.writeHead(304, { 'cache-control': 'private, no-cache' }).end();
+          return;
+        }
+        sendBytes(context, style, 'application/json');
       } },
     { method: 'GET', path: /^\/map\/tiles\/(vector|terrain)\/(\d+)\/(\d+)\/(\d+)\.(pbf|webp)(?:\?.*)?$/,
       handle: async (context, [, kind, z, x, y, extension]) => {
@@ -169,9 +189,11 @@ export function mapData(dataDir: string, sources: MapDataSources | undefined, di
         const maxZoom = kind === 'terrain' ? maxTerrainZoom : tileMaxZoom.vector;
         if (extension !== format.extension || zoom > maxZoom || column >= 2 ** zoom || row >= 2 ** zoom)
           return context.reply(404, {});
+        const tile = { z: zoom, x: column, y: row };
         const bytes = kind === 'terrain'
-          ? await datasets.render({ z: zoom, x: column, y: row }, () => baseTile(kind, zoom, column, row))
-          : (await baseTile(kind, zoom, column, row))?.bytes;
+          ? await datasets.render(tile, () => composeTerrainTile(tile, tileMaxZoom.terrain, candidate =>
+            candidate.z === tile.z ? requestedTile('terrain', candidate) : lookupTile('terrain', candidate)))
+          : await vectorTile(tile);
         if (!bytes) return context.reply(404, {});
         sendBytes(context, bytes, format.type, kind === 'vector' ? 'gzip' : undefined);
       } },
@@ -194,7 +216,9 @@ export function mapData(dataDir: string, sources: MapDataSources | undefined, di
       area.start();
       datasets.start();
       if (sources === false) return;
-      void installWorldLayer(world, sources, controller.signal).catch(error => {
+      void installWorldLayer(world, sources, controller.signal).then(() => {
+        if (!controller.signal.aborted) diagnostic('Map world layer ready');
+      }).catch(error => {
         if (!controller.signal.aborted) diagnostic('Could not install the map world layer: ' + String(error));
       });
     },

@@ -1,12 +1,14 @@
+import { createHash } from 'node:crypto';
 import type { Stats } from 'node:fs';
+import type { StyleSpecification } from '@maplibre/maplibre-gl-style-spec';
 import { lstat, mkdir, readdir } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import type { GeoTIFF, GeoTIFFImage } from 'geotiff';
-import sharp from 'sharp';
+import type { TileCoordinate } from './tile-coordinate.ts';
 import { missingFile, withLocalGeoTiff } from './local-geotiff.ts';
 import {
-  equatorialCircumference, maxTerrainZoom, mercator, mercatorLatitude, terrainPixels, tileResolution, tileSize,
-  type Point, type TerrainSample, type TerrainTile
+  equatorialCircumference, mapterhornWins, maxTerrainZoom, mercator, mercatorLatitude, terrainWebp, tileResolution, tileSize,
+  type composeTerrainTile, type Point, type TerrainSample
 } from './terrain.ts';
 
 type Grid = { index: number; width: number; height: number; dx: number; dy: number };
@@ -15,7 +17,6 @@ type Dataset = {
   west: number; north: number; east: number; south: number;
   resolution: number; grid: Grid; overviews: Grid[]; nodata: number | null;
 };
-type BaseTile = { bytes: Uint8Array; zoom: number };
 type CatalogEntry = { version: string; dataset: Dataset | undefined };
 
 const versionOf = (stat: Stats) => [stat.dev, stat.ino, stat.size, stat.mtimeMs, stat.ctimeMs].join('/');
@@ -74,7 +75,7 @@ function covers(dataset: Dataset, x: number, y: number) {
   return x >= dataset.west && x < dataset.east && y <= dataset.north && y > dataset.south;
 }
 
-async function tilePatch(tiff: GeoTIFF, dataset: Dataset, tile: TerrainTile) {
+async function tilePatch(tiff: GeoTIFF, dataset: Dataset, tile: TileCoordinate) {
   const step = tileResolution(tile.z);
   const west = tile.x * tileSize * step - halfWorld;
   const north = halfWorld - tile.y * tileSize * step;
@@ -90,10 +91,6 @@ async function tilePatch(tiff: GeoTIFF, dataset: Dataset, tile: TerrainTile) {
   const image = await tiff.getImage(grid.index);
   const values = await image.readRasters({ window: [left, top, right, bottom], interleave: true });
   return { columns, rows, left, top, right, bottom, values };
-}
-
-function record(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function escapeText(text: string) {
@@ -188,17 +185,15 @@ export function terrainDatasets(directory: string, diagnostic: (message: string)
     return result;
   }
 
-  async function render(tile: TerrainTile, loadBase: () => Promise<BaseTile | undefined>) {
+  async function render(tile: TileCoordinate, loadBase: () => ReturnType<typeof composeTerrainTile>) {
     const width = tileResolution(tile.z) * tileSize;
     const west = tile.x * width - halfWorld;
     const north = halfWorld - tile.y * width;
     const candidates = (await snapshot()).filter(dataset =>
       dataset.east > west && dataset.west < west + width && dataset.south < north && dataset.north > north - width);
     const base = await loadBase();
-    if (!candidates.length) return base?.bytes;
-    const basePixels = base && await terrainPixels(base.bytes).catch(() => undefined);
-    const pixels = basePixels ?? Buffer.alloc(tileSize ** 2 * 4);
-    const baseResolution = basePixels && base ? tileResolution(base.zoom) : Infinity;
+    if (!candidates.length) return base && (base.exact ?? terrainWebp(base.pixels));
+    const pixels = base?.pixels ?? Buffer.alloc(tileSize ** 2 * 4);
     const filled = new Uint8Array(tileSize ** 2);
     let changed = false;
     for (const dataset of candidates) {
@@ -212,7 +207,8 @@ export function terrainDatasets(directory: string, diagnostic: (message: string)
           if (x < patch.left || x >= patch.right) continue;
           const index = row * tileSize + column;
           const rgba = index * 4;
-          if (filled[index] || (pixels[rgba + 3] && baseResolution <= dataset.resolution)) continue;
+          const baseZoom = (base?.zooms[index] ?? 0) - 1;
+          if (filled[index] || (baseZoom >= 0 && mapterhornWins(baseZoom, dataset.resolution))) continue;
           const height = patch.values[(y - patch.top) * patch.values.width + x - patch.left];
           if (!hasHeight(dataset, height)) continue;
           const encoded = Math.round((height + 32768) * 256);
@@ -225,24 +221,27 @@ export function terrainDatasets(directory: string, diagnostic: (message: string)
         }
       }
     }
-    return changed
-      ? sharp(pixels, { raw: { width: tileSize, height: tileSize, channels: 4 } }).webp({ lossless: true }).toBuffer()
-      : base?.bytes;
+    if (changed) return terrainWebp(pixels);
+    return base && (base.exact ?? terrainWebp(pixels));
   }
 
-  async function style(bytes: Uint8Array) {
+  async function style(body: StyleSpecification): Promise<StyleSpecification> {
     const active = await snapshot();
-    if (!active.length) return bytes;
-    const body: unknown = JSON.parse(Buffer.from(bytes).toString('utf8'));
-    if (!record(body) || !record(body.sources) || !record(body.sources.terrain)) return bytes;
     const terrain = body.sources.terrain;
-    const credits = new Set(typeof terrain.attribution === 'string' && terrain.attribution ? [terrain.attribution] : []);
-    for (const dataset of active) if (dataset.attribution) credits.add(escapeText(dataset.attribution));
-    terrain.attribution = [...credits].join(' | ');
-    const maxzoom = typeof terrain.maxzoom === 'number' ? terrain.maxzoom : 0;
+    if (!active.length || terrain?.type !== 'raster-dem' || !terrain.tiles) return body;
+
+    const credits = new Set(terrain.attribution ? [terrain.attribution] : []);
+    const hash = createHash('sha256');
+    for (const dataset of active) {
+      if (dataset.attribution) credits.add(escapeText(dataset.attribution));
+      hash.update(JSON.stringify([dataset.path, dataset.version]));
+    }
+    const revision = hash.digest('hex');
+    // A different tile URL invalidates tiles that MapLibre and Ridgeline already hold.
+    const tiles = terrain.tiles.map(path => path + (path.includes('?') ? '&' : '?') + 'revision=' + revision);
     const datasetZoom = Math.ceil(Math.log2(tileResolution(0) / active[0].resolution));
-    terrain.maxzoom = Math.min(maxTerrainZoom, Math.max(maxzoom, datasetZoom));
-    return Buffer.from(JSON.stringify(body));
+    const maxzoom = Math.min(maxTerrainZoom, Math.max(terrain.maxzoom ?? 0, datasetZoom));
+    return { ...body, sources: { ...body.sources, terrain: { ...terrain, tiles, maxzoom, attribution: [...credits].join(' | ') } } };
   }
 
   return {

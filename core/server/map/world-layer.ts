@@ -4,6 +4,8 @@ import { dirname, join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { Compression, ResolvedValueCache, TileType, tileIdToZxy, zxyToTileId, type Entry, type Source } from 'pmtiles';
 import { extract } from 'tar';
+import type { TileCoordinate } from './tile-coordinate.ts';
+import { isMapStyle } from '../../../shared/map-style.ts';
 
 export const worldMaxZoom = 6;
 export const tileFormats = {
@@ -13,7 +15,7 @@ export const tileFormats = {
 
 export type TileKind = keyof typeof tileFormats;
 export const tileMaxZoom = { vector: 14, terrain: 18 } satisfies Record<TileKind, number>;
-export const worldTilePath = (world: string, kind: TileKind, z: number, x: number, y: number) =>
+export const worldTilePath = (world: string, kind: TileKind, { z, x, y }: TileCoordinate) =>
   join(world, 'tiles', kind, String(z), String(x), y + '.' + tileFormats[kind].extension);
 
 export const defaultSources = {
@@ -21,6 +23,7 @@ export const defaultSources = {
   vectorTileJson: 'https://tiles.openfreemap.org/planet',
   terrainArchive: 'https://download.mapterhorn.com/planet.pmtiles',
   terrainTiles: 'https://tiles.mapterhorn.com/{z}/{x}/{y}.webp',
+  terrainTileJson: 'https://tiles.mapterhorn.com/tilejson.json',
   style: 'https://tiles.openfreemap.org/styles/liberty',
   fonts: 'https://assets.openfreemap.com/fonts/ofm.tar.gz',
   sprites: 'https://assets.openfreemap.com/sprites/ofm_f384.tar.gz',
@@ -105,7 +108,7 @@ async function extractTiles(url: string, world: string, kind: TileKind, signal: 
       const bytes = new Uint8Array(data, offset - start, length);
       for (let id = tileId; id < Math.min(tileId + runLength, firstHigherTileId); id++) {
         const [z, x, y] = tileIdToZxy(id);
-        const file = worldTilePath(world, kind, z, x, y);
+        const file = worldTilePath(world, kind, { z, x, y });
         await mkdir(dirname(file), { recursive: true });
         await writeFile(file, bytes, { signal });
       }
@@ -136,19 +139,16 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-export function advertiseTileZooms(bytes: Buffer) {
+export function readWorldStyle(bytes: Buffer) {
   const style: unknown = JSON.parse(bytes.toString());
-  if (!isRecord(style) || !isRecord(style.sources)) return bytes;
+  if (!isMapStyle(style)) throw new Error('Expected a MapLibre style v8');
   const { openmaptiles, terrain } = style.sources;
-  let changed = false;
   // Styles copied from the original world layer can still advertise just its own zooms.
   for (const [kind, source] of [['vector', openmaptiles], ['terrain', terrain]] as const) {
-    if (isRecord(source) && source.maxzoom === worldMaxZoom) {
+    if ((source?.type === 'vector' || source?.type === 'raster-dem') && source.maxzoom === worldMaxZoom)
       source.maxzoom = tileMaxZoom[kind];
-      changed = true;
-    }
   }
-  return changed ? Buffer.from(JSON.stringify(style)) : bytes;
+  return style;
 }
 
 async function downloadStyle(url: string, signal: AbortSignal) {
@@ -159,7 +159,7 @@ async function downloadStyle(url: string, signal: AbortSignal) {
   if (!layers.every((layer): layer is Record<string, unknown> => isRecord(layer) && typeof layer.id === 'string' && typeof layer.type === 'string' &&
     (layer.source === undefined || layer.source === 'openmaptiles' || layer.source === 'ne2_shaded')))
     throw new Error('Unexpected layer in OpenFreeMap Liberty style');
-  return {
+  const style = {
     version: 8,
     sources: {
       openmaptiles: {
@@ -175,6 +175,8 @@ async function downloadStyle(url: string, signal: AbortSignal) {
     sprite: '/map/sprites/ofm',
     layers: layers.filter(layer => layer.source !== 'ne2_shaded')
   };
+  if (!isMapStyle(style)) throw new Error('Expected a MapLibre style v8');
+  return style;
 }
 
 export async function installWorldLayer(world: string, overrides: Exclude<MapDataSources, false> | undefined, signal: AbortSignal) {

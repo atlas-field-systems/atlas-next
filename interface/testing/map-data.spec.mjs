@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
+import { setTimeout } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { chromium } from 'playwright';
@@ -17,7 +18,7 @@ const username = 'map-operator';
 const password = 'browser-test-password';
 const retinaSprite = 'ofm@2x';
 
-test('the authenticated map uses Core tiles, labels, sprites and terrain and leaves custom tiles available', async t => {
+test('the authenticated map uses Core data, refreshes terrain and credits, and supports custom tiles', async t => {
   const dataDir = await createTestDirectory('atlas-ui-map-data-');
   setupAdmin(dataDir, username, password);
   const browser = await chromium.launch({
@@ -28,8 +29,8 @@ test('the authenticated map uses Core tiles, labels, sprites and terrain and lea
   page.setDefaultTimeout(30_000);
   const mapRequests = new Map();
   page.on('response', response => {
-    const path = new URL(response.url()).pathname;
-    if (path.startsWith('/map/')) mapRequests.set(path, response.status());
+    const url = new URL(response.url());
+    if (url.pathname.startsWith('/map/')) mapRequests.set(url.pathname + url.search, response.status());
   });
   page.on('pageerror', error => t.diagnostic(error.message));
   t.after(() => t.diagnostic('Map requests: ' + JSON.stringify([...mapRequests])));
@@ -49,7 +50,7 @@ test('the authenticated map uses Core tiles, labels, sprites and terrain and lea
       sprite: '/map/sprites/ofm',
       sources: {
         openmaptiles: { type: 'vector', tiles: ['/map/tiles/vector/{z}/{x}/{y}.pbf'], maxzoom: 0, attribution: 'OpenFreeMap test credit' },
-        terrain: { type: 'raster-dem', tiles: ['/map/tiles/terrain/{z}/{x}/{y}.webp'], maxzoom: 0, tileSize: 512,
+        terrain: { type: 'raster-dem', tiles: ['/map/tiles/terrain/{z}/{x}/{y}.webp'], maxzoom: 14, tileSize: 512,
           encoding: 'terrarium', attribution: 'Mapterhorn test credit' }
       },
       layers: [
@@ -112,6 +113,37 @@ test('the authenticated map uses Core tiles, labels, sprites and terrain and lea
   await credits.getByText('OpenFreeMap test credit', { exact: false }).waitFor({ state: 'attached' });
   assert.match(await credits.textContent(), /Mapterhorn test credit/);
   assert.deepEqual(outside, []);
+  // Keep the camera in place so a request for an already shown tile proves the source was refreshed.
+  const terrainPath = '/map/tiles/terrain/3/1/3.webp';
+  await page.waitForFunction(path => performance.getEntriesByName(location.origin + path).length > 0, terrainPath);
+  const stylePath = '/map/style.json';
+  async function awaitTerrainCatalog(hasDataset) {
+    const deadline = AbortSignal.timeout(5000);
+    for (;;) {
+      const { status, body } = await core.commandInterface.send(stylePath);
+      assert.equal(status, 200);
+      if (body.sources.terrain.attribution.includes('State Survey') === hasDataset) return;
+      await setTimeout(25, undefined, { signal: deadline });
+    }
+  }
+  async function refreshedTile(hasDataset) {
+    await awaitTerrainCatalog(hasDataset);
+    const refreshed = page.waitForResponse(response => {
+      const url = new URL(response.url());
+      return response.ok() && url.pathname === terrainPath && Boolean(url.search) === hasDataset;
+    }, { timeout: 15000 });
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    return refreshed;
+  }
+  const dataset = join(dataDir, 'map', 'terrain', 'state-terrain.tif');
+  await copyFile(new URL('../../core/server/map/fixtures/state-terrain.tif', import.meta.url), dataset + '.part');
+  await rename(dataset + '.part', dataset);
+  await refreshedTile(true);
+  const datasetCredit = credits.getByText('State Survey', { exact: false });
+  await datasetCredit.waitFor({ state: 'attached' });
+  await rm(dataset);
+  await refreshedTile(false);
+  await datasetCredit.waitFor({ state: 'detached' });
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByLabel('Custom tiles').check();
   const custom = page.waitForResponse(response => response.url().startsWith('https://custom.example.test/') && response.ok());
@@ -241,11 +273,15 @@ test('Admins place and clear an operating area, and Operators can show its outli
   setupAdmin(dataDir, username, password);
   await mkdir(join(dataDir, 'map', 'world'), { recursive: true });
   const terrain = Promise.withResolvers();
+  const terrainTile = await sharp({ create: { width: 512, height: 512, channels: 3, background: '#800000' } })
+    .webp({ lossless: true }).toBuffer();
+  const vectorTile = Buffer.from('1a170a05706c61636512091801220509be0e9e182880207802', 'hex');
   const upstream = createServer((req, res) => {
-    if (req.url === '/planet') return res.end(JSON.stringify({ tiles: ['/vector/{z}/{x}/{y}.pbf'] }));
-    if (req.url === '/vector/0/0/0.pbf') return res.end('vector tile');
+    if (req.url === '/planet') return res.end(JSON.stringify({ maxzoom: 14, tiles: ['/vector/{z}/{x}/{y}.pbf'] }));
+    if (req.url === '/tilejson.json') return res.end(JSON.stringify({ maxzoom: 0 }));
+    if (req.url === '/vector/0/0/0.pbf') return res.end(vectorTile);
     if (req.url === '/terrain/0/0/0.webp') {
-      void terrain.promise.then(() => res.end('terrain tile'));
+      void terrain.promise.then(() => res.end(terrainTile));
       return;
     }
     res.writeHead(404).end();
@@ -255,7 +291,7 @@ test('Admins place and clear an operating area, and Operators can show its outli
   const source = `http://127.0.0.1:${upstream.address().port}`;
   const core = await startTestCore(t, dataDir, [], undefined, {
     interfaceDir: fileURLToPath(new URL('../dist/', import.meta.url)),
-    mapDataSources: { vectorTileJson: source + '/planet', terrainTiles: source + '/terrain/{z}/{x}/{y}.webp' }
+    mapDataSources: { vectorTileJson: source + '/planet', terrainTileJson: source + '/tilejson.json', terrainTiles: source + '/terrain/{z}/{x}/{y}.webp' }
   });
   const login = await core.commandInterface.send('/login', { username, password });
   assert.equal(login.status, 200);
