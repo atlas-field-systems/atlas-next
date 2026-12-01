@@ -311,6 +311,7 @@ hold the durable results; this log points to them.
 | D301 | 2026-12-01 | What are the map data Protocol shapes? | (Owner) As posted on #119: map data under `/map/` (style, vector and terrain tiles, fonts, sprites, geoid, heights, a public operating area read); Admin calls under `/admin/` (set, clear and read progress of the operating area; accounts and API keys move there). One merged terrain source serves the finest terrain. Protocol 0.0.2 | #119 |
 | D302 | 2026-12-01 | Mapterhorn mixes vertical datums without converting them. How does Core answer heights from it? | (Owner) Keep Mapterhorn for both the map and heights (D271), treat it as EGM2008 like its Copernicus base, and document the regional bias (about a metre in examples). Downloaded datasets converted to EGM2008 give exact heights where an Admin adds them | #122 |
 | D303 | 2026-12-01 | Which devices does the Command Interface support? | (Owner) Laptops only. Remove the phone layout and direct mobile visitors to open Atlas on a laptop | this log |
+| D304 | 2026-12-01 | How far should the laptop notice go in identifying tablets? | (Owner) Keep browser-based detection. Firefox on Android can open the laptop layout when requesting the desktop site with a mouse attached | #127 |
 
 ## Open questions
 
