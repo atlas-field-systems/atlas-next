@@ -309,6 +309,7 @@ hold the durable results; this log points to them.
 | D299 | 2026-11-30 | Where does an Admin set the operating area in the Command Interface? | (Owner) In an Admin panel opened from an Admin-only rail icon (mock C). The Admin places the area by clicking the map and sees the square there. Setting an area is optional; its only purpose is preparing to go offline, so Core starts with none | #123 |
 | D300 | 2026-11-30 | Does Core refresh old cached map data? | (Owner) Yes, when online it re-fetches tiles older than 30 days, keeping the old copy until the new one arrives. Nothing is deleted for age and there is no Admin button. Low priority; keep it simple | #121 |
 | D301 | 2026-12-01 | What are the map data Protocol shapes? | (Owner) As posted on #119: map data under `/map/` (style, vector and terrain tiles, fonts, sprites, geoid, heights, a public operating area read); Admin calls under `/admin/` (set, clear and read progress of the operating area; accounts and API keys move there). One merged terrain source serves the finest terrain. Protocol 0.0.2 | #119 |
+| D302 | 2026-12-01 | Mapterhorn mixes vertical datums without converting them. How does Core answer heights from it? | (Owner) Keep Mapterhorn for both the map and heights (D271), treat it as EGM2008 like its Copernicus base, and document the regional bias (about a metre in examples). Downloaded datasets converted to EGM2008 give exact heights where an Admin adds them | #122 |
 
 ## Open questions
 
