@@ -53,6 +53,11 @@ To provision a Core that cannot reach the internet:
 
 Install the world layer first. Core uses its geoid grid for height lookups.
 
+Mapterhorn terrain mixes national height references and does not convert them
+to one. Core treats it as EGM2008, as its global Copernicus base is, so heights
+from Mapterhorn can be off by up to about a metre in some regions (D302). Add
+downloaded terrain converted as below where exact heights matter.
+
 Use a single-band Cloud Optimized GeoTIFF (`.tif` or `.tiff`) in
 Web Mercator (EPSG:3857). Use north-up area pixels, tiles up to 512 pixels
 square, and internal overviews down to 512 pixels or less on each side.
