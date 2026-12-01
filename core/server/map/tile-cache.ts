@@ -57,10 +57,11 @@ export function tileCache(path: string, limit: number) {
     replaceArea(info: string | null, coverage?: (id: string) => boolean) {
       covers = coverage;
       try {
-        transaction(() => {
+        total = transaction(() => {
           if (info === null) db.exec('DELETE FROM operating_area');
           else saveArea.run(info);
           db.exec('UPDATE tiles SET protected = in_operating_area(id) WHERE protected <> in_operating_area(id)');
+          return prune(total);
         });
       } finally {
         covers = undefined;

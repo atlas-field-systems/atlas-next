@@ -1,5 +1,5 @@
 import { validate } from '@atlas/protocol';
-import { mercatorLatitude, operatingArea, type AdminOperatingArea, type AreaSelection, type OperatingArea } from './operating-area-geometry.ts';
+import { mercatorLatitude, operatingArea, type AdminOperatingArea, type AreaSelection, type OperatingArea } from '../../../shared/map-geometry.ts';
 import type { Context, Route } from '../http/routing.ts';
 import type { tileCache } from './tile-cache.ts';
 import type { TileDownloadOptions } from './tile-source.ts';
@@ -11,7 +11,7 @@ const vectorByteLimit = 50_000_000;
 type AreaTile = { kind: TileKind; z: number; x: number; y: number };
 type TileResult = 'tile' | 'missing' | 'failed' | 'budget';
 
-type TileRange = { z: number; west: number; east: number; north: number; south: number };
+type TileRange = { west: number; east: number; north: number; south: number };
 
 function tileRanges({ bounds }: OperatingArea) {
   const ranges: TileRange[][] = [];
@@ -23,9 +23,9 @@ function tileRanges({ bounds }: OperatingArea) {
     const east = tile((bounds.east + 180) / 360);
     const north = row(bounds.north);
     const south = row(bounds.south);
-    ranges.push(bounds.west <= bounds.east ? [{ z, west, east, north, south }]
-      : west <= east + 1 ? [{ z, west: 0, east: width - 1, north, south }]
-        : [{ z, west, east: width - 1, north, south }, { z, west: 0, east, north, south }]);
+    ranges.push(bounds.west <= bounds.east ? [{ west, east, north, south }]
+      : west <= east + 1 ? [{ west: 0, east: width - 1, north, south }]
+        : [{ west, east: width - 1, north, south }, { west: 0, east, north, south }]);
   }
   return ranges;
 }
@@ -33,23 +33,21 @@ function tileRanges({ bounds }: OperatingArea) {
 function planArea(area: OperatingArea) {
   const ranges = tileRanges(area);
   const counts = ranges.map(zoom => zoom.reduce((sum, { west, east, north, south }) => sum + (east - west + 1) * (south - north + 1), 0));
-  const count = (kind: TileKind) => counts.slice(0, tileMaxZoom[kind] + 1).reduce((sum, value) => sum + value, 0);
+  const count = (kind: TileKind, from = 0) => counts.slice(from, tileMaxZoom[kind] + 1).reduce((sum, value) => sum + value, 0);
   function covers({ kind, z, x, y }: AreaTile) {
     return z <= tileMaxZoom[kind] && Boolean(ranges[z]?.some(({ west, east, north, south }) =>
       west <= x && x <= east && north <= y && y <= south));
   }
   return {
-    count, covers,
+    count, counts, covers,
     coversId(id: string) {
       const [kind, z, x, y] = id.split('/');
       return (kind === 'vector' || kind === 'terrain') && covers({ kind, z: Number(z), x: Number(x), y: Number(y) });
     },
-    *tiles(kind: TileKind): Generator<AreaTile> {
-      for (const zoom of ranges.slice(0, tileMaxZoom[kind] + 1)) {
-        for (const { z, west, east, north, south } of zoom) {
-          for (let x = west; x <= east; x++) {
-            for (let y = north; y <= south; y++) yield { kind, z, x, y };
-          }
+    *tiles(kind: TileKind, z: number): Generator<AreaTile> {
+      for (const { west, east, north, south } of ranges[z]) {
+        for (let x = west; x <= east; x++) {
+          for (let y = north; y <= south; y++) yield { kind, z, x, y };
         }
       }
     }
@@ -85,25 +83,44 @@ export function prepareOperatingArea({ cache, adminStatus, prepareTile, diagnost
     const budget = { remaining: vectorByteLimit };
     work = work.then(async () => {
       let reportedBudget = false;
-      async function fetchTiles(tiles: Iterator<AreaTile>, options: TileDownloadOptions) {
-        for (let item = tiles.next(); !signal.aborted && !item.done; item = tiles.next()) {
-          const result = await prepareTile(item.value, options, download);
-          if (signal.aborted) return;
-          if (result === 'tile') progress.done++;
-          else if (result === 'missing') progress.total--;
-          else progress.failed++;
-          if (result === 'budget' && !reportedBudget) {
-            reportedBudget = true;
-            diagnostic('Operating area reached the 50 MB OpenFreeMap download limit. Prepare a smaller area.');
+      function updatePercent() {
+        progress.percent = progress.total ? Math.floor(100 * (progress.done + progress.failed) / progress.total) : 100;
+      }
+      async function fetchSource(kind: TileKind, options: TileDownloadOptions, workers: number) {
+        for (let z = 0; !signal.aborted && z <= tileMaxZoom[kind]; z++) {
+          const tiles = nextPlan.tiles(kind, z);
+          let missing = 0;
+          async function fetchTiles() {
+            for (const tile of tiles) {
+              if (signal.aborted) return;
+              const result = await prepareTile(tile, options, download);
+              if (signal.aborted) return;
+              if (result === 'tile') progress.done++;
+              else if (result === 'missing') {
+                missing++;
+                progress.total--;
+              } else progress.failed++;
+              if (result === 'budget' && !reportedBudget) {
+                reportedBudget = true;
+                diagnostic('Operating area reached the 50 MB OpenFreeMap download limit. Prepare a smaller area.');
+              }
+              updatePercent();
+            }
           }
-          progress.percent = progress.total ? Math.floor(100 * (progress.done + progress.failed) / progress.total) : 100;
+          const results = await Promise.allSettled(Array.from({ length: workers }, fetchTiles));
+          if (signal.aborted) return;
+          const failure = results.find(result => result.status === 'rejected');
+          if (failure) throw failure.reason;
+          if (missing === nextPlan.counts[z]) {
+            progress.total -= nextPlan.count(kind, z + 1);
+            updatePercent();
+            return;
+          }
         }
       }
       if (signal.aborted) return;
-      const terrain = nextPlan.tiles('terrain');
       // The single vector worker can charge each response directly to the shared byte limit.
-      const results = await Promise.allSettled([fetchTiles(nextPlan.tiles('vector'), { signal, budget }),
-        fetchTiles(terrain, { signal }), fetchTiles(terrain, { signal }), fetchTiles(terrain, { signal })]);
+      const results = await Promise.allSettled([fetchSource('vector', { signal, budget }, 1), fetchSource('terrain', { signal }, 3)]);
       if (signal.aborted) return;
       const failure = results.find(result => result.status === 'rejected');
       if (failure) {

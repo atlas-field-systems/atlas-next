@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { validateStyleMin } from '@maplibre/maplibre-gl-style-spec';
+import { latest, validate, validateStyleMin } from '@maplibre/maplibre-gl-style-spec';
 import type { ElevationProvider } from '@ridgeline/map';
 import type { StyleSpecification } from 'maplibre-gl';
 import { coreFetch, coreHeaders, coreUrl, readSession } from './auth';
@@ -25,10 +25,18 @@ export const fetchCoreElevation: typeof fetch = (input, init) => {
   return fetch(request);
 };
 
-function readMapData(json: string) {
-  const style = JSON.parse(json) as StyleSpecification;
-  const [error] = validateStyleMin(style);
+function isMapStyle(style: unknown): style is StyleSpecification {
+  if (!style || typeof style !== 'object' || !('version' in style) || style.version !== 8) return false;
+  const [error] = validate({ key: '', value: style, valueSpec: latest.$root, styleSpec: latest, style,
+    objectElementValidators: { glyphs: validateStyleMin.glyphs, '*': () => [] }
+  });
   if (error) throw new Error(error.message);
+  return true;
+}
+
+function readMapData(json: string) {
+  const style: unknown = JSON.parse(json);
+  if (!isMapStyle(style)) throw new Error('Expected a MapLibre style v8');
   const { terrain, openmaptiles } = style.sources;
   if (openmaptiles?.type !== 'vector' || !openmaptiles.tiles?.length ||
     terrain?.type !== 'raster-dem' || !terrain.tiles?.length || !style.glyphs || typeof style.sprite !== 'string')

@@ -68,6 +68,30 @@ gdal_translate -of COG -co COMPRESS=DEFLATE -co RESAMPLING=NEAREST \
   -mo 'TIFFTAG_COPYRIGHT=State Survey' projected.tif state-terrain.tif
 ```
 
+For a USGS 3DEP 1 m DEM in NAD83(2011) UTM zone 13N with NAVD88 heights in metres,
+use GDAL 3.8 and PROJ 9.4 or later on the machine that prepares the file. Check the
+download metadata for the horizontal CRS and vertical datum. Substitute the
+matching horizontal EPSG code for `6342` if the DEM is in a different UTM zone
+or NAD83 realization. [USGS 1 m DEM collection](https://data.usgs.gov/datacatalog/data/USGS%3A77ae0551-c61e-4979-aedd-d797abdcde0e)
+
+Run the conversion with internet access so PROJ can fetch the datum grids.
+`5703` is NAVD88 height. `3857+3855` combines Web Mercator with EGM2008 height.
+[GDAL vertical transformations](https://gdal.org/en/stable/programs/gdalwarp.html#vertical-transformation)
+
+```sh
+PROJ_NETWORK=ON PROJ_ONLY_BEST_DEFAULT=YES gdalwarp \
+  -s_srs EPSG:6342+5703 -t_srs EPSG:3857+3855 -vshift \
+  -r near -ot Float32 -dstnodata -9999 usgs-1m.tif projected.tif
+gdal_translate -of COG -co BLOCKSIZE=512 -co COMPRESS=DEFLATE \
+  -co RESAMPLING=NEAREST -mo 'TIFFTAG_COPYRIGHT=Source: USGS 3DEP' \
+  projected.tif usgs-3dep-egm2008.tif
+gdalinfo usgs-3dep-egm2008.tif
+```
+
+Check for Web Mercator and EGM2008 in the reported CRS, `LAYOUT=COG`, and
+`NoData Value=-9999`. If the raster is larger than 512 pixels on either side,
+check that its smallest overview fits within 512 by 512 pixels.
+
 Copy the GeoTIFF to `data/map/terrain/` in the Core installation directory.
 The default path is `~/.atlas/data/map/terrain/`, mounted as `/data/map/terrain/`
 in the container. Give Core read access. For a large copy, use a temporary

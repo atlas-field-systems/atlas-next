@@ -20,7 +20,7 @@ import { feedKey, type Observation, type ObservationType } from './picture';
 import { WaypointLayer, type TaskControls } from './WaypointLayer';
 import { createGeoEditor, geoMapStyle, type GeoEditor, type GeoFeature } from './geo-drawing';
 import { saveGeometry } from './geo-features';
-import type { AreaCentre, OperatingArea } from '../../core/server/map/operating-area-geometry';
+import type { AreaCentre, OperatingArea } from '../../shared/map-geometry';
 
 export interface AssetMapProps {
   geoFeatures?: readonly GeoFeature[];

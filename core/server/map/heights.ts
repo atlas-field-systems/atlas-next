@@ -1,17 +1,13 @@
-import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { validate } from '@atlas/protocol';
 import type { GeoTIFFImage } from 'geotiff';
+import { geoidCell, geoidColumns, geoidRows, sampleGeoid } from '../../../shared/map-geometry.ts';
 import type { Route } from '../http/routing.ts';
-import { missingFile, withLocalGeoTiff } from './local-geotiff.ts';
+import { withLocalGeoTiff } from './local-geotiff.ts';
 import { mercator, mercatorLatitude, terrainPixels, terrariumHeight, tileResolution, tileSize, type Point, type TerrainSample } from './terrain.ts';
-import { worldMaxZoom, worldTilePath } from './world-layer.ts';
 
 type Height = Point & { height: number; source: string; resolution: number };
 type ReadTile = (zoom: number, x: number, y: number) => Promise<Uint8Array | undefined>;
-
-const gridColumns = 8640;
-const gridRows = 4321;
 
 function tilePosition(position: ReturnType<typeof mercator>, zoom: number) {
   const scale = 2 ** zoom;
@@ -22,33 +18,24 @@ function tilePosition(position: ReturnType<typeof mercator>, zoom: number) {
   return { column, row, x: x - column, y: y - row };
 }
 
-async function geoidUndulation(grid: GeoTIFFImage, { longitude, latitude }: Point) {
-  const x = ((longitude + 180) * 24) % gridColumns;
-  const y = (90 - latitude) * 24;
-  const column = Math.floor(x);
-  const row = Math.min(gridRows - 2, Math.floor(y));
+async function geoidUndulation(grid: GeoTIFFImage, point: Point) {
+  const cell = geoidCell(point);
+  const { column, row } = cell;
   const read = (west: number, width: number) => grid.readRasters({
     window: [west, row, west + width, row + 2], interleave: true, samples: [0]
   });
-  let corners;
-  if (column === gridColumns - 1) {
+  if (column === geoidColumns - 1) {
     const [west, east] = await Promise.all([read(column, 1), read(0, 1)]);
-    corners = [west[0], east[0], west[1], east[1]];
-  } else {
-    corners = await read(column, 2);
+    return sampleGeoid(cell, [west[0], east[0], west[1], east[1]]);
   }
-  const [northWest, northEast, southWest, southEast] = corners;
-  const north = northWest + (northEast - northWest) * (x - column);
-  const south = southWest + (southEast - southWest) * (x - column);
-  return north + (south - north) * (y - row);
+  return sampleGeoid(cell, await read(column, 2));
 }
 
-export function mapHeights(world: string, maxZoom = worldMaxZoom, readTile: ReadTile = (zoom, x, y) =>
-  readFile(worldTilePath(world, 'terrain', zoom, x, y)).catch(missingFile),
-  readDatasets?: (points: readonly Point[]) => Promise<(TerrainSample | undefined)[]>) {
+export function mapHeights(world: string, maxZoom: number, readTile: ReadTile,
+  readDatasets: (points: readonly Point[]) => Promise<(TerrainSample | undefined)[]>) {
   // Retain input order and keep a slot for each unavailable sample for in-process callers.
   async function lookupHeights(points: readonly Point[]): Promise<(Height | undefined)[]> {
-    const terrain = await readDatasets?.(points) ?? Array.from<TerrainSample | undefined>({ length: points.length });
+    const terrain = await readDatasets(points);
     let pending = points.flatMap((point, index) => Math.abs(point.latitude) <= mercatorLatitude
       ? [{ index, position: mercator(point) }]
       : []);
@@ -89,7 +76,7 @@ export function mapHeights(world: string, maxZoom = worldMaxZoom, readTile: Read
     await withLocalGeoTiff(join(world, 'geoid', 'egm2008.tif'), async tiff => {
       const grid = await tiff.getImage();
       const [west, north] = grid.getOrigin();
-      if (grid.getWidth() !== gridColumns || grid.getHeight() !== gridRows || grid.pixelIsArea() || west !== -180 || north !== 90)
+      if (grid.getWidth() !== geoidColumns || grid.getHeight() !== geoidRows || grid.pixelIsArea() || west !== -180 || north !== 90)
         throw new Error('Unexpected EGM2008 grid');
       for (const [index, sample] of terrain.entries()) {
         if (!sample) continue;
