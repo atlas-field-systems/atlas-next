@@ -25,7 +25,8 @@ test('the authenticated map uses Core data, refreshes terrain and credits, and s
     channel: process.env.ATLAS_BROWSER_CHANNEL ?? 'chrome', args: ['--enable-unsafe-swiftshader']
   });
   t.after(() => browser.close());
-  const page = await browser.newPage({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 800 } });
+  // Keep 3D terrain enabled while limiting the work done by software rendering.
+  const page = await browser.newPage({ ignoreHTTPSErrors: true, viewport: { width: 640, height: 480 } });
   page.setDefaultTimeout(30_000);
   const mapRequests = new Map();
   page.on('response', response => {

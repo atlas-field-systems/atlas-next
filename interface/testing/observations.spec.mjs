@@ -6,7 +6,8 @@ import { setInitialMapPreferences } from './map-preferences.mjs';
 const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader'] });
 try {
   const page = await browser.newPage();
-  await setInitialMapPreferences(page, { basemap: 'dark', terrain: false });
+  // The demo's camera fit can put an Asset label over an Observation marker.
+  await setInitialMapPreferences(page, { basemap: 'dark', terrain: false, showAssetLabels: false });
   await page.goto(new URL('/map', process.env.ATLAS_INTERFACE_URL).href);
   const observations = page.getByRole('button', { name: 'Observations', exact: true });
   const reports = page.getByRole('list', { name: 'Observation feed' });
