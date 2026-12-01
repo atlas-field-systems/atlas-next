@@ -31,6 +31,20 @@ then stop and start Core. The menu shows **OPEN** while every caller has
 Admin access without credentials. Select `closed` and restart to restore
 authentication. Accounts and API keys saved during either mode persist.
 
+## Prepare the world layer for offline use
+
+Core downloads the world layer on its first start with internet access.
+The download has vector tiles and terrain for zoom levels 0 through 6,
+plus the map style, fonts, sprites, and EGM2008 geoid grid.
+If the download fails, check the Run's `diagnostic.log` and restart Core to retry.
+
+To provision a Core that cannot reach the internet:
+
+1. Start Core on a machine with internet access. Wait for `data/map/world` to appear in its Core installation directory.
+2. Stop Core on the offline machine.
+3. Copy the whole `world` directory into `data/map/` in the offline machine's Core installation directory. The default path is `~/.atlas/data/map/world`, mounted as `/data/map/world` in the container. Give the account that runs Core read access.
+4. Start the offline Core. Open the Command Interface and check that the map loads.
+
 ## Gateway TUI
 
 From a checkout, run `npm start --workspace @atlas/gateway -- /absolute/path/to/settings.json`.

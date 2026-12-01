@@ -5,6 +5,8 @@
   "exports": "./index.ts",
   "dependencies": {
     "@atlas/protocol": "*",
+    "pmtiles": "^4.5.0",
+    "tar": "^7.5.24",
     "ws": "^8.23.0"
   }
 }

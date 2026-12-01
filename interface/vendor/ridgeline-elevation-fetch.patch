@@ -1,0 +1,60 @@
+--- a/src/types.ts
++++ b/src/types.ts
+@@ -168,2 +168,3 @@
+   elevationSampler?: ElevationSampler;
++  fetchElevation?: typeof fetch;
+ };
+--- a/src/viewport.ts
++++ b/src/viewport.ts
+@@ -888,2 +888,3 @@
+         sampler: options.elevationSampler,
++        fetchElevation: options.fetchElevation,
+         diagnostic,
+--- a/src/entity-runtime.ts
++++ b/src/entity-runtime.ts
+@@ -12,2 +12,3 @@
+   sampler?: ElevationSampler;
++  fetchElevation?: typeof fetch;
+   diagnostic(error: RidgelineError): void;
+--- a/src/attach-entities.ts
++++ b/src/attach-entities.ts
+@@ -32,2 +32,3 @@
+     sampler: hooks.sampler,
++    fetchElevation: hooks.fetchElevation,
+     diagnostic: hooks.diagnostic,
+--- a/src/entities.ts
++++ b/src/entities.ts
+@@ -55,2 +55,3 @@
+   sampler?: ElevationSampler;
++  fetchElevation?: typeof fetch;
+   diagnostic: (error: RidgelineError) => void;
+@@ -123,2 +124,3 @@
+       sampler: options.sampler,
++      fetchElevation: options.fetchElevation,
+       diagnostic: options.diagnostic,
+--- a/src/elevation.ts
++++ b/src/elevation.ts
+@@ -45,2 +45,3 @@
+   sampler?: ElevationSampler;
++  fetchElevation?: typeof fetch;
+   changed: (keys: readonly string[]) => void;
+@@ -326,2 +327,3 @@
+       this.options.pixelRatio,
++      this.options.fetchElevation,
+     );
+--- a/src/elevation-sampler.ts
++++ b/src/elevation-sampler.ts
+@@ -58,2 +58,3 @@
+     private pixelRatio = globalThis.devicePixelRatio ?? 1,
++    private fetchElevation: typeof fetch = fetch,
+   ) {}
+@@ -299,3 +300,3 @@
+       if (!templates?.length && this.provider.url) {
+-        const response = await fetch(this.provider.url, {
++        const response = await this.fetchElevation(this.provider.url, {
+           signal: this.controller.signal,
+@@ -392,3 +393,3 @@
+       .replaceAll('{bbox-epsg-3857}', bbox);
+-    const response = await fetch(url, { signal: this.controller.signal });
++    const response = await this.fetchElevation(url, { signal: this.controller.signal });
+     if (!response.ok) throw new Error(`Elevation tile: HTTP ${response.status}`);

@@ -9,6 +9,7 @@ import { coreSettings } from './assets/settings.ts';
 import { dispatch, readRoutes, type Route } from './http/routing.ts';
 import { objectRoutes } from './http/objects.ts';
 import { geoFeatureRoutes } from './map/geo-features.ts';
+import { mapData, type MapDataSources } from './map/map-data.ts';
 import { Observations } from './observations/observations.ts';
 
 import { Assets } from './assets/assets.ts';
@@ -28,6 +29,7 @@ interface Config {
   host: string;
   interfaceDir?: string;
   interfaceOrigin?: string;
+  mapDataSources?: MapDataSources;
 }
 
 export async function startCore(config: Config) {
@@ -55,6 +57,7 @@ export async function startCore(config: Config) {
   const plugins = pluginRoutes(observations);
   const objects = objectRoutes(run.directory, plugins.identify);
   const features = geoFeatureRoutes(append);
+  const maps = mapData(config.dataDir, config.mapDataSources, run.diagnostic);
   const readPicture = pictureReader(contact, assets, tasks, observations, features, objects);
   const routes: Route[] = [
     { method: 'GET', path: /^\/picture$/, handle: ({ reply }) => reply(200, readPicture()) },
@@ -69,6 +72,7 @@ export async function startCore(config: Config) {
     ...tasks.routes,
     ...objects.routes,
     ...features.routes,
+    ...maps.routes,
     ...apiKeyRoutes(keys, accounts, id => { log.disconnect(id); objects.disconnect(id); }),
     ...accountRoutes(accounts)
   ];
@@ -82,6 +86,7 @@ export async function startCore(config: Config) {
     accounts.close();
     keys.close();
     contact.close();
+    maps.close();
     log.close();
     run.diagnostic('Core stopped');
   });
@@ -103,5 +108,6 @@ export async function startCore(config: Config) {
     throw error;
   }
   run.diagnostic('Core started');
+  maps.start();
   return Object.assign(server, { eventLog: run.eventLog });
 }

@@ -9,7 +9,8 @@ import { assetName, type Asset } from './picture';
 import { assetSymbolKey, registerAssetSymbols, type SelectionState } from './asset-symbols';
 import { aircraftEntity, isAircraft, useAircraftStatus } from './aircraft';
 import { CoordinateEntry } from './CoordinateEntry';
-import { basemapFor, type BasemapPreference } from './basemap';
+import { basemapFor, darkBasemap, type BasemapPreference } from './basemap';
+import { fetchCoreElevation, transformCoreMapRequest, useCoreMapData } from './map-data';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import '@ridgeline/map/style.css';
 import './map.css';
@@ -131,6 +132,7 @@ export const AssetMap = forwardRef<AssetMapHandle, AssetMapProps>(function Asset
   labelsRef.current = showAssetLabels;
   const framedRef = useRef(false);
   const [map, setMap] = useState<import('maplibre-gl').Map | null>(null);
+  const mapData = useCoreMapData();
   const geoEditorRef = useRef<GeoEditor | null>(null);
   const geoCallbacks = useRef({ onGeoOpen, onGeoSelect });
   geoCallbacks.current = { onGeoOpen, onGeoSelect };
@@ -182,10 +184,12 @@ export const AssetMap = forwardRef<AssetMapHandle, AssetMapProps>(function Asset
     setWorkerUrl(workerUrl);
     const viewport = createViewport<AssetFeatureProperties>({
       container: host,
-      basemap: basemapFor(basemapPreference),
-      terrain,
+      basemap: darkBasemap,
+      terrain: false,
       projection,
-      hillshade: true,
+      hillshade: false,
+      elevation: { tiles: [] },
+      fetchElevation: fetchCoreElevation,
       hillshadeOptions: { intensity: 0.2, shadowColor: '#202b24', highlightColor: '#b1b6a3' },
       camera: { center: [-98.5795, 39.8283], zoom: 3.2 },
       name: (feature) => feature.properties.name ?? '',
@@ -216,6 +220,7 @@ export const AssetMap = forwardRef<AssetMapHandle, AssetMapProps>(function Asset
       }),
       onError: (error) => console.warn('Atlas map error', error)
     });
+    viewport.map.setTransformRequest(transformCoreMapRequest);
     attachEntities(viewport);
     viewportRef.current = viewport;
     const geoEditor = createGeoEditor(viewport, saveGeometry, id => geoCallbacks.current.onGeoSelect?.(id));
@@ -369,14 +374,18 @@ export const AssetMap = forwardRef<AssetMapHandle, AssetMapProps>(function Asset
   }, [map, coordinateFormat]);
 
   useEffect(() => {
-    viewportRef.current?.configure({ projection, terrain,
-      entityVisibility: { footprints: true, zones: true, groundLines: true }
-    });
-  }, [projection, terrain]);
+    if (mapData) viewportRef.current?.configure({ elevation: mapData.elevation, hillshade: true });
+  }, [mapData]);
 
   useEffect(() => {
-    viewportRef.current?.configure({ basemap: basemapFor(basemapPreference) });
-  }, [basemapPreference.kind, basemapPreference.customTileUrl]);
+    viewportRef.current?.configure({ projection, terrain: Boolean(mapData && terrain),
+      entityVisibility: { footprints: true, zones: true, groundLines: true }
+    });
+  }, [projection, terrain, mapData]);
+
+  useEffect(() => {
+    viewportRef.current?.configure({ basemap: basemapFor(basemapPreference, mapData?.basemap) });
+  }, [basemapPreference.kind, basemapPreference.customTileUrl, mapData]);
 
   useEffect(() => {
     const viewport = viewportRef.current;

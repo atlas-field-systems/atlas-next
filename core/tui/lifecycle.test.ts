@@ -148,7 +148,7 @@ test('Core TUI shows the running mode with a DNS-only external certificate', asy
   const cert = readFileSync(certPath);
   const key = readFileSync(keyPath);
   async function start() {
-    const server = await startCore({ dataDir: data, apiKeys: [], tls: { cert, key }, host: '127.0.0.1', port: 0 });
+    const server = await startCore({ dataDir: data, apiKeys: [], tls: { cert, key }, host: '127.0.0.1', port: 0, mapDataSources: false });
     const close = async () => {
       if (!server.listening) return;
       const closed = once(server, 'close');
