@@ -49,6 +49,36 @@ To provision a Core that cannot reach the internet:
 3. Copy the whole `world` directory into `data/map/` in the offline machine's Core installation directory. The default path is `~/.atlas/data/map/world`, mounted as `/data/map/world` in the container. Give the account that runs Core read access.
 4. Start the offline Core. Open the Command Interface and check that the map loads.
 
+## Add downloaded terrain
+
+Install the world layer first. Core uses its geoid grid for height lookups.
+
+Use a single-band Cloud Optimized GeoTIFF (`.tif` or `.tiff`) in
+Web Mercator (EPSG:3857). Use north-up area pixels, tiles up to 512 pixels
+square, and internal overviews down to 512 pixels or less on each side.
+Elevation values must be in EGM2008 orthometric metres. Convert other vertical
+datums before importing. Use a nodata value for gaps in coverage.
+
+With GDAL, reproject a DEM already in EGM2008 metres, then package it with
+its dataset credit. Use the dataset's own attribution text.
+
+```sh
+gdalwarp -t_srs EPSG:3857 -r near -ot Float32 -dstnodata -9999 input.tif projected.tif
+gdal_translate -of COG -co COMPRESS=DEFLATE -co RESAMPLING=NEAREST \
+  -mo 'TIFFTAG_COPYRIGHT=State Survey' projected.tif state-terrain.tif
+```
+
+Copy the GeoTIFF to `data/map/terrain/` in the Core installation directory.
+The default path is `~/.atlas/data/map/terrain/`, mounted as `/data/map/terrain/`
+in the container. Give Core read access. For a large copy, use a temporary
+suffix such as `.part`, then rename the completed file to `.tif` in that folder.
+
+Core detects the file during the Run. The finest available terrain covers
+each location, with coarser terrain filling nodata gaps. Remove a file to fall
+back to the next available source. Core reports the filename stem in height
+responses and includes each dataset's TIFF copyright in the map style.
+Check the Run's `diagnostic.log` if Core cannot read the file.
+
 ## Gateway TUI
 
 From a checkout, run `npm start --workspace @atlas/gateway -- /absolute/path/to/settings.json`.

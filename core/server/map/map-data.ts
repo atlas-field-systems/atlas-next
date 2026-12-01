@@ -5,6 +5,8 @@ import { pipeline } from 'node:stream/promises';
 import type { Context, Route } from '../http/routing.ts';
 import { mapHeights } from './heights.ts';
 import { prepareOperatingArea } from './operating-area.ts';
+import { terrainDatasets } from './terrain-datasets.ts';
+import { maxTerrainZoom } from './terrain.ts';
 import { tileCache } from './tile-cache.ts';
 import { overzoomTile } from './tile-fallback.ts';
 import { tileSource } from './tile-source.ts';
@@ -83,6 +85,7 @@ export function mapData(dataDir: string, sources: MapDataSources | undefined, di
   adminStatus: (session: string | undefined) => number) {
   const world = join(dataDir, 'map', 'world');
   const controller = new AbortController();
+  const datasets = terrainDatasets(join(dataDir, 'map', 'terrain'), diagnostic, controller.signal);
   const cache = tileCache(join(dataDir, 'map', 'tile-cache.sqlite'), cacheBytes);
   const fetchTile = sources === false ? undefined : tileSource(sources, controller.signal);
   const pending = new Map<string, { reads: number; result: Promise<Uint8Array | undefined> }>();
@@ -136,14 +139,19 @@ export function mapData(dataDir: string, sources: MapDataSources | undefined, di
       const bytes = await lookupTile(kind, parent.z, parent.x, parent.y);
       if (!bytes) continue;
       try {
-        return await overzoomTile(kind, bytes, parent, { z, x, y });
+        return { bytes: await overzoomTile(kind, bytes, parent, { z, x, y }), zoom: ancestor };
       } catch {
         // An unreadable ancestor cannot cover the request. Try the next held zoom.
       }
     }
   }
 
-  const heights = mapHeights(world, tileMaxZoom.terrain, (z, x, y) => lookupTile('terrain', z, x, y));
+  async function baseTile(kind: TileKind, z: number, x: number, y: number) {
+    const bytes = z <= tileMaxZoom[kind] ? await requestedTile(kind, z, x, y) : undefined;
+    return bytes ? { bytes, zoom: z } : fallbackTile(kind, z, x, y);
+  }
+
+  const heights = mapHeights(world, tileMaxZoom.terrain, (z, x, y) => lookupTile('terrain', z, x, y), datasets.samples);
   const routes: Route[] = [
     ...area.routes,
     heights.route,
@@ -151,16 +159,19 @@ export function mapData(dataDir: string, sources: MapDataSources | undefined, di
       handle: async context => {
         const style = await readMapFile(join(world, 'style.json'));
         if (!style) return context.reply(404, {});
-        sendBytes(context, advertiseTileZooms(style), 'application/json');
+        sendBytes(context, await datasets.style(advertiseTileZooms(style)), 'application/json');
       } },
     { method: 'GET', path: /^\/map\/tiles\/(vector|terrain)\/(\d+)\/(\d+)\/(\d+)\.(pbf|webp)(?:\?.*)?$/,
       handle: async (context, [, kind, z, x, y, extension]) => {
         if (kind !== 'vector' && kind !== 'terrain') return context.reply(404, {});
         const format = tileFormats[kind];
         const [zoom, column, row] = [Number(z), Number(x), Number(y)];
-        if (extension !== format.extension || zoom > tileMaxZoom[kind] || column >= 2 ** zoom || row >= 2 ** zoom)
+        const maxZoom = kind === 'terrain' ? maxTerrainZoom : tileMaxZoom.vector;
+        if (extension !== format.extension || zoom > maxZoom || column >= 2 ** zoom || row >= 2 ** zoom)
           return context.reply(404, {});
-        const bytes = await requestedTile(kind, zoom, column, row) ?? await fallbackTile(kind, zoom, column, row);
+        const bytes = kind === 'terrain'
+          ? await datasets.render({ z: zoom, x: column, y: row }, () => baseTile(kind, zoom, column, row))
+          : (await baseTile(kind, zoom, column, row))?.bytes;
         if (!bytes) return context.reply(404, {});
         sendBytes(context, bytes, format.type, kind === 'vector' ? 'gzip' : undefined);
       } },
@@ -182,6 +193,7 @@ export function mapData(dataDir: string, sources: MapDataSources | undefined, di
     lookupHeights: heights.lookupHeights,
     start() {
       area.start();
+      datasets.start();
       if (sources === false) return;
       void installWorldLayer(world, sources, controller.signal).catch(error => {
         if (!controller.signal.aborted) diagnostic('Could not install the map world layer: ' + String(error));
