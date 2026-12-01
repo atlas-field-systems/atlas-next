@@ -10,6 +10,11 @@ machine's reachable hostname and the service name core at cert.pem and key.pem b
 The bootstrap program credential is in bootstrap.key. Core updates rebuild
 the checked-out source and start a fresh Run. Accounts and logs persist.
 
+Use Core's Admin API to manage accounts after setup. Send `POST` requests to
+`/admin/accounts/create`, `/admin/accounts/remove`, or `/admin/accounts/role`.
+Send `GET /admin/api-keys` to list keys, `POST /admin/api-keys` to create
+one, or `DELETE /admin/api-keys/{id}` to revoke one.
+
 Install a Plugin by its Docker image reference and a local name. Start Core
 before starting the Plugin. The image receives ATLAS_CORE_URL, ATLAS_API_KEY
 and ATLAS_SETTINGS (JSON). Its trust certificate is mounted at /tls/cert.pem.

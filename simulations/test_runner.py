@@ -149,10 +149,12 @@ def test_bounded_expectation_observes_endpoint_changes_outside_picture(tmp_path)
 
             async with asyncio.timeout(5), asyncio.TaskGroup() as group:
                 group.create_task(
-                    operator.expect("key created", has_key, path="/api-keys", timeout=3)
+                    operator.expect(
+                        "key created", has_key, path="/admin/api-keys", timeout=3
+                    )
                 )
                 await observed_empty.wait()
-                await operator.request("/api-keys", {"name": "Scenario"})
+                await operator.request("/admin/api-keys", {"name": "Scenario"})
 
     asyncio.run(run())
 

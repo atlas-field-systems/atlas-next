@@ -1,0 +1,24 @@
+{
+  "$id": "urn:atlas:heights-request",
+  "type": "object",
+  "required": ["points"],
+  "additionalProperties": false,
+  "properties": {
+    "points": {
+      "type": "array",
+      "maxItems": 1000,
+      "items": { "$ref": "#/definitions/point" }
+    }
+  },
+  "definitions": {
+    "point": {
+      "type": "object",
+      "required": ["latitude", "longitude"],
+      "additionalProperties": false,
+      "properties": {
+        "latitude": { "type": "number", "minimum": -90, "maximum": 90 },
+        "longitude": { "type": "number", "minimum": -180, "maximum": 180 }
+      }
+    }
+  }
+}
