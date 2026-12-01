@@ -1,6 +1,7 @@
-import { geographicDestination } from '@ridgeline/map';
+import { geographicBearing, geographicDestination, geographicDistance } from '@ridgeline/map';
 import { LngLat } from 'maplibre-gl';
-import type { Feature, Geometry, Point, Position } from 'geojson';
+import type { Feature, Point } from 'geojson';
+import type { ObservationArea, ObservationPosition } from '../../protocol/index';
 import type { Observation } from './picture';
 
 type Measurement = Observation['payload']['measurement'];
@@ -65,62 +66,30 @@ export function destination(origin: [number, number], metres: number, bearing: n
   return [longitudeNear(lon, origin[0]), lat];
 }
 
-type RangedMeasurement = Extract<Measurement, { type: 'bearing-range' | 'range' }>;
-
-/**
- * Range is the straight-line distance from the observer (D260). With a
- * reported elevation the map draws the distance over the ground, widened by
- * the range and elevation errors (D261). Without one, the range stands in for
- * the ground distance. A stopgap until Core works out the area (#115).
- */
-export function groundRange(m: RangedMeasurement) {
-  const { value, error } = m.range;
-  const near = Math.max(0, value - error), far = value + error;
-  const elevation = 'elevation' in m ? m.elevation : undefined;
-  if (elevation) {
-    const radians = (degrees: number) => Math.max(-90, Math.min(90, degrees)) * Math.PI / 180;
-    const low = radians(elevation.value - elevation.error), high = radians(elevation.value + elevation.error);
-    const level = low <= 0 && high >= 0 ? 1 : Math.max(Math.cos(low), Math.cos(high));
-    const steep = Math.min(Math.cos(low), Math.cos(high));
-    return { inner: near * steep, middle: value * Math.cos(radians(elevation.value)), outer: far * level };
+function sectorEndpoints(area: ObservationArea, origin: ObservationPosition, azimuth: number) {
+  type Endpoint = { corner: ObservationPosition; distance: number; angle: number };
+  const sides: { nearest?: Endpoint; farthest?: Endpoint }[] = [{}, {}];
+  const polygons = area.type === 'Polygon' ? [area.coordinates] : area.coordinates;
+  // Use near and far vertices on either side of the reported direction, even when
+  // terrain leaves a jagged or disconnected footprint.
+  for (const [outline] of polygons) {
+    for (const corner of outline) {
+      const distance = geographicDistance(origin, corner);
+      if (!distance) continue;
+      const angle = geographicBearing(origin, corner);
+      const side = sides[Math.sin((angle - azimuth) * Math.PI / 180) < 0 ? 0 : 1];
+      const endpoint = { corner, distance, angle };
+      if (!side.nearest || distance < side.nearest.distance) side.nearest = endpoint;
+      if (!side.farthest || distance > side.farthest.distance) side.farthest = endpoint;
+    }
   }
-  return { inner: near, middle: value, outer: far };
-}
-
-export function measurementGeometry(m: Exclude<Measurement, { type: 'point' | 'bearing' }>): Geometry {
-  if (m.type === 'area') {
-    const origin = m.corners[0].longitude;
-    const ring = m.corners.map(point => [longitudeNear(point.longitude, origin), point.latitude]);
-    return { type: 'Polygon', coordinates: [[...ring, ring[0]]] };
-  }
-  const origin: [number, number] = [m.observer.longitude, m.observer.latitude];
-  const halfAngle = 'azimuth' in m ? Math.min(180, m.azimuth.error) : 180;
-  const start = ('azimuth' in m ? m.azimuth.value : 0) - halfAngle;
-  const { inner, outer } = groundRange(m);
-
-  function at(radius: number, angle: number): Position {
-    return destination(origin, radius, angle);
-  }
-  function arc(radius: number) {
-    const steps = Math.ceil(2 * halfAngle / 4);
-    const points = Array.from({ length: steps + 1 }, (_, i) => at(radius, start + 2 * halfAngle * i / steps));
-    if (halfAngle === 180) points[steps] = points[0];
-    return points;
-  }
-  if (outer === 0 || (halfAngle === 0 && inner === outer))
-    return { type: 'Point', coordinates: at(outer, start) };
-  if (halfAngle === 0) return { type: 'LineString', coordinates: [at(inner, start), at(outer, start)] };
-  const rim = arc(outer);
-  if (inner === outer) return { type: 'LineString', coordinates: rim };
-  if (halfAngle === 180) return { type: 'Polygon', coordinates: [rim.reverse(), ...(inner ? [arc(inner)] : [])] };
-  const ring = [...rim, ...(inner ? arc(inner).reverse() : [origin]), rim[0]];
-  return { type: 'Polygon', coordinates: [ring.reverse()] };
+  return new Set(sides.flatMap(({ nearest, farthest }) => nearest && farthest ? [nearest, farthest] : []));
 }
 
 export function elevationGeometry(measurement: DirectionalMeasurement, {
-  altitude, metresPerPixel, key, terrain
+  altitude, metresPerPixel, key, terrain, area
 }: {
-  altitude: number; metresPerPixel: number; key: string;
+  altitude: number; metresPerPixel: number; key: string; area?: ObservationArea;
   terrain?: (position: [longitude: number, latitude: number]) => number | null;
 }): ElevationFeature[] {
   const { observer, azimuth, elevation } = measurement;
@@ -129,32 +98,26 @@ export function elevationGeometry(measurement: DirectionalMeasurement, {
   const groundAt = (position: [number, number]) => terrain?.(position) ?? null;
   if (measurement.type === 'bearing-range') {
     const observerGround = groundAt(origin) ?? 0;
-    if (altitude <= observerGround) return [];
-    const { inner, outer } = groundRange(measurement);
-    const radii = new Set([inner, outer]);
-    const bearings = new Set([azimuth.value - azimuth.error, azimuth.value + azimuth.error]);
+    if (!area || altitude <= observerGround) return [];
     const guide: ElevationFeature[] = [{
       type: 'Feature', geometry: { type: 'Point', coordinates: origin },
       properties: { type: 'elevation-guide', observationKey: key, altitude, opacity: 1, origin: true }
     }];
-    for (const distance of radii) {
-      for (const angle of distance ? bearings : [azimuth.value]) {
-        const corner = destination(origin, distance, angle);
-        const ground = groundAt(corner);
-        if (terrain && ground === null) continue;
-        const endHeight = (ground ?? 0) + 0.25;
-        // Solid-looking native symbols follow the edges in both map projections.
-        const steps = Math.min(160, Math.max(2, Math.ceil(Math.hypot(distance, altitude - endHeight) / (2 * metresPerPixel))));
-        for (let step = 1; step <= steps; step++) {
-          const progress = step / steps;
-          const coordinates = destination(origin, distance * progress, angle);
-          const height = altitude + (endHeight - altitude) * progress;
-          const surface = groundAt(coordinates);
-          // Terrain blocks the line of sight, so the guide ends at its first crossing.
-          if (surface !== null && height < surface) break;
-          guide.push({ type: 'Feature', geometry: { type: 'Point', coordinates },
-            properties: { type: 'elevation-guide', observationKey: key, altitude: height, opacity: 0.92 } });
-        }
+    for (const { corner, distance, angle } of sectorEndpoints(area, origin, azimuth.value)) {
+      const ground = groundAt(corner);
+      if (terrain && ground === null) continue;
+      const endHeight = (ground ?? 0) + 0.25;
+      // Solid-looking native symbols follow the edges in both map projections.
+      const steps = Math.min(160, Math.max(2, Math.ceil(Math.hypot(distance, altitude - endHeight) / (2 * metresPerPixel))));
+      for (let step = 1; step <= steps; step++) {
+        const progress = step / steps;
+        const coordinates = step === steps ? corner : destination(origin, distance * progress, angle);
+        const height = altitude + (endHeight - altitude) * progress;
+        const surface = groundAt(coordinates);
+        // Terrain blocks the line of sight, so the guide ends at its first crossing.
+        if (surface !== null && height < surface) break;
+        guide.push({ type: 'Feature', geometry: { type: 'Point', coordinates },
+          properties: { type: 'elevation-guide', observationKey: key, altitude: height, opacity: 0.92 } });
       }
     }
     return guide;
