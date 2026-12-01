@@ -1,15 +1,42 @@
 import { constants } from 'node:fs';
-import { open, readFile } from 'node:fs/promises';
+import { open } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import type { Context, Route } from '../http/routing.ts';
 import { mapHeights } from './heights.ts';
-import { missingFile } from './local-geotiff.ts';
 import { terrainDatasets } from './terrain-datasets.ts';
-import { maxTerrainZoom, overzoomTerrain, type TerrainTile } from './terrain.ts';
-import { installWorldLayer, tileFormats, worldMaxZoom, worldTilePath, type MapDataSources } from './world-layer.ts';
+import { maxTerrainZoom } from './terrain.ts';
+import { tileCache } from './tile-cache.ts';
+import { overzoomTile } from './tile-fallback.ts';
+import { tileSource } from './tile-source.ts';
+import { advertiseTileZooms, installWorldLayer, tileFormats, tileMaxZoom, worldMaxZoom, worldTilePath, type MapDataSources, type TileKind } from './world-layer.ts';
 
 export type { MapDataSources } from './world-layer.ts';
+
+const refreshAfter = 30 * 24 * 60 * 60 * 1000;
+
+function openMapFile(path: string) {
+  return open(path, constants.O_RDONLY | constants.O_NONBLOCK).catch((error: unknown) => {
+    if (error instanceof Error && 'code' in error && ['ENOENT', 'ENOTDIR'].includes(String(error.code))) return;
+    throw error;
+  });
+}
+
+async function readMapFile(path: string) {
+  const file = await openMapFile(path);
+  if (!file) return;
+  try {
+    if ((await file.stat()).isFile()) return await file.readFile();
+  } finally {
+    await file.close();
+  }
+}
+
+function sendBytes({ res, requireKey }: Context, bytes: Uint8Array, type: string, encoding?: string) {
+  requireKey();
+  if (encoding) res.setHeader('content-encoding', encoding);
+  res.writeHead(200, { 'content-type': type, 'content-length': bytes.byteLength, 'cache-control': 'private, no-cache' }).end(bytes);
+}
 
 function byteRange(value: string, size: number) {
   const match = /^bytes=(\d*)-(\d*)$/i.exec(value);
@@ -19,11 +46,8 @@ function byteRange(value: string, size: number) {
   if (start <= end) return { start, end };
 }
 
-async function sendFile({ req, res, reply, requireKey }: Context, path: string, type: string, encoding?: string, ranges = false) {
-  const file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK).catch((error: unknown) => {
-    if (error instanceof Error && 'code' in error && ['ENOENT', 'ENOTDIR'].includes(String(error.code))) return;
-    throw error;
-  });
+async function sendFile({ req, res, reply, requireKey }: Context, path: string, type: string, ranges = false) {
+  const file = await openMapFile(path);
   if (!file) return reply(404, {});
   try {
     const stat = await file.stat();
@@ -38,7 +62,6 @@ async function sendFile({ req, res, reply, requireKey }: Context, path: string, 
       return reply(416, {});
     }
     if (bytes) res.setHeader('content-range', `bytes ${bytes.start}-${bytes.end}/${size}`);
-    if (encoding) res.setHeader('content-encoding', encoding);
     res.writeHead(bytes ? 206 : 200, {
       'content-type': type,
       'content-length': bytes ? bytes.end - bytes.start + 1 : size,
@@ -50,13 +73,6 @@ async function sendFile({ req, res, reply, requireKey }: Context, path: string, 
   }
 }
 
-function sendBytes({ res, requireKey }: Context, bytes: Uint8Array, type: string) {
-  requireKey();
-  res.writeHead(200, {
-    'content-type': type, 'content-length': bytes.byteLength, 'cache-control': 'private, no-cache'
-  }).end(bytes);
-}
-
 function fontStack(segment: string) {
   try {
     const name = decodeURIComponent(segment);
@@ -64,44 +80,85 @@ function fontStack(segment: string) {
   } catch { /* Invalid URL encoding. */ }
 }
 
-export function mapData(dataDir: string, sources: MapDataSources | undefined, diagnostic: Context['diagnostic']) {
+export function mapData(dataDir: string, sources: MapDataSources | undefined, diagnostic: Context['diagnostic'], cacheBytes: number) {
   const world = join(dataDir, 'map', 'world');
   const controller = new AbortController();
   const datasets = terrainDatasets(join(dataDir, 'map', 'terrain'), diagnostic, controller.signal);
-  const heights = mapHeights(world, undefined, undefined, datasets.samples);
-  async function worldTerrain(tile: TerrainTile) {
-    for (let zoom = Math.min(tile.z, worldMaxZoom); zoom >= 0; zoom--) {
-      const scale = 2 ** (tile.z - zoom);
-      const parent = { z: zoom, x: Math.floor(tile.x / scale), y: Math.floor(tile.y / scale) };
-      const bytes = await readFile(worldTilePath(world, 'terrain', zoom, parent.x, parent.y)).catch(missingFile);
+  const cache = tileCache(join(dataDir, 'map', 'tile-cache.sqlite'), cacheBytes);
+  const fetchTile = sources === false ? undefined : tileSource(sources, controller.signal);
+  const pending = new Map<string, { reads: number; result: Promise<Uint8Array | undefined> }>();
+  const tileId = (kind: TileKind, z: number, x: number, y: number) => `${kind}/${z}/${x}/${y}`;
+
+  function readWorldTile(kind: TileKind, z: number, x: number, y: number) {
+    if (z <= worldMaxZoom) return readMapFile(worldTilePath(world, kind, z, x, y));
+  }
+
+  // Heights can select the finest held tile without fetching or mistaking an overzoom for finer data.
+  async function lookupTile(kind: TileKind, z: number, x: number, y: number) {
+    return await readWorldTile(kind, z, x, y) ?? cache.get(tileId(kind, z, x, y))?.bytes;
+  }
+
+  async function requestedTile(kind: TileKind, z: number, x: number, y: number) {
+    const worldTile = await readWorldTile(kind, z, x, y);
+    if (worldTile) return worldTile;
+    const id = tileId(kind, z, x, y);
+    const held = cache.get(id);
+    if (held) cache.recordRead(id);
+    if (!fetchTile || (held && Date.now() - held.fetchedAt <= refreshAfter)) return held?.bytes;
+    let request = pending.get(id);
+    if (!request) {
+      const download = { reads: 0, result: fetchTile(kind, z, x, y).then(bytes => {
+        if (bytes && !controller.signal.aborted) cache.put(id, bytes, download.reads);
+        return bytes;
+      }).finally(() => pending.delete(id)) };
+      request = download;
+      pending.set(id, request);
+    }
+    request.reads++;
+    return await request.result ?? held?.bytes;
+  }
+
+  async function fallbackTile(kind: TileKind, z: number, x: number, y: number) {
+    for (let ancestor = z - 1; ancestor >= 0; ancestor--) {
+      const scale = 2 ** (z - ancestor);
+      const parent = { z: ancestor, x: Math.floor(x / scale), y: Math.floor(y / scale) };
+      const bytes = await lookupTile(kind, parent.z, parent.x, parent.y);
       if (!bytes) continue;
-      if (zoom === tile.z) return { bytes, zoom };
-      const overzoomed = await overzoomTerrain(bytes, parent, tile).catch(() => undefined);
-      if (overzoomed) return { bytes: overzoomed, zoom };
+      try {
+        return { bytes: await overzoomTile(kind, bytes, parent, { z, x, y }), zoom: ancestor };
+      } catch {
+        // An unreadable ancestor cannot cover the request. Try the next held zoom.
+      }
     }
   }
 
+  async function baseTile(kind: TileKind, z: number, x: number, y: number) {
+    const bytes = z <= tileMaxZoom[kind] ? await requestedTile(kind, z, x, y) : undefined;
+    return bytes ? { bytes, zoom: z } : fallbackTile(kind, z, x, y);
+  }
+
+  const heights = mapHeights(world, tileMaxZoom.terrain, (z, x, y) => lookupTile('terrain', z, x, y), datasets.samples);
   const routes: Route[] = [
     heights.route,
     { method: 'GET', path: /^\/map\/style\.json(?:\?.*)?$/,
       handle: async context => {
-        const style = await readFile(join(world, 'style.json')).catch(missingFile);
+        const style = await readMapFile(join(world, 'style.json'));
         if (!style) return context.reply(404, {});
-        sendBytes(context, await datasets.style(style), 'application/json');
+        sendBytes(context, await datasets.style(advertiseTileZooms(style)), 'application/json');
       } },
     { method: 'GET', path: /^\/map\/tiles\/(vector|terrain)\/(\d+)\/(\d+)\/(\d+)\.(pbf|webp)(?:\?.*)?$/,
       handle: async (context, [, kind, z, x, y, extension]) => {
         if (kind !== 'vector' && kind !== 'terrain') return context.reply(404, {});
         const format = tileFormats[kind];
-        const tile = { z: Number(z), x: Number(x), y: Number(y) };
-        const maxZoom = kind === 'terrain' ? maxTerrainZoom : worldMaxZoom;
-        if (extension !== format.extension || tile.z > maxZoom || tile.x >= 2 ** tile.z || tile.y >= 2 ** tile.z)
+        const [zoom, column, row] = [Number(z), Number(x), Number(y)];
+        const maxZoom = kind === 'terrain' ? maxTerrainZoom : tileMaxZoom.vector;
+        if (extension !== format.extension || zoom > maxZoom || column >= 2 ** zoom || row >= 2 ** zoom)
           return context.reply(404, {});
-        const path = worldTilePath(world, kind, tile.z, tile.x, tile.y);
-        if (kind === 'vector') return sendFile(context, path, format.type, 'gzip');
-        const bytes = await datasets.render(tile, () => worldTerrain(tile));
+        const bytes = kind === 'terrain'
+          ? await datasets.render({ z: zoom, x: column, y: row }, () => baseTile(kind, zoom, column, row))
+          : (await baseTile(kind, zoom, column, row))?.bytes;
         if (!bytes) return context.reply(404, {});
-        sendBytes(context, bytes, format.type);
+        sendBytes(context, bytes, format.type, kind === 'vector' ? 'gzip' : undefined);
       } },
     { method: 'GET', path: /^\/map\/fonts\/([^/?]+)\/(\d+-\d+\.pbf)(?:\?.*)?$/,
       handle: (context, [, segment, file]) => {
@@ -113,9 +170,10 @@ export function mapData(dataDir: string, sources: MapDataSources | undefined, di
       handle: (context, [, file, extension]) => sendFile(context, join(world, 'sprites', file),
         extension === 'png' ? 'image/png' : 'application/json') },
     { method: 'GET', path: /^\/map\/geoid\/egm2008\.tif(?:\?.*)?$/,
-      handle: context => sendFile(context, join(world, 'geoid', 'egm2008.tif'), 'image/tiff', undefined, true) }
+      handle: context => sendFile(context, join(world, 'geoid', 'egm2008.tif'), 'image/tiff', true) }
   ];
   return {
+    lookupTile,
     routes,
     lookupHeights: heights.lookupHeights,
     start() {
@@ -125,6 +183,9 @@ export function mapData(dataDir: string, sources: MapDataSources | undefined, di
         if (!controller.signal.aborted) diagnostic('Could not install the map world layer: ' + String(error));
       });
     },
-    close: () => controller.abort()
+    close() {
+      controller.abort();
+      cache.close();
+    }
   };
 }

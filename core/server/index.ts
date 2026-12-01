@@ -33,7 +33,7 @@ interface Config {
 }
 
 export async function startCore(config: Config) {
-  const { open, timeoutMs } = coreSettings(config.dataDir, config.gatewayContactTimeoutMs);
+  const { open, timeoutMs, mapCacheBytes } = coreSettings(config.dataDir, config.gatewayContactTimeoutMs);
   const accounts = new Accounts(config.dataDir, open);
   const run = createRun(config.dataDir);
   const keys = new ApiKeys(config.dataDir, config.apiKeys);
@@ -57,7 +57,7 @@ export async function startCore(config: Config) {
   const plugins = pluginRoutes(observations);
   const objects = objectRoutes(run.directory, plugins.identify);
   const features = geoFeatureRoutes(append);
-  const maps = mapData(config.dataDir, config.mapDataSources, run.diagnostic);
+  const maps = mapData(config.dataDir, config.mapDataSources, run.diagnostic, mapCacheBytes);
   const readPicture = pictureReader(contact, assets, tasks, observations, features, objects);
   const routes: Route[] = [
     { method: 'GET', path: /^\/picture$/, handle: ({ reply }) => reply(200, readPicture()) },

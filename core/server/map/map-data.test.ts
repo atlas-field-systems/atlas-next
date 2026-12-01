@@ -8,6 +8,7 @@ import test, { type TestContext } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import { gzipSync } from 'node:zlib';
 import { protocolVersion } from '@atlas/protocol';
+import sharp from 'sharp';
 import { create } from 'tar';
 import { createTestDirectory, isRecord, parseJson, startTestCore } from '../testing/harness.ts';
 
@@ -58,7 +59,7 @@ test('Core serves map data copied in by an Admin with normal API authorization',
   assert.equal(terrain.body.toString(), 'terrain');
   assert.equal((await mapRequest(core, '/map/fonts/Noto%20Sans%20Regular/0-255.pbf')).body.toString(), 'glyphs');
   assert.equal((await mapRequest(core, '/map/sprites/' + retinaSprite + '.png')).body.toString(), 'sprite');
-  assert.equal((await mapRequest(core, '/map/tiles/vector/7/0/0.pbf')).status, 404);
+  assert.equal((await mapRequest(core, '/map/tiles/vector/15/0/0.pbf')).status, 404);
   assert.equal((await mapRequest(core, '/map/tiles/terrain/6/0/0.webp')).status, 404);
   assert.equal((await mapRequest(core, '/map/fonts/%2e%2e%2fsprites/0-255.pbf')).status, 404);
 
@@ -119,6 +120,7 @@ async function upstream(t: TestContext, vector: Buffer, terrain: Buffer) {
     ['/fonts.tar.gz', await packed('ofm')],
     ['/sprites.tar.gz', await packed('ofm_f384')],
     ['/egm2008.tif', Buffer.from('geoid')],
+    ['/planet', Buffer.from(JSON.stringify({ tiles: ['/detail/{z}/{x}/{y}.pbf'] }))],
     ['/style', Buffer.from(JSON.stringify({ version: 8, glyphs: 'https://upstream/glyphs', sprite: 'https://upstream/sprites',
       sources: { ne2_shaded: { type: 'raster' }, openmaptiles: { type: 'vector', url: 'https://upstream/tiles' } }, layers: [
         { id: 'ground', type: 'background' },
@@ -133,10 +135,12 @@ async function upstream(t: TestContext, vector: Buffer, terrain: Buffer) {
   }
 
   const requests: { path: string; range: string | undefined; agent: string | undefined }[] = [];
+  let online = true;
   const server = createServer((req, res) => {
     const path = req.url ?? '';
     const range = req.headers.range;
     requests.push({ path, range, agent: req.headers['user-agent'] });
+    if (!online) return res.writeHead(503).end();
     const body = assets.get(path);
     if (!body) return res.writeHead(404).end();
     const requestRange = /^bytes=(\d+)-(\d+)$/.exec(range ?? '');
@@ -156,8 +160,9 @@ async function upstream(t: TestContext, vector: Buffer, terrain: Buffer) {
   const address = server.address();
   assert.ok(address && typeof address !== 'string');
   const base = 'http://127.0.0.1:' + address.port;
-  return { requests, close, sources: {
+  return { assets, requests, close, setOnline: (value: boolean) => { online = value; }, sources: {
     vectorIndex: base + '/archives/files.txt', terrainArchive: base + '/terrain.pmtiles',
+    vectorTileJson: base + '/planet', terrainTiles: base + '/terrain/{z}/{x}/{y}.webp',
     style: base + '/style', fonts: base + '/fonts.tar.gz', sprites: base + '/sprites.tar.gz', geoid: base + '/egm2008.tif'
   } };
 }
@@ -185,8 +190,8 @@ test('a fresh Core extracts the world layer once and can serve the same copy off
     sprite: '/map/sprites/ofm',
     layers: [{ id: 'ground' }, { id: 'water' }],
     sources: {
-      openmaptiles: { type: 'vector', tiles: ['/map/tiles/vector/{z}/{x}/{y}.pbf'], maxzoom: 6 },
-      terrain: { type: 'raster-dem', tiles: ['/map/tiles/terrain/{z}/{x}/{y}.webp'], maxzoom: 6, encoding: 'terrarium', tileSize: 512 }
+      openmaptiles: { type: 'vector', tiles: ['/map/tiles/vector/{z}/{x}/{y}.pbf'], maxzoom: 14 },
+      terrain: { type: 'raster-dem', tiles: ['/map/tiles/terrain/{z}/{x}/{y}.webp'], maxzoom: 18, encoding: 'terrarium', tileSize: 512 }
     }
   });
   assert.deepEqual(Object.keys(result.sources).sort(), ['openmaptiles', 'terrain']);
@@ -223,4 +228,114 @@ test('a fresh Core extracts the world layer once and can serve the same copy off
   const copied = await startTestCore(t, offline, [], undefined, { mapDataSources: server.sources });
   assert.deepEqual((await mapRequest(copied, '/map/style.json')).body, style.body);
   assert.deepEqual((await mapRequest(copied, '/map/tiles/terrain/0/0/0.webp')).body, t0);
+});
+
+test('Core fetches requested detail once and serves it offline in a new Run', async t => {
+  const detail = Buffer.from('detail');
+  const v0 = gzipSync('world');
+  const server = await upstream(t, archive([v0, v0, v0], { vector: true }), archive([v0, v0, v0]));
+  server.assets.set('/detail/7/34/65.pbf', detail);
+  const core = await startTestCore(t, undefined, [], undefined, { mapDataSources: server.sources });
+  const path = '/map/tiles/vector/7/34/65.pbf';
+  assert.equal((await mapRequest(core, path, {}, '')).status, 401);
+  assert.equal((await mapRequest(core, '/map/tiles/vector/7/128/65.pbf')).status, 404);
+  assert.deepEqual(server.requests.filter(({ path }) => path === '/planet' || path.startsWith('/detail/')), []);
+
+  const [first, concurrent] = await Promise.all([mapRequest(core, path), mapRequest(core, path)]);
+  assert.equal(first.status, 200);
+  assert.equal(first.headers['content-encoding'], 'gzip');
+  assert.deepEqual(first.body, gzipSync(detail));
+  assert.deepEqual(concurrent.body, first.body);
+  assert.equal(server.requests.filter(({ path }) => path === '/detail/7/34/65.pbf').length, 1);
+  await server.close();
+  assert.deepEqual((await mapRequest(core, path)).body, first.body);
+  await core.close();
+
+  const restarted = await startTestCore(t, core.dataDir, [], undefined, { mapDataSources: server.sources });
+  assert.notEqual(restarted.eventLog, core.eventLog);
+  const cached = await mapRequest(restarted, path);
+  assert.equal(cached.status, 200);
+  assert.deepEqual(cached.body, first.body);
+});
+
+test('Core keeps frequently used tiles when the cache fills and retains the world layer', async t => {
+  const world = Buffer.alloc(16, 7);
+  const detail = Buffer.alloc(16, 8);
+  const server = await upstream(t, archive([world, world, world], { vector: true }), archive([world, world, world]));
+  const dataDir = await createTestDirectory('atlas-cache-limit-');
+  await mkdir(join(dataDir, 'map', 'world', 'tiles', 'terrain', '0', '0'), { recursive: true });
+  await writeFile(join(dataDir, 'map', 'world', 'tiles', 'terrain', '0', '0', '0.webp'), world);
+  await writeFile(join(dataDir, 'settings.json'), JSON.stringify({ mapCacheBytes: 32 }));
+  for (const x of [10, 11, 12]) server.assets.set(`/terrain/7/${x}/20.webp`, detail);
+  const core = await startTestCore(t, dataDir, [], undefined, { mapDataSources: server.sources });
+  const tile = (x: number) => mapRequest(core, `/map/tiles/terrain/7/${x}/20.webp`);
+  assert.equal((await tile(10)).status, 200);
+  assert.equal((await tile(10)).status, 200);
+  assert.equal((await tile(10)).status, 200);
+  assert.equal((await tile(11)).status, 200);
+  assert.equal((await tile(12)).status, 200);
+  server.setOnline(false);
+  assert.deepEqual((await tile(10)).body, detail);
+  assert.deepEqual((await tile(12)).body, detail);
+  assert.equal((await tile(11)).status, 404);
+  assert.deepEqual((await mapRequest(core, '/map/tiles/terrain/0/0/0.webp')).body, world);
+});
+
+test('Core keeps a stale tile when refresh fails and replaces it after a successful refresh', async t => {
+  const oldTile = Buffer.from('old terrain');
+  const newTile = Buffer.from('new terrain');
+  const server = await upstream(t, archive([oldTile, oldTile, oldTile], { vector: true }), archive([oldTile, oldTile, oldTile]));
+  const sourcePath = '/terrain/7/64/64.webp';
+  server.assets.set(sourcePath, oldTile);
+  const core = await startTestCore(t, undefined, [], undefined, { mapDataSources: server.sources });
+  const tile = () => mapRequest(core, '/map/tiles/terrain/7/64/64.webp');
+  const now = Date.now();
+  const clock = t.mock.method(Date, 'now', () => now);
+  assert.deepEqual((await tile()).body, oldTile);
+
+  server.assets.set(sourcePath, newTile);
+  clock.mock.mockImplementation(() => now + 30 * 24 * 60 * 60 * 1000);
+  assert.deepEqual((await tile()).body, oldTile);
+  assert.equal(server.requests.filter(({ path }) => path === sourcePath).length, 1);
+
+  clock.mock.mockImplementation(() => now + 31 * 24 * 60 * 60 * 1000);
+  server.setOnline(false);
+  const stale = await tile();
+  assert.equal(stale.status, 200);
+  assert.deepEqual(stale.body, oldTile);
+  assert.equal(server.requests.filter(({ path }) => path === sourcePath).length, 2);
+  server.setOnline(true);
+  assert.deepEqual((await tile()).body, newTile);
+  server.setOnline(false);
+  assert.deepEqual((await tile()).body, newTile);
+});
+
+test('Heights read cached terrain offline at the resolution Core holds', async t => {
+  const dataDir = await createTestDirectory('atlas-cache-heights-');
+  const geoid = join(dataDir, 'map', 'world', 'geoid');
+  await mkdir(geoid, { recursive: true });
+  await writeFile(join(geoid, 'egm2008.tif'), await readFile(new URL('./fixtures/test-geoid.tif', import.meta.url)));
+  const terrain = await sharp({ create: { width: 512, height: 512, channels: 3, background: { r: 131, g: 232, b: 0 } } })
+    .webp({ lossless: true }).toBuffer();
+  const server = await upstream(t, terrain, terrain);
+  server.assets.set('/terrain/7/64/63.webp', terrain);
+  const core = await startTestCore(t, dataDir, [], undefined, { mapDataSources: server.sources });
+  const point = { latitude: 1 / 48, longitude: 1 / 48 };
+  const heights = () => core.client().send('/map/heights', { points: [point] });
+  assert.deepEqual(await heights(), { status: 200, body: { heights: [] } });
+  assert.deepEqual(server.requests, []);
+
+  assert.deepEqual((await mapRequest(core, '/map/tiles/terrain/7/64/63.webp')).body, terrain);
+  server.setOnline(false);
+  assert.equal((await mapRequest(core, '/map/tiles/terrain/8/128/127.webp')).status, 200);
+  const count = server.requests.length;
+  const { status, body } = await heights();
+  assert.equal(status, 200);
+  assert.ok(isRecord(body) && Array.isArray(body.heights));
+  const samples: unknown[] = body.heights;
+  const [sample] = samples;
+  assert.ok(isRecord(sample) && typeof sample.resolution === 'number');
+  assert.deepEqual({ ...sample, resolution: Math.round(sample.resolution) },
+    { ...point, height: 1032, source: 'Mapterhorn', resolution: 611 });
+  assert.equal(server.requests.length, count);
 });

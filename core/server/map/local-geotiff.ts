@@ -10,11 +10,12 @@ export function missingFile(error: unknown) {
 
 export async function withLocalGeoTiff<T>(path: string, read: (tiff: GeoTIFF) => Promise<T>,
   matches: (stat: Stats) => boolean = () => true) {
-  const file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW).catch(missingFile);
+  const file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK).catch(missingFile);
   if (!file) return;
   try {
     const stat = await file.stat();
-    if (!stat.isFile() || !matches(stat)) return;
+    if (!stat.isFile()) throw new Error('Expected a GeoTIFF file');
+    if (!matches(stat)) return;
     const tiff = await GeoTIFF.fromSource({
       fileSize: stat.size,
       close: () => file.close(),

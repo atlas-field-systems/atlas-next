@@ -30,12 +30,3 @@ export async function terrainPixels(bytes: Uint8Array) {
 export function terrariumHeight(pixels: Buffer, pixel: number) {
   if (pixels[pixel + 3] !== 0) return pixels[pixel] * 256 + pixels[pixel + 1] + pixels[pixel + 2] / 256 - 32768;
 }
-
-export function overzoomTerrain(bytes: Uint8Array, parent: TerrainTile, child: TerrainTile) {
-  const scale = 2 ** (child.z - parent.z);
-  const left = Math.floor((child.x / scale - parent.x) * tileSize);
-  const top = Math.floor((child.y / scale - parent.y) * tileSize);
-  const width = Math.max(1, tileSize / scale);
-  return sharp(bytes, { limitInputPixels: tileSize ** 2 }).extract({ left, top, width, height: width })
-    .resize(tileSize, tileSize, { kernel: 'nearest' }).webp({ lossless: true }).toBuffer();
-}
