@@ -10,7 +10,7 @@ COPY interface/package.json interface/
 COPY interface/vendor interface/vendor
 RUN npm ci --ignore-scripts
 COPY protocol protocol
-COPY core/server/map/operating-area-geometry.ts core/server/map/
+COPY shared shared
 COPY interface interface
 RUN npm run build -w interface
 
@@ -22,6 +22,7 @@ COPY protocol/package.json protocol/
 RUN npm ci --omit=dev --ignore-scripts --workspace @atlas/core --include-workspace-root=false
 COPY core/server core/server
 COPY protocol protocol
+COPY shared shared
 COPY --from=interface-build /atlas/interface/dist interface/dist
 # Keep the admin command usable across TUI and Core image updates.
 RUN ln -s server/admin/setup-admin.ts core/setup-admin.ts

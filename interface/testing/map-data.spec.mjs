@@ -124,13 +124,21 @@ test('the authenticated map uses Core tiles, labels, sprites and terrain and lea
   t.diagnostic('Verified Core-only map requests and attribution, then switched to a custom tile server.');
 });
 
-test('MapLibre renders the held world layer at a deep zoom with no upstream', async t => {
+test('the Command Interface renders the world layer while zoomed in offline', async t => {
   const dataDir = await createTestDirectory('atlas-offline-map-');
+  setupAdmin(dataDir, username, password);
   const browser = await chromium.launch({
-    channel: process.env.ATLAS_BROWSER_CHANNEL ?? 'chrome', args: ['--enable-unsafe-swiftshader', '--ignore-certificate-errors']
+    channel: process.env.ATLAS_BROWSER_CHANNEL ?? 'chrome', args: ['--enable-unsafe-swiftshader']
   });
   t.after(() => browser.close());
-  const page = await browser.newPage({ ignoreHTTPSErrors: true, viewport: { width: 480, height: 320 } });
+  const page = await browser.newPage({ ignoreHTTPSErrors: true, reducedMotion: 'reduce', viewport: { width: 1024, height: 768 } });
+  const tileZooms = new Set();
+  page.on('response', response => {
+    const tile = new URL(response.url()).pathname.match(/^\/map\/tiles\/(\w+\/\d+)\//);
+    if (tile) tileZooms.add(`${tile[1]} (${response.status()})`);
+  });
+  t.after(() => t.diagnostic('Map tile zooms: ' + [...tileZooms].join(', ')));
+  page.on('pageerror', error => t.diagnostic(error.message));
   const flat = { width: 512, height: 512, channels: 3, background: { r: 128, g: 0, b: 0 } };
   const worldTerrain = await sharp({ create: flat }).webp({ lossless: true }).toBuffer();
   const localTerrain = await sharp({ create: flat }).composite([{
@@ -138,69 +146,94 @@ test('MapLibre renders the held world layer at a deep zoom with no upstream', as
   }]).webp({ lossless: true }).toBuffer();
   const style = {
     version: 8,
+    glyphs: '/map/fonts/{fontstack}/{range}.pbf',
+    sprite: '/map/sprites/ofm',
     sources: {
       openmaptiles: { type: 'vector', tiles: ['/map/tiles/vector/{z}/{x}/{y}.pbf'], maxzoom: 6 },
       terrain: { type: 'raster-dem', tiles: ['/map/tiles/terrain/{z}/{x}/{y}.webp'], maxzoom: 6, tileSize: 512, encoding: 'terrarium' }
     },
     layers: [
-      { id: 'elevation', type: 'color-relief', source: 'terrain',
-        paint: { 'color-relief-color': ['interpolate', ['linear'], ['elevation'], 0, '#ff0000', 1000, '#00ff00'] } },
-      { id: 'place', type: 'circle', source: 'openmaptiles', 'source-layer': 'place' }
+      { id: 'background', type: 'background', paint: { 'background-color': '#ddd' } },
+      { id: 'place', type: 'circle', source: 'openmaptiles', 'source-layer': 'place',
+        paint: { 'circle-color': '#ff00ff', 'circle-radius': 14 } }
     ]
   };
   for (const [name, bytes] of Object.entries({
-    'map/world/style.json': JSON.stringify(style),
+    'style.json': JSON.stringify(style),
+    'tiles/vector/0/0/0.pbf': gzipSync(Buffer.alloc(0)),
     // An MVT point over the 1000 m quadrant of z6/32/32.
-    'map/world/tiles/vector/6/32/32.pbf': gzipSync(Buffer.from('1a170a05706c61636512091801220509801080302880207802', 'hex')),
-    'map/world/tiles/terrain/5/16/16.webp': worldTerrain,
-    'map/world/tiles/terrain/6/32/32.webp': localTerrain,
-    'ui/index.html': '<!DOCTYPE html><div id="map" style="position:fixed;inset:0"></div>'
+    'tiles/vector/6/32/32.pbf': gzipSync(Buffer.from('1a170a05706c61636512091801220509861086302880207802', 'hex')),
+    'tiles/terrain/0/0/0.webp': worldTerrain,
+    'tiles/terrain/6/32/32.webp': localTerrain,
+    'sprites/ofm.json': '{}',
+    'sprites/ofm.png': await sharp({ create: flat }).png().toBuffer()
   })) {
-    const path = join(dataDir, name);
+    const path = join(dataDir, 'map', 'world', name);
     await mkdir(dirname(path), { recursive: true });
     await writeFile(path, bytes);
   }
-  const core = await startTestCore(t, dataDir, [], undefined, { interfaceDir: join(dataDir, 'ui') });
-  const responses = new Map();
-  page.on('response', response => responses.set(new URL(response.url()).pathname, response.status()));
-  t.after(() => t.diagnostic('Map responses: ' + JSON.stringify([...responses])));
-  await page.context().route(/\/maplibre-gl(?:-shared|-worker)?\.mjs$/, route => route.fulfill({
-    path: fileURLToPath(new URL('.' + new URL(route.request().url()).pathname, import.meta.resolve('maplibre-gl'))),
-    contentType: 'text/javascript'
-  }));
+  const core = await startTestCore(t, dataDir, [], undefined, {
+    interfaceDir: fileURLToPath(new URL('../dist/', import.meta.url))
+  });
+  const outside = [];
+  await page.route('**/*', route => {
+    const url = new URL(route.request().url());
+    if (url.origin === core.url.origin) return route.continue();
+    outside.push(url.origin);
+    return route.abort();
+  });
   await page.goto(new URL('/map', core.url).href);
-  const drawn = await page.evaluate(async ({ key, protocolVersion }) => {
-    const { Map } = await import('/maplibre-gl.mjs');
-    const headers = { authorization: 'Bearer ' + key, 'atlas-protocol-version': protocolVersion };
-    const style = await (await fetch('/map/style.json', { headers })).json();
-    for (const source of Object.values(style.sources)) source.tiles = source.tiles.map(path => location.origin + path);
-    const centre = [1.40625, -Math.atan(Math.sinh(3 * Math.PI / 128)) * 180 / Math.PI];
-    const map = new Map({
-      container: 'map', style, center: centre, zoom: 20, interactive: false, attributionControl: false,
-      transformRequest: url => ({ url, headers })
-    });
-    const sample = document.createElement('canvas');
-    sample.width = sample.height = 1;
-    const context = sample.getContext('2d', { willReadFrequently: true });
-    const errors = [];
-    map.on('error', event => errors.push(event.error.message));
-    return new Promise((resolve, reject) => {
-      const timeout = setTimeout(() => reject(new Error('Map did not render the held feature and terrain')), 30_000);
-      map.on('render', () => {
-        const canvas = map.getCanvas();
-        context.clearRect(0, 0, 1, 1);
-        context.drawImage(canvas, canvas.width / 4, canvas.height / 4, 1, 1, 0, 0, 1, 1);
-        const [red, green] = context.getImageData(0, 0, 1, 1).data;
-        if (green > 200 && red < 20 && map.queryRenderedFeatures(map.project(centre), { layers: ['place'] }).length) {
-          clearTimeout(timeout);
-          resolve(errors);
-        }
-      });
-    });
-  }, { key: core.apiKey, protocolVersion });
-  assert.ok([...responses].some(([path, status]) => path.startsWith('/map/tiles/vector/14/') && status === 200));
-  assert.ok([...responses].some(([path, status]) => path.startsWith('/map/tiles/terrain/18/') && status === 200));
-  assert.deepEqual(drawn, []);
+  await page.getByLabel('API key').fill(key);
+  await page.getByLabel('Username').fill(username);
+  await page.getByLabel('Password').fill(password);
+  const ready = page.waitForResponse(response => response.url().endsWith('/map/style.json') && response.ok());
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await ready;
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByLabel('3D terrain', { exact: true }).uncheck();
+  await page.getByRole('button', { name: 'Close panel', exact: true }).click();
+  const deepVector = page.waitForResponse(response => new URL(response.url()).pathname.startsWith('/map/tiles/vector/14/') && response.ok());
+  const deepTerrain = page.waitForResponse(response => {
+    const tile = new URL(response.url()).pathname.match(/^\/map\/tiles\/terrain\/(\d+)\/(\d+)\/(\d+)\.webp$/);
+    if (!response.ok() || !tile) return false;
+    const [, zoom, x, y] = tile.map(Number);
+    const scale = 2 ** (zoom - 7);
+    return zoom === 18 && Math.floor(x / scale) === 64 && Math.floor(y / scale) === 65;
+  });
+  const longitude = 1027 / 4096 * 360 / 64;
+  const latitude = -Math.atan(Math.sinh(2 * Math.PI * 3075 / 4096 / 64)) * 180 / Math.PI;
+  await page.getByLabel('Go to coordinates').fill(`${longitude}, ${latitude}`);
+  await page.getByRole('button', { name: 'Go', exact: true }).click();
+  const zoomIn = page.getByRole('button', { name: 'Zoom in', exact: true });
+  for (let step = 0; step < 8; step++) {
+    await zoomIn.click();
+    await page.evaluate(() => new Promise(requestAnimationFrame));
+  }
+  const [, terrain] = await Promise.all([deepVector, deepTerrain]);
+  const { data: elevation } = await sharp(await terrain.body()).extract({ left: 256, top: 256, width: 1, height: 1 })
+    .removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  assert.deepEqual([...elevation], [131, 232, 0]);
+  const canvas = page.locator('.maplibregl-canvas');
+  const artifacts = process.env.ATLAS_TEST_ARTIFACT_DIR;
+  let rendered = false;
+  let image;
+  for (let attempt = 0; attempt < 3 && !rendered; attempt++) {
+    image = await canvas.screenshot();
+    const { data } = await sharp(image).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+    for (let i = 0; i < data.length; i += 3) {
+      if (data[i] > 150 && data[i + 1] < 50 && data[i + 2] > 150) {
+        rendered = true;
+        break;
+      }
+    }
+  }
+  if (artifacts && image) {
+    await mkdir(artifacts, { recursive: true });
+    await writeFile(join(artifacts, 'offline-world-layer.png'), image);
+  }
+  assert.ok(rendered, 'the Command Interface draws the held world layer feature');
+  assert.deepEqual(outside, []);
+  t.diagnostic('The signed-in map rendered the world layer and requested Core terrain at zoom 18 with upstream disabled.');
 });
 
 test('Admins place and clear an operating area, and Operators can show its outline', async t => {
@@ -210,8 +243,8 @@ test('Admins place and clear an operating area, and Operators can show its outli
   const terrain = Promise.withResolvers();
   const upstream = createServer((req, res) => {
     if (req.url === '/planet') return res.end(JSON.stringify({ tiles: ['/vector/{z}/{x}/{y}.pbf'] }));
-    if (req.url === '/vector/14/8237/8146.pbf') return res.end('vector tile');
-    if (req.url === '/terrain/18/131800/130343.webp') {
+    if (req.url === '/vector/0/0/0.pbf') return res.end('vector tile');
+    if (req.url === '/terrain/0/0/0.webp') {
       void terrain.promise.then(() => res.end('terrain tile'));
       return;
     }
@@ -317,4 +350,16 @@ test('Admins place and clear an operating area, and Operators can show its outli
   assert.equal(await hasOutline(operator), false);
   await panel.getByRole('button', { name: 'Clear area' }).click();
   await panel.getByText('No operating area', { exact: true }).waitFor();
+
+  const changeRole = role => core.client(key, { session: login.body.session }).send('/admin/accounts/role', {
+    username: 'area-operator', role
+  });
+  const adminButton = operator.getByRole('button', { name: 'Admin', exact: true });
+  assert.equal((await changeRole('Admin')).status, 200);
+  await adminButton.waitFor({ state: 'visible', timeout: 20_000 });
+  await adminButton.click();
+  await operator.getByRole('complementary', { name: 'Admin panel' }).getByText('No operating area', { exact: true }).waitFor();
+  assert.equal((await changeRole('Operator')).status, 200);
+  await adminButton.waitFor({ state: 'hidden', timeout: 20_000 });
+  assert.equal(await operator.getByRole('complementary', { name: 'Admin panel' }).count(), 0);
 });

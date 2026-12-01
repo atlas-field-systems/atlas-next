@@ -117,7 +117,7 @@ export function mapData(dataDir: string, sources: MapDataSources | undefined, di
     const held = cache.get(id);
     if (held) cache.recordRead(id);
     const position = { kind, z, x, y };
-    if (!fetchTile || (held && (area.covers(position) || Date.now() - held.fetchedAt <= refreshAfter))) return held?.bytes;
+    if (!fetchTile || (held && Date.now() - held.fetchedAt <= refreshAfter)) return held?.bytes;
     let request = pending.get(id);
     if (!request) {
       const download = { reads: 0, result: fetchTile(kind, z, x, y).then(result => {
@@ -188,7 +188,6 @@ export function mapData(dataDir: string, sources: MapDataSources | undefined, di
       handle: context => sendFile(context, join(world, 'geoid', 'egm2008.tif'), 'image/tiff', true) }
   ];
   return {
-    lookupTile,
     routes,
     lookupHeights: heights.lookupHeights,
     start() {

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { validate } from '../../protocol/index';
-import { operatingArea, type AdminOperatingArea, type AreaCentre, type OperatingArea } from '../../core/server/map/operating-area-geometry';
+import { operatingArea, type AdminOperatingArea, type AreaCentre, type OperatingArea } from '../../shared/map-geometry';
 import { coreFetch } from './auth';
 import { formatPosition, type MapPreferences } from './preferences';
 

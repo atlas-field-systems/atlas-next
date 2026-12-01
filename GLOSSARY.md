@@ -180,6 +180,10 @@ _Avoid_: stream, API object, live Object
 The one area an Admin tells Core to prepare map data for before going into the field. Core keeps that area's data at full detail.
 _Avoid_: AO, region, zone
 
+**World layer**:
+The whole-world tile set Core always keeps at regional detail, about zoom 6 (D273, D276). Core downloads it on its first online start, or an **Admin** copies it to an offline Core (D275).
+_Avoid_: basemap, tile cache
+
 **Geo feature**:
 A point, line or area on the map. Its optional name is shared across the Run.
 _Avoid_: place, location, shape, zone

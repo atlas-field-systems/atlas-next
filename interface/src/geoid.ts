@@ -1,30 +1,23 @@
 import { useEffect, useState } from 'react';
 import type { GeoTIFFImage } from 'geotiff';
+import { geoidCell, geoidColumns, geoidRows, sampleGeoid } from '../../shared/map-geometry';
 import { coreHeaders, coreUrl, readSession } from './auth';
 
 const gridPath = '/map/geoid/egm2008.tif';
-const columns = 8640;
-const rows = 4321;
 type Sample = { longitude: number; latitude: number };
-type Cell = { column: number; row: number; x: number; y: number };
+type Cell = ReturnType<typeof geoidCell>;
 type Corners = readonly [number, number, number, number];
 type Entry = { corners: Corners } | { pending: Promise<void> } | { retryAfter: number };
 
 let image: Promise<GeoTIFFImage> | undefined;
 const cache = new Map<number, Entry>();
 
-function cellAt({ longitude, latitude }: Sample): Cell {
-  const x = (((longitude + 180) % 360 + 360) % 360) * 24;
-  const y = (90 - latitude) * 24;
-  return { column: Math.floor(x), row: Math.min(rows - 2, Math.floor(y)), x, y };
-}
-
 function grid() {
   image ??= import('geotiff').then(async ({ fromUrl }) => {
     const tiff = await fromUrl(coreUrl(gridPath).href, { headers: Object.fromEntries(coreHeaders(readSession())) },
       AbortSignal.timeout(15_000));
     const grid = await tiff.getImage();
-    if (grid.getWidth() !== columns || grid.getHeight() !== rows || grid.pixelIsArea() ||
+    if (grid.getWidth() !== geoidColumns || grid.getHeight() !== geoidRows || grid.pixelIsArea() ||
       grid.getOrigin()[0] !== -180 || grid.getOrigin()[1] !== 90) throw new Error('Unexpected EGM2008 grid');
     return grid;
   }).catch(error => {
@@ -40,7 +33,7 @@ async function readCorners({ column, row }: Cell): Promise<Corners> {
     return raster.readRasters({ window: [west, row, west + width, row + 2], interleave: true, samples: [0],
       signal: AbortSignal.timeout(15_000) });
   }
-  if (column === columns - 1) {
+  if (column === geoidColumns - 1) {
     const [west, east] = await Promise.all([read(column, 1), read(0, 1)]);
     return [west[0], east[0], west[1], east[1]];
   }
@@ -65,18 +58,15 @@ function prepare(id: number, cell: Cell) {
 
 // h = H + N. Subtract the geoid undulation N from ellipsoid height h.
 export function terrainAltitude(position: Sample & { altitude: number }): number | undefined {
-  const { row, column, x, y } = cellAt(position);
-  const entry = cache.get(row * columns + column);
+  const cell = geoidCell(position);
+  const entry = cache.get(cell.row * geoidColumns + cell.column);
   if (!entry || !('corners' in entry)) return;
-  const [northWest, northEast, southWest, southEast] = entry.corners;
-  const north = northWest + (northEast - northWest) * (x - column);
-  const south = southWest + (southEast - southWest) * (x - column);
-  return position.altitude - (north + (south - north) * (y - row));
+  return position.altitude - sampleGeoid(cell, entry.corners);
 }
 
 export function altitudeConversionUnavailable(position: Sample): boolean {
-  const { row, column } = cellAt(position);
-  const entry = cache.get(row * columns + column);
+  const { row, column } = geoidCell(position);
+  const entry = cache.get(row * geoidColumns + column);
   return entry !== undefined && 'retryAfter' in entry;
 }
 
@@ -84,8 +74,8 @@ export function useTerrainAltitudes(positions: readonly Sample[]) {
   const [revision, setRevision] = useState(0);
   useEffect(() => {
     const cells = new Map(positions.map(position => {
-      const cell = cellAt(position);
-      return [cell.row * columns + cell.column, cell] as const;
+      const cell = geoidCell(position);
+      return [cell.row * geoidColumns + cell.column, cell] as const;
     }));
     let active = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
