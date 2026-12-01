@@ -38,7 +38,7 @@ export default function SymbolPreview() {
     const layout = () => {
       map.resize();
       const { clientWidth: width, clientHeight: height } = map.getContainer();
-      const columns = width < 600 ? 3 : width < 900 ? 4 : 5;
+      const columns = width < 900 ? 4 : 5;
       const rows = Math.ceil(markers.length / columns);
       markers.forEach((marker, i) => {
         const x = width * (i % columns + 0.5) / columns;
