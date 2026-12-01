@@ -312,6 +312,11 @@ hold the durable results; this log points to them.
 | D302 | 2026-12-01 | Mapterhorn mixes vertical datums without converting them. How does Core answer heights from it? | (Owner) Keep Mapterhorn for both the map and heights (D271), treat it as EGM2008 like its Copernicus base, and document the regional bias (about a metre in examples). Downloaded datasets converted to EGM2008 give exact heights where an Admin adds them | #122 |
 | D303 | 2026-12-01 | Which devices does the Command Interface support? | (Owner) Laptops only. Remove the phone layout and direct mobile visitors to open Atlas on a laptop | this log |
 | D304 | 2026-12-01 | How far should the laptop notice go in identifying tablets? | (Owner) Keep browser-based detection. Firefox on Android can open the laptop layout when requesting the desktop site with a mouse attached | #127 |
+| D305 | 2026-12-01 | What shape does Core's Observation ground area take, and is it stored in the event log? | (Owner, Protocol change) Optional `area` field (`Polygon` or `MultiPolygon` GeoJSON in WGS84 lon/lat) served beside `payload` on Observation records in `/picture`, `/observations/:id` and thread history; omitted only when no ground area exists. Derived by Core and not stored in the raw event log | #115 |
+| D306 | 2026-12-01 | What ground area does Core return for a Bearing with no range? | (Owner) An area stopping where the line of sight meets terrain, capped at a fixed 50 km maximum distance if it does not hit terrain | #115 |
+| D307 | 2026-12-01 | When does Core compute an Observation's ground area? | (Owner) Once on ingest only. Core does not recompute areas if finer terrain arrives later | #115 |
+| D308 | 2026-12-01 | What does Core do for an Observation's ground area when terrain is unavailable? | (Owner) Fall back to a flat-ground area without terrain clipping | #115 |
+| D309 | 2026-12-01 | Does Core's Observation ground area include observer horizontal position error? | (Owner) Yes (D242). Supersedes D257's stopgap omission in the Command Interface | #115 |
 
 ## Open questions
 
