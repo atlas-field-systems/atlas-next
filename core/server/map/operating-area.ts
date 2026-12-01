@@ -1,6 +1,7 @@
 import { validate } from '@atlas/protocol';
 import { mercatorLatitude, operatingArea, type AdminOperatingArea, type AreaSelection, type OperatingArea } from '../../../shared/map-geometry.ts';
 import type { Context, Route } from '../http/routing.ts';
+import type { TileCoordinate } from './tile-coordinate.ts';
 import type { tileCache } from './tile-cache.ts';
 import type { TileDownloadOptions } from './tile-source.ts';
 import { tileMaxZoom, type TileKind } from './world-layer.ts';
@@ -8,7 +9,7 @@ import { tileMaxZoom, type TileKind } from './world-layer.ts';
 const empty: AdminOperatingArea = { area: null, progress: { percent: 0, done: 0, failed: 0, total: 0 } };
 const vectorTileLimit = 3000;
 const vectorByteLimit = 50_000_000;
-type AreaTile = { kind: TileKind; z: number; x: number; y: number };
+type AreaTile = TileCoordinate & { kind: TileKind };
 type TileResult = 'tile' | 'missing' | 'failed' | 'budget';
 
 type TileRange = { west: number; east: number; north: number; south: number };
@@ -33,13 +34,13 @@ function tileRanges({ bounds }: OperatingArea) {
 function planArea(area: OperatingArea) {
   const ranges = tileRanges(area);
   const counts = ranges.map(zoom => zoom.reduce((sum, { west, east, north, south }) => sum + (east - west + 1) * (south - north + 1), 0));
-  const count = (kind: TileKind, from = 0) => counts.slice(from, tileMaxZoom[kind] + 1).reduce((sum, value) => sum + value, 0);
+  const count = (kind: TileKind, maxZoom = tileMaxZoom[kind]) => counts.slice(0, maxZoom + 1).reduce((sum, value) => sum + value, 0);
   function covers({ kind, z, x, y }: AreaTile) {
     return z <= tileMaxZoom[kind] && Boolean(ranges[z]?.some(({ west, east, north, south }) =>
       west <= x && x <= east && north <= y && y <= south));
   }
   return {
-    count, counts, covers,
+    count, covers,
     coversId(id: string) {
       const [kind, z, x, y] = id.split('/');
       return (kind === 'vector' || kind === 'terrain') && covers({ kind, z: Number(z), x: Number(x), y: Number(y) });
@@ -62,44 +63,55 @@ function isAdminArea(body: unknown): body is AdminOperatingArea {
   return validate('adminOperatingAreaResponse', body).length === 0;
 }
 
-export function prepareOperatingArea({ cache, adminStatus, prepareTile, diagnostic }: {
+export function prepareOperatingArea({ cache, adminStatus, prepareTile, diagnostic, sourceMaxZoom }: {
   cache: ReturnType<typeof tileCache>;
   adminStatus: (session: string | undefined) => number;
-  prepareTile: (tile: AreaTile, options: TileDownloadOptions, download: boolean) => Promise<TileResult>;
+  prepareTile: (tile: AreaTile, options: TileDownloadOptions) => Promise<TileResult>;
   diagnostic: Context['diagnostic'];
+  sourceMaxZoom?: (kind: TileKind, signal: AbortSignal) => Promise<number>;
 }) {
   const stored = cache.readArea();
   const parsed: unknown = typeof stored === 'string' ? JSON.parse(stored) : null;
-  let current = isAdminArea(parsed) ? parsed : empty;
+  const saved = parsed && typeof parsed === 'object' && 'preparation' in parsed ? parsed : undefined;
+  const preparation = saved?.preparation ?? parsed;
+  const remaining = saved && 'vectorBytesRemaining' in saved ? saved.vectorBytesRemaining : undefined;
+  const storedBudget = typeof remaining === 'number' && remaining >= 0 && remaining <= vectorByteLimit ? remaining : vectorByteLimit;
+  let current = isAdminArea(preparation) ? preparation : empty;
   let plan = current.area ? planArea(current.area) : undefined;
   let controller: AbortController | undefined;
   let work = Promise.resolve();
 
-  function prepare(next: AdminOperatingArea, nextPlan: ReturnType<typeof planArea>, download: boolean) {
+  function persisted(preparation: AdminOperatingArea, vectorBytesRemaining: number) {
+    return JSON.stringify({ preparation, vectorBytesRemaining });
+  }
+
+  function prepare(next: AdminOperatingArea, nextPlan: ReturnType<typeof planArea>, vectorBytesRemaining = vectorByteLimit) {
     controller?.abort();
     controller = new AbortController();
     const { signal } = controller;
     const { progress } = next;
-    const budget = { remaining: vectorByteLimit };
+    const budget = {
+      remaining: vectorBytesRemaining,
+      checkpoint(remaining: number) {
+        if (!signal.aborted) cache.saveArea(persisted(next, remaining));
+      }
+    };
     work = work.then(async () => {
       let reportedBudget = false;
       function updatePercent() {
         progress.percent = progress.total ? Math.floor(100 * (progress.done + progress.failed) / progress.total) : 100;
       }
-      async function fetchSource(kind: TileKind, options: TileDownloadOptions, workers: number) {
-        for (let z = 0; !signal.aborted && z <= tileMaxZoom[kind]; z++) {
+      async function fetchSource(kind: TileKind, maxZoom: number, options: TileDownloadOptions, workers: number) {
+        for (let z = 0; !signal.aborted && z <= maxZoom; z++) {
           const tiles = nextPlan.tiles(kind, z);
-          let missing = 0;
           async function fetchTiles() {
             for (const tile of tiles) {
               if (signal.aborted) return;
-              const result = await prepareTile(tile, options, download);
+              const result = await prepareTile(tile, options);
               if (signal.aborted) return;
               if (result === 'tile') progress.done++;
-              else if (result === 'missing') {
-                missing++;
-                progress.total--;
-              } else progress.failed++;
+              else if (result === 'missing') progress.total--;
+              else progress.failed++;
               if (result === 'budget' && !reportedBudget) {
                 reportedBudget = true;
                 diagnostic('Operating area reached the 50 MB OpenFreeMap download limit. Prepare a smaller area.');
@@ -111,16 +123,20 @@ export function prepareOperatingArea({ cache, adminStatus, prepareTile, diagnost
           if (signal.aborted) return;
           const failure = results.find(result => result.status === 'rejected');
           if (failure) throw failure.reason;
-          if (missing === nextPlan.counts[z]) {
-            progress.total -= nextPlan.count(kind, z + 1);
-            updatePercent();
-            return;
-          }
         }
       }
       if (signal.aborted) return;
+      const [vectorMax, terrainMax] = await Promise.all([
+        sourceMaxZoom?.('vector', signal) ?? tileMaxZoom.vector,
+        sourceMaxZoom?.('terrain', signal) ?? tileMaxZoom.terrain
+      ]);
+      if (signal.aborted) return;
+      progress.total = nextPlan.count('vector', vectorMax) + nextPlan.count('terrain', terrainMax);
       // The single vector worker can charge each response directly to the shared byte limit.
-      const results = await Promise.allSettled([fetchSource('vector', { signal, budget }, 1), fetchSource('terrain', { signal }, 3)]);
+      const results = await Promise.allSettled([
+        fetchSource('vector', vectorMax, { signal, budget }, 1),
+        fetchSource('terrain', terrainMax, { signal }, 3)
+      ]);
       if (signal.aborted) return;
       const failure = results.find(result => result.status === 'rejected');
       if (failure) {
@@ -128,7 +144,7 @@ export function prepareOperatingArea({ cache, adminStatus, prepareTile, diagnost
         progress.percent = 100;
         diagnostic('Could not finish preparing the operating area: ' + String(failure.reason));
       }
-      cache.saveArea(JSON.stringify(next));
+      cache.saveArea(persisted(next, budget.remaining));
     }).catch(error => {
       if (!signal.aborted) diagnostic('Could not save operating area progress: ' + String(error));
     });
@@ -166,10 +182,10 @@ export function prepareOperatingArea({ cache, adminStatus, prepareTile, diagnost
           error: `Operating area too large: ${vectorCount.toLocaleString('en-US')} OpenFreeMap tiles, limit 3,000. Try a smaller side.`
         });
         const next = { area, progress: { percent: 0, done: 0, failed: 0, total: vectorCount + nextPlan.count('terrain') } };
-        cache.replaceArea(JSON.stringify(next), nextPlan.coversId);
+        cache.replaceArea(persisted(next, vectorByteLimit), nextPlan.coversId);
         current = next;
         plan = nextPlan;
-        prepare(next, nextPlan, true);
+        prepare(next, nextPlan);
         return reply(200, current);
       });
     } }
@@ -178,8 +194,9 @@ export function prepareOperatingArea({ cache, adminStatus, prepareTile, diagnost
     routes,
     covers: (tile: AreaTile) => plan?.covers(tile) ?? false,
     start() {
-      // An interrupted download needs another Admin action before making upstream requests.
-      if (plan && current.progress.percent < 100) prepare(current, plan, false);
+      if (!plan || (current.progress.percent === 100 && current.progress.failed === 0)) return;
+      current = { area: current.area, progress: { percent: 0, done: 0, failed: 0, total: plan.count('vector') + plan.count('terrain') } };
+      prepare(current, plan, storedBudget);
     },
     close() { controller?.abort(); }
   };

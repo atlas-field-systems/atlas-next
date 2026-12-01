@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import type { GeoTIFFImage } from 'geotiff';
-import { geoidCell, geoidColumns, geoidRows, sampleGeoid } from '../../shared/map-geometry';
+import { readGeoidCorners, validateGeoidGrid } from '../../shared/geoid-grid';
+import { geoidCell, geoidColumns, sampleGeoid } from '../../shared/map-geometry';
 import { coreHeaders, coreUrl, readSession } from './auth';
 
 const gridPath = '/map/geoid/egm2008.tif';
 type Sample = { longitude: number; latitude: number };
 type Cell = ReturnType<typeof geoidCell>;
-type Corners = readonly [number, number, number, number];
+type Corners = Awaited<ReturnType<typeof readGeoidCorners>>;
 type Entry = { corners: Corners } | { pending: Promise<void> } | { retryAfter: number };
 
 let image: Promise<GeoTIFFImage> | undefined;
@@ -17,8 +18,7 @@ function grid() {
     const tiff = await fromUrl(coreUrl(gridPath).href, { headers: Object.fromEntries(coreHeaders(readSession())) },
       AbortSignal.timeout(15_000));
     const grid = await tiff.getImage();
-    if (grid.getWidth() !== geoidColumns || grid.getHeight() !== geoidRows || grid.pixelIsArea() ||
-      grid.getOrigin()[0] !== -180 || grid.getOrigin()[1] !== 90) throw new Error('Unexpected EGM2008 grid');
+    validateGeoidGrid(grid);
     return grid;
   }).catch(error => {
     image = undefined;
@@ -27,26 +27,12 @@ function grid() {
   return image;
 }
 
-async function readCorners({ column, row }: Cell): Promise<Corners> {
-  const raster = await grid();
-  async function read(west: number, width: number) {
-    return raster.readRasters({ window: [west, row, west + width, row + 2], interleave: true, samples: [0],
-      signal: AbortSignal.timeout(15_000) });
-  }
-  if (column === geoidColumns - 1) {
-    const [west, east] = await Promise.all([read(column, 1), read(0, 1)]);
-    return [west[0], east[0], west[1], east[1]];
-  }
-  const window = await read(column, 2);
-  return [window[0], window[1], window[2], window[3]];
-}
-
 function prepare(id: number, cell: Cell) {
   const entry = cache.get(id);
   if (entry && 'corners' in entry) return;
   if (entry && 'pending' in entry) return entry.pending;
   if (entry && entry.retryAfter > Date.now()) return;
-  const pending = readCorners(cell).then(corners => {
+  const pending = grid().then(image => readGeoidCorners(image, cell, AbortSignal.timeout(15_000))).then(corners => {
     if (!corners.every(Number.isFinite)) throw new Error('Invalid EGM2008 undulation');
     cache.set(id, { corners });
   }).catch(() => {

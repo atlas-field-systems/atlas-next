@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { latest, validate, validateStyleMin } from '@maplibre/maplibre-gl-style-spec';
 import type { ElevationProvider } from '@ridgeline/map';
-import type { StyleSpecification } from 'maplibre-gl';
+import type { Map as MapLibreMap, StyleSpecification } from 'maplibre-gl';
+import { isMapStyle } from '../../shared/map-style';
 import { coreFetch, coreHeaders, coreUrl, readSession } from './auth';
 
 export function coreMapUrl(path: string) {
@@ -25,15 +25,6 @@ export const fetchCoreElevation: typeof fetch = (input, init) => {
   return fetch(request);
 };
 
-function isMapStyle(style: unknown): style is StyleSpecification {
-  if (!style || typeof style !== 'object' || !('version' in style) || style.version !== 8) return false;
-  const [error] = validate({ key: '', value: style, valueSpec: latest.$root, styleSpec: latest, style,
-    objectElementValidators: { glyphs: validateStyleMin.glyphs, '*': () => [] }
-  });
-  if (error) throw new Error(error.message);
-  return true;
-}
-
 function readMapData(json: string) {
   const style: unknown = JSON.parse(json);
   if (!isMapStyle(style)) throw new Error('Expected a MapLibre style v8');
@@ -53,30 +44,55 @@ function readMapData(json: string) {
   return { basemap, elevation };
 }
 
-export function useCoreMapData() {
+export function useCoreMapData(map?: MapLibreMap | null) {
   const [data, setData] = useState<ReturnType<typeof readMapData>>();
   useEffect(() => {
     const controller = new AbortController();
     let retry: ReturnType<typeof setTimeout> | undefined;
+    let previous: string | undefined;
+    let loading = false;
+    let refreshPending = false;
     async function load() {
+      if (controller.signal.aborted) return;
+      if (loading) {
+        refreshPending = true;
+        return;
+      }
+      clearTimeout(retry);
+      loading = true;
       try {
-        const response = await coreFetch('/map/style.json', { signal: controller.signal });
+        const response = await coreFetch('/map/style.json', { signal: controller.signal, cache: 'no-cache' });
         if (response.ok) {
-          const data = readMapData(await response.text());
-          if (!controller.signal.aborted) setData(data);
+          const body = await response.text();
+          if (!controller.signal.aborted && body !== previous) {
+            const next = readMapData(body);
+            previous = body;
+            setData(next);
+          }
           return;
         }
         if (response.status === 401 || response.status === 409) return;
       } catch {
         // Keep the map usable while Core connects or completes its first download.
+      } finally {
+        loading = false;
+        if (refreshPending) {
+          refreshPending = false;
+          void load();
+        }
       }
-      if (!controller.signal.aborted) retry = setTimeout(() => void load(), 5000);
+      if (!previous && !loading && !controller.signal.aborted) retry = setTimeout(() => void load(), 5000);
     }
+    const visible = () => { if (!document.hidden) void load(); };
+    map?.on('moveend', visible);
+    document.addEventListener('visibilitychange', visible);
     void load();
     return () => {
+      map?.off('moveend', visible);
+      document.removeEventListener('visibilitychange', visible);
       controller.abort();
       clearTimeout(retry);
     };
-  }, []);
+  }, [map]);
   return data;
 }
