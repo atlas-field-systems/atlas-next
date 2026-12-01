@@ -11,9 +11,9 @@ import { eventLogEntries, isRecord, parseJson, startTestCore } from '../testing/
 
 const registration = { description: { type: 'quadcopter', reports: [], commands: [], settings: [] } };
 
-test('Core refuses a gateway using a different Protocol version', async t => {
+test('Core refuses a gateway using the previous Protocol version', async t => {
   const core = await startTestCore(t);
-  const response = await core.client(core.apiKey, { programVersion: '0.0.0' }).register(registration);
+  const response = await core.client(core.apiKey, { programVersion: '0.0.1' }).register(registration);
   assert.equal(response.status, 409);
   assert.match(JSON.stringify(response.body), /Program Protocol version mismatch/);
 });
@@ -53,7 +53,7 @@ test('Core checks the Asset version before sharing an in-flight registration', {
   const fixtures = await startTestCore(t);
   await fixtures.close();
   const { apiKey, cert, dataDir } = fixtures;
-  const server = await startCore({ dataDir, apiKeys: [apiKey], host: '127.0.0.1', port: 0,
+  const server = await startCore({ dataDir, apiKeys: [apiKey], host: '127.0.0.1', port: 0, mapDataSources: false,
     tls: { cert, key: await readFile(join(dataDir, 'key.pem')) } });
   t.after(() => {
     server.closeAllConnections();

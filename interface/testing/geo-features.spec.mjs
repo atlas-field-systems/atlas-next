@@ -149,18 +149,25 @@ try {
   const dateLineRow = reloadedPanel.getByRole('button', { name: new RegExp('^' + dateLineName) });
   await dateLineRow.waitFor();
 
-  async function clickAt(longitude, latitude, displayedCenter) {
+  async function centerAt(longitude, latitude, displayedCenter) {
     const input = page.getByLabel('Go to coordinates');
     await input.fill(longitude + ', ' + latitude);
     await input.press('Enter');
     await page.getByLabel('Map center coordinates').getByText(displayedCenter, { exact: true }).waitFor();
-    await canvas.click();
   }
 
-  await clickAt(-179.8, 10.3, '179.80000° W, 10.30000° N');
-  assert.equal(await dateLineRow.getAttribute('aria-pressed'), 'true');
-  await clickAt(0, 10.3, '0.00000° E, 10.30000° N');
-  assert.equal(await dateLineRow.getAttribute('aria-pressed'), 'false');
+  await centerAt(-179.8, 10.3, '179.80000° W, 10.30000° N');
+  // The coordinates update before the Geo feature is available to pick.
+  const dateLineTooltip = page.getByRole('tooltip').getByText(dateLineName, { exact: true });
+  await canvas.hover();
+  await dateLineTooltip.waitFor();
+  await canvas.click();
+  await dateLineRow.and(page.locator('[aria-pressed="true"]')).waitFor();
+  await centerAt(0, 10.3, '0.00000° E, 10.30000° N');
+  await canvas.hover();
+  await dateLineTooltip.waitFor({ state: 'hidden' });
+  await canvas.click();
+  await dateLineRow.and(page.locator('[aria-pressed="false"]')).waitFor();
   console.log('Verified named Geo feature creation, shared persistence, Ridgeline editing, cancel and deletion.');
 } finally {
   if (cleanupId) {

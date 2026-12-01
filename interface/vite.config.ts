@@ -30,8 +30,10 @@ export default defineConfig({
   server: {
     host: '127.0.0.1',
     proxy: {
+      '/admin/': coreProxy,
       '/assets': coreProxy,
       '/geo-features': coreProxy,
+      '/map/': coreProxy,
       '/observations/history': coreProxy,
       '/objects': coreProxy,
       '/picture': coreProxy,

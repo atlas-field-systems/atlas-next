@@ -1,0 +1,23 @@
+{
+  "type": "object",
+  "required": ["heights"],
+  "additionalProperties": false,
+  "properties": {
+    "heights": {
+      "type": "array",
+      "maxItems": 1000,
+      "items": {
+        "type": "object",
+        "required": ["latitude", "longitude", "height", "source", "resolution"],
+        "additionalProperties": false,
+        "properties": {
+          "latitude": { "$ref": "urn:atlas:heights-request#/definitions/point/properties/latitude" },
+          "longitude": { "$ref": "urn:atlas:heights-request#/definitions/point/properties/longitude" },
+          "height": { "type": "number", "description": "WGS84 ellipsoid height in metres." },
+          "source": { "type": "string", "minLength": 1 },
+          "resolution": { "type": "number", "exclusiveMinimum": 0, "description": "Terrain resolution in metres." }
+        }
+      }
+    }
+  }
+}

@@ -17,8 +17,8 @@ test('open applies on restart and closing restores key enforcement', async t => 
   await configure(false);
   assert.deepEqual(JSON.parse((await readFile(open.eventLog, 'utf8')).split('\n')[0]), { type: 'openRun' });
   assert.equal((await open.client(null).send('/picture')).status, 200);
-  assert.equal((await open.client(null).send('/accounts/create', { username: 'tester', password: 'example', role: 'Admin' })).status, 201);
-  assert.equal((await open.client(null).send('/api-keys')).status, 200);
+  assert.equal((await open.client(null).send('/admin/accounts/create', { username: 'tester', password: 'example', role: 'Admin' })).status, 201);
+  assert.equal((await open.client(null).send('/admin/api-keys')).status, 200);
   assert.equal((await open.client(null).call('/events/tickets', 'POST')).status, 201);
   const first = await open.registerGateway(null);
   const second = await open.registerGateway(null);

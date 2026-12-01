@@ -55,7 +55,7 @@ export function interfaceRequest(root: string, req: IncomingMessage, res: Server
   if (req.method !== 'GET' && req.method !== 'HEAD') return false;
   const path = pathname(req);
   if (!path) return false;
-  const shell = path === '/' || path === '/map' || path === '/login' || path.startsWith('/map/') || path.startsWith('/login/');
+  const shell = path === '/' || path === '/map' || path === '/map/' || path === '/login' || path.startsWith('/login/');
   const asset = path.startsWith('/assets/') && /\.[a-z0-9]+$/i.test(path);
   if (!shell && !asset) return false;
   const exact = asset ? safeFile(root, path) : undefined;
@@ -80,7 +80,7 @@ export function staticInterface(root: string, next: RequestListener): RequestLis
 }
 
 const corsMethods = 'GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS';
-const corsHeaders = 'Authorization, Content-Type, Atlas-Protocol-Version, Atlas-Asset-Protocol-Version, Atlas-Gateway-Id, Atlas-Plugin-Id, Idempotency-Key, X-Atlas-Session';
+const corsHeaders = 'Authorization, Content-Type, Atlas-Protocol-Version, Atlas-Asset-Protocol-Version, Atlas-Gateway-Id, Atlas-Plugin-Id, Idempotency-Key, Range, X-Atlas-Session';
 
 /** Adds CORS only for one explicitly configured browser origin. */
 export function trustedCors(origin: string, next: RequestListener): RequestListener {
@@ -89,6 +89,7 @@ export function trustedCors(origin: string, next: RequestListener): RequestListe
     if (req.headers.origin !== trusted) return next(req, res);
     res.setHeader('access-control-allow-origin', trusted);
     res.setHeader('access-control-allow-credentials', 'true');
+    res.setHeader('access-control-expose-headers', 'Accept-Ranges, Content-Range');
     res.setHeader('vary', 'Origin');
     if (req.method === 'OPTIONS') {
       res.writeHead(204, {

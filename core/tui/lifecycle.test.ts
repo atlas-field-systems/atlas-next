@@ -99,7 +99,7 @@ test('Core serves authenticated HTTPS from Compose and stops on request', async 
   const legacyCheckout = join(root, 'checkout');
   for (const path of ['package.json', 'package-lock.json', 'tsconfig.json', 'core/server', 'core/tui/package.json',
     'gateway/package.json', 'interface/index.html', 'interface/package.json', 'interface/src', 'interface/testing/fixtures',
-    'interface/tsconfig.json', 'interface/vendor', 'interface/vite.config.ts', 'protocol']) {
+    'interface/tsconfig.json', 'interface/vendor', 'interface/vite.config.ts', 'protocol', 'shared']) {
     cpSync(join(checkout, path), join(legacyCheckout, path), { recursive: true });
   }
   mkdirSync(join(legacyCheckout, 'tui'));
@@ -148,7 +148,7 @@ test('Core TUI shows the running mode with a DNS-only external certificate', asy
   const cert = readFileSync(certPath);
   const key = readFileSync(keyPath);
   async function start() {
-    const server = await startCore({ dataDir: data, apiKeys: [], tls: { cert, key }, host: '127.0.0.1', port: 0 });
+    const server = await startCore({ dataDir: data, apiKeys: [], tls: { cert, key }, host: '127.0.0.1', port: 0, mapDataSources: false });
     const close = async () => {
       if (!server.listening) return;
       const closed = once(server, 'close');
@@ -337,7 +337,7 @@ exit 1
   assert.equal(status, 200);
   assert.ok(isRecord(body) && typeof body.session === 'string');
   const admin = core.client('command-key', { session: body.session });
-  const initial = await admin.send('/api-keys');
+  const initial = await admin.send('/admin/api-keys');
   assert.equal(initial.status, 200);
   const install = () => run(dir, "atlas.installPlugin('sensor', 'atlas-test-plugin');");
   const outcomes = await Promise.allSettled([install(), install()]);
@@ -351,7 +351,7 @@ exit 1
   assert.equal((await credential.send('/picture')).status, 200);
   await run(dir, "atlas.removePlugin('sensor');");
   assert.equal((await credential.send('/picture')).status, 401);
-  assert.deepEqual(await admin.send('/api-keys'), initial);
+  assert.deepEqual(await admin.send('/admin/api-keys'), initial);
   assert.deepEqual(readdirSync(dir).filter(file => file.startsWith('plugin-')), []);
   assert.equal(outcomes.filter(outcome => outcome.status === 'fulfilled').length, 1);
   const loser = outcomes.find(outcome => outcome.status === 'rejected');

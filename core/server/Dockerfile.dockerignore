@@ -11,5 +11,7 @@ interface/node_modules
 interface/dist
 !protocol
 !protocol/**
+!shared
+!shared/**
 !package*.json
 !tsconfig.json

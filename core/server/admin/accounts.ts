@@ -97,17 +97,17 @@ export class Accounts {
     if (!username) return reply(400, {});
     const otherAdmin = "EXISTS (SELECT 1 FROM accounts other WHERE other.role = 'Admin' AND other.username <> accounts.username)";
     const unchanged = () => reply(this.db.prepare('SELECT id FROM accounts WHERE username = ?').get(username) ? 409 : 404, {});
-    if (path === '/accounts/remove') {
+    if (path === '/admin/accounts/remove') {
       const result = this.db.prepare(`DELETE FROM accounts WHERE username = ? AND (role <> 'Admin' OR ${otherAdmin})`).run(username);
       return result.changes ? reply(200, {}) : unchanged();
     }
     const role = 'role' in body && body.role;
     if (role !== 'Admin' && role !== 'Operator') return reply(400, {});
-    if (path === '/accounts/role') {
+    if (path === '/admin/accounts/role') {
       const result = this.db.prepare(`UPDATE accounts SET role = ? WHERE username = ? AND (? = 'Admin' OR role <> 'Admin' OR ${otherAdmin})`).run(role, username, role);
       return result.changes ? reply(200, {}) : unchanged();
     }
-    if (path !== '/accounts/create' || !password) return reply(400, {});
+    if (path !== '/admin/accounts/create' || !password) return reply(400, {});
     const keySalt = salt();
     const hash = await derive(password, keySalt, 64);
     requireKey();
@@ -120,7 +120,7 @@ export class Accounts {
 
 export function accountRoutes(accounts: Accounts): Route[] {
   return [{
-    method: 'POST', path: /^\/(?:login|logout|accounts\/(?:create|remove|role|password))$/,
+    method: 'POST', path: /^\/(?:login|logout|accounts\/password|admin\/accounts\/(?:create|remove|role))$/,
     handle({ req, withJson, requireKey, reply }, [path]) {
       const session = req.headers['x-atlas-session'];
       if (path === '/logout') {

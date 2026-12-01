@@ -1,0 +1,22 @@
+{
+  "type": "object",
+  "required": ["area", "progress"],
+  "additionalProperties": false,
+  "properties": {
+    "area": { "$ref": "urn:atlas:operating-area-response#/properties/area" },
+    "progress": {
+      "type": "object",
+      "required": ["percent", "done", "failed", "total"],
+      "additionalProperties": false,
+      "properties": {
+        "percent": { "type": "number", "minimum": 0, "maximum": 100 },
+        "done": { "$ref": "#/definitions/tileCount" },
+        "failed": { "$ref": "#/definitions/tileCount" },
+        "total": { "$ref": "#/definitions/tileCount" }
+      }
+    }
+  },
+  "definitions": {
+    "tileCount": { "type": "integer", "minimum": 0 }
+  }
+}
