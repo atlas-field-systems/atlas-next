@@ -38,6 +38,10 @@ The download has vector tiles and terrain for zoom levels 0 through 6,
 plus the map style, fonts, sprites, and EGM2008 geoid grid.
 If the download fails, check the Run's `diagnostic.log` and restart Core to retry.
 
+Core also caches tiles requested by viewers across Runs. Set `mapCacheBytes`
+in `data/settings.json` and restart Core to change the tile cache budget.
+The default is 20 GB. The world layer is stored separately.
+
 To provision a Core that cannot reach the internet:
 
 1. Start Core on a machine with internet access. Wait for `data/map/world` to appear in its Core installation directory.
