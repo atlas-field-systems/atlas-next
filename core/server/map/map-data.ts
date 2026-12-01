@@ -3,6 +3,7 @@ import { open } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import type { Context, Route } from '../http/routing.ts';
+import { mapHeights } from './heights.ts';
 import { tileCache } from './tile-cache.ts';
 import { overzoomTile } from './tile-fallback.ts';
 import { tileSource } from './tile-source.ts';
@@ -128,7 +129,9 @@ export function mapData(dataDir: string, sources: MapDataSources | undefined, di
     }
   }
 
+  const heights = mapHeights(world, tileMaxZoom.terrain, (z, x, y) => lookupTile('terrain', z, x, y));
   const routes: Route[] = [
+    heights.route,
     { method: 'GET', path: /^\/map\/style\.json(?:\?.*)?$/,
       handle: async context => {
         const style = await readMapFile(join(world, 'style.json'));
@@ -161,6 +164,7 @@ export function mapData(dataDir: string, sources: MapDataSources | undefined, di
   return {
     lookupTile,
     routes,
+    lookupHeights: heights.lookupHeights,
     start() {
       if (sources === false) return;
       void installWorldLayer(world, sources, controller.signal).catch(error => {

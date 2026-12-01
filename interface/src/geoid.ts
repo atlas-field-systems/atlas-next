@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import type { GeoTIFFImage } from 'geotiff';
+import { coreHeaders, coreUrl, readSession } from './auth';
 
-const gridUrl = 'https://cdn.proj.org/us_nga_egm08_25.tif';
+const gridPath = '/map/geoid/egm2008.tif';
 const columns = 8640;
 const rows = 4321;
 type Sample = { longitude: number; latitude: number };
@@ -20,7 +21,9 @@ function cellAt({ longitude, latitude }: Sample): Cell {
 
 function grid() {
   image ??= import('geotiff').then(async ({ fromUrl }) => {
-    const grid = await (await fromUrl(gridUrl)).getImage();
+    const tiff = await fromUrl(coreUrl(gridPath).href, { headers: Object.fromEntries(coreHeaders(readSession())) },
+      AbortSignal.timeout(15_000));
+    const grid = await tiff.getImage();
     if (grid.getWidth() !== columns || grid.getHeight() !== rows || grid.pixelIsArea() ||
       grid.getOrigin()[0] !== -180 || grid.getOrigin()[1] !== 90) throw new Error('Unexpected EGM2008 grid');
     return grid;

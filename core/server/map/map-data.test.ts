@@ -8,6 +8,7 @@ import test, { type TestContext } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import { gzipSync } from 'node:zlib';
 import { protocolVersion } from '@atlas/protocol';
+import sharp from 'sharp';
 import { create } from 'tar';
 import { createTestDirectory, isRecord, parseJson, startTestCore } from '../testing/harness.ts';
 
@@ -307,4 +308,34 @@ test('Core keeps a stale tile when refresh fails and replaces it after a success
   assert.deepEqual((await tile()).body, newTile);
   server.setOnline(false);
   assert.deepEqual((await tile()).body, newTile);
+});
+
+test('Heights read cached terrain offline at the resolution Core holds', async t => {
+  const dataDir = await createTestDirectory('atlas-cache-heights-');
+  const geoid = join(dataDir, 'map', 'world', 'geoid');
+  await mkdir(geoid, { recursive: true });
+  await writeFile(join(geoid, 'egm2008.tif'), await readFile(new URL('./fixtures/test-geoid.tif', import.meta.url)));
+  const terrain = await sharp({ create: { width: 512, height: 512, channels: 3, background: { r: 131, g: 232, b: 0 } } })
+    .webp({ lossless: true }).toBuffer();
+  const server = await upstream(t, terrain, terrain);
+  server.assets.set('/terrain/7/64/63.webp', terrain);
+  const core = await startTestCore(t, dataDir, [], undefined, { mapDataSources: server.sources });
+  const point = { latitude: 1 / 48, longitude: 1 / 48 };
+  const heights = () => core.client().send('/map/heights', { points: [point] });
+  assert.deepEqual(await heights(), { status: 200, body: { heights: [] } });
+  assert.deepEqual(server.requests, []);
+
+  assert.deepEqual((await mapRequest(core, '/map/tiles/terrain/7/64/63.webp')).body, terrain);
+  server.setOnline(false);
+  assert.equal((await mapRequest(core, '/map/tiles/terrain/8/128/127.webp')).status, 200);
+  const count = server.requests.length;
+  const { status, body } = await heights();
+  assert.equal(status, 200);
+  assert.ok(isRecord(body) && Array.isArray(body.heights));
+  const samples: unknown[] = body.heights;
+  const [sample] = samples;
+  assert.ok(isRecord(sample) && typeof sample.resolution === 'number');
+  assert.deepEqual({ ...sample, resolution: Math.round(sample.resolution) },
+    { ...point, height: 1032, source: 'Mapterhorn', resolution: 611 });
+  assert.equal(server.requests.length, count);
 });
