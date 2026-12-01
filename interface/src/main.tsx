@@ -67,8 +67,12 @@ function AuthGate() {
 if (root) {
   const app = createRoot(root);
   const mobileBrowser = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  const multiTouch = navigator.maxTouchPoints > 1;
+  const iPadDesktopMode = multiTouch && /Macintosh/.test(navigator.userAgent);
+  // Chrome on Android uses a Linux user agent in desktop mode and still exposes the Contact Picker.
+  const androidDesktopMode = multiTouch && /Linux/.test(navigator.userAgent) && 'contacts' in navigator;
   const touchOnly = matchMedia('(any-pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches;
-  if (mobileBrowser || touchOnly) {
+  if (mobileBrowser || iPadDesktopMode || androidDesktopMode || touchOnly) {
     app.render(<main className="login-shell"><h1>Open Atlas on a laptop</h1></main>);
   } else {
     if (location.pathname === '/') history.replaceState(null, '', '/map' + location.search + location.hash);
