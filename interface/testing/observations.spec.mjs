@@ -56,13 +56,10 @@ try {
     await page.getByRole('tooltip').getByText(label, { exact: true }).waitFor();
   }
 
-  // A distant point along the bearing becomes clickable when its guide expands.
+  // Core's ground area for an open-ended bearing selects it along its whole length.
   await centerAt(-72.99963, 41.99534);
   await canvas.click();
-  assert.equal(await wind.getAttribute('aria-pressed'), 'false');
-  await wind.click();
-  await canvas.click();
-  assert.equal(await wind.getAttribute('aria-pressed'), 'true');
+  await wind.and(page.locator('[aria-pressed="true"]')).waitFor();
   await wind.click();
 
   assert.equal(await reports.getByRole('listitem').count(), 10);
