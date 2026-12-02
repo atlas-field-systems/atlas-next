@@ -37,5 +37,6 @@ Judgement calls a reviewer applies to a diff. Mechanical rules live in `npm run 
 
 - Keep abstractions proportional: one caller rarely earns a wrapper, and duplicated logic in one change earns a shared helper.
 - Once a change works, make the implementation as simple as the required behavior and invariants allow. Delete unreachable code, duplicated logic, and code whose work is already done elsewhere. Verify through the affected entry points that the reduced implementation preserves the working version's required behavior and invariants.
+- A fallback path (offline, missing or failed data) gives the decided fallback for every input the normal path accepts. Check it against the owning decision, not only the inputs its tests use.
 - Build for low bandwidth only in the edge layer (ADR-0018).
 - Comments explain intent or non-obvious behavior, and change with the code.
