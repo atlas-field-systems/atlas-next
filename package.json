@@ -14,7 +14,8 @@
   "scripts": {
     "check": "npm run check:node && npm run check:python",
     "check:node": "tsc --noEmit && npm run build -w interface && eslint . && node scripts/check-text.mjs && sh scripts/test-node.sh",
-    "check:python": "sh scripts/check-python.sh"
+    "check:python": "sh scripts/check-python.sh",
+    "check:browser": "bash interface/testing/run-browser-suite.sh"
   },
   "devDependencies": {
     "@types/node": "^24.19.4",

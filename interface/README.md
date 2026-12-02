@@ -10,7 +10,13 @@ Open `/map` for the map. In a closed Run, `/map` redirects to `/login` and retur
 
 To use a running Open Core, set `ATLAS_CORE_URL` to its HTTPS origin and `ATLAS_CORE_CA` to the PEM certificate for a private CA or self-signed development certificate. Run `npm run dev -w interface` and open `/map`. The development server proxies the Picture stream to Core.
 
-To run the browser suite with Chrome installed, start a fresh demo and set `ATLAS_INTERFACE_URL` to its URL. Run `npm run test:browser -w interface`. The suite creates Tasks and Geo features in that demo and starts isolated Core instances for additional workflows. It prints the artifact directory with the JUnit report and rerun instructions. Set `ATLAS_TEST_ARTIFACT_DIR` to choose the directory.
+To run the browser suite with Chrome installed, run `npm run check:browser` from the repository root. It starts a fresh demo on port 4173, waits for the map, and runs the suite against it, as CI does. The suite creates Tasks and Geo features in that demo, so each run needs a fresh one. It also starts isolated Core instances for additional workflows. It prints the artifact directory with the demo log, the JUnit report, and rerun instructions. Set `ATLAS_TEST_ARTIFACT_DIR` to choose the directory. To rerun one spec against a demo you already started, set `ATLAS_INTERFACE_URL` to its URL and run `node --test interface/testing/<file>.spec.mjs`.
+
+To read what Core serves through a running demo, send the Protocol version header, for example:
+
+```sh
+curl -H "Atlas-Protocol-Version: $(node --input-type=module -e "import { protocolVersion } from './protocol/index.ts'; console.log(protocolVersion)")" http://127.0.0.1:4173/picture
+```
 
 ## Hosting
 
