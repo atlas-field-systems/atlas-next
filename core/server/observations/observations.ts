@@ -1,9 +1,11 @@
 import type { Route } from '../http/routing.ts';
 import { randomUUID } from 'node:crypto';
-import { isObservation, validationErrors, type ObservationIndexFields } from '@atlas/protocol';
+import { isObservation, isObservationArea, validationErrors, type ObservationArea, type ObservationIndexFields } from '@atlas/protocol';
+import { computeObservationArea } from './area.ts';
+import type { HeightLookup } from './area-geometry.ts';
 
 type Maker = { assetId: string; pluginId?: never } | { pluginId: string; assetId?: never };
-type Observation = Readonly<Maker & { observationId: string; payload: ObservationIndexFields }>;
+type Observation = Readonly<Maker & { observationId: string; payload: ObservationIndexFields; area?: ObservationArea }>;
 
 export class Observations {
   private readonly stored = new Map<string, Observation>();
@@ -31,14 +33,24 @@ export class Observations {
   };
 
   private readonly append: (event: object) => void;
+  private readonly lookupHeights: HeightLookup;
 
-  constructor(append: (event: object) => void) { this.append = append; }
+  constructor(append: (event: object) => void, lookupHeights: HeightLookup) {
+    this.append = append;
+    this.lookupHeights = lookupHeights;
+  }
 
-  record(maker: Maker, payload: unknown) {
+  async record(maker: Maker, payload: unknown, reauthorize: () => void) {
     if (!isObservation(payload)) return { status: 400, body: { reasons: validationErrors(isObservation) } };
 
-    const observation = { ...maker, payload, observationId: randomUUID() };
-    this.append({ type: 'report', kind: 'observation', ...observation });
+    // Compute the derived ground area once on ingest (D307) before appending the raw event.
+    const computed = await computeObservationArea(payload.measurement, this.lookupHeights);
+    const area = computed && isObservationArea(computed) ? computed : undefined;
+    reauthorize();
+
+    const observationId = randomUUID();
+    this.append({ type: 'report', kind: 'observation', ...maker, payload, observationId });
+    const observation: Observation = area ? { ...maker, payload, observationId, area } : { ...maker, payload, observationId };
     this.stored.set(observation.observationId, observation);
     const key = payload.threadId === undefined ? observation.observationId :
       JSON.stringify([maker.assetId, maker.pluginId, payload.threadId]);

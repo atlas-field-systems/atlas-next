@@ -26,13 +26,13 @@ export function pluginRoutes(observations: Observations) {
     }
   }, {
     method: 'POST', path: /^\/plugins\/observations$/,
-    handle({ req, reply, withJson }) {
+    handle({ req, reply, requireKey, withJson }) {
       const header = req.headers['atlas-plugin-id'];
       if (header === undefined) return reply(403, { error: 'Atlas-Plugin-Id required' });
       const pluginId = identify(header);
       if (!pluginId) return reply(404, { error: 'Unknown Plugin' });
-      return withJson(payload => {
-        const result = observations.record({ pluginId }, payload);
+      return withJson(async payload => {
+        const result = await observations.record({ pluginId }, payload, requireKey);
         reply(result.status, result.body);
       });
     }
