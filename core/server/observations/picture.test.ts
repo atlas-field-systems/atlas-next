@@ -2,15 +2,17 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { isRecord, startTestCore } from '../testing/harness.ts';
 import { pointObservation } from '../testing/point-observation.ts';
+import { stripObservationArea as stripArea } from './testing.ts';
 
 function assertObservations(actual: unknown, expected: { observationId: string }[]) {
   assert.ok(Array.isArray(actual));
   assert.equal(actual.length, expected.length);
   const byId = new Map(expected.map(record => [record.observationId, record]));
   for (const row of actual) {
-    assert.ok(isRecord(row) && typeof row.observationId === 'string');
-    assert.deepEqual(row, byId.get(row.observationId));
-    byId.delete(row.observationId);
+    const rest = stripArea(row);
+    assert.ok(typeof rest.observationId === 'string');
+    assert.deepEqual(rest, byId.get(rest.observationId));
+    byId.delete(rest.observationId);
   }
 }
 
@@ -41,16 +43,22 @@ test('the shared picture keeps the newest observed time per maker and thread', {
   assertObservations(initial.observations, [fromAsset, first]);
 
   const winner = await report({ ...payload, observedAt: '2026-11-29T14:03:27.126Z' });
-  assert.deepEqual(await stream.next(), {
-    type: 'pictureChange', changed: { observations: [winner] }, removed: { observations: [first.observationId] },
-  });
+  const winFrame = await stream.next();
+  assert.equal(winFrame.type, 'pictureChange');
+  assert.ok(isRecord(winFrame.changed) && Array.isArray(winFrame.changed.observations));
+  assert.deepEqual(winFrame.changed.observations.map(stripArea), [winner]);
+  assert.deepEqual(winFrame.removed, { observations: [first.observationId] });
   const older = await report(payload);
   const tied = await report(winner.payload);
   const otherThread = await report({ ...payload, threadId: 'two' });
   const unthreaded = [await report(pointObservation), await report(pointObservation)];
   // Reading through a later write also checks that the older and tied writes emitted no change.
   for (const record of [otherThread, ...unthreaded]) {
-    assert.deepEqual(await stream.next(), { type: 'pictureChange', changed: { observations: [record] }, removed: {} });
+    const frame = await stream.next();
+    assert.equal(frame.type, 'pictureChange');
+    assert.ok(isRecord(frame.changed) && Array.isArray(frame.changed.observations));
+    assert.deepEqual(frame.changed.observations.map(stripArea), [record]);
+    assert.deepEqual(frame.removed, {});
   }
 
   const visible = [fromAsset, winner, otherThread, ...unthreaded];
@@ -70,5 +78,5 @@ test('the shared picture keeps the newest observed time per maker and thread', {
   assert.deepEqual(events.filter(event => event.kind === 'observation').map(({ cursor, ...record }) => record),
     all.map(record => ({ type: 'report', kind: 'observation', ...record })));
   assert.deepEqual((await core.commandInterface.send('/observations')).body, all.map(record => record.observationId));
-  assert.deepEqual((await core.commandInterface.send('/observations/' + older.observationId)).body, older);
+  assert.deepEqual(stripArea((await core.commandInterface.send('/observations/' + older.observationId)).body), older);
 });

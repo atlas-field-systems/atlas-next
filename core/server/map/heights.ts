@@ -53,11 +53,18 @@ export function mapHeights(world: string, maxZoom: number, readTile: ReadTerrain
     await withLocalGeoTiff(join(world, 'geoid', 'egm2008.tif'), async tiff => {
       const grid = await tiff.getImage();
       validateGeoidGrid(grid);
+      const geoidCorners = new Map<string, Awaited<ReturnType<typeof readGeoidCorners>>>();
       for (const [index, sample] of terrain.entries()) {
         if (!sample) continue;
         const point = points[index];
         const cell = geoidCell(point);
-        const undulation = sampleGeoid(cell, await readGeoidCorners(grid, cell));
+        const key = `${cell.column}/${cell.row}`;
+        let corners = geoidCorners.get(key);
+        if (!corners) {
+          corners = await readGeoidCorners(grid, cell);
+          geoidCorners.set(key, corners);
+        }
+        const undulation = sampleGeoid(cell, corners);
         // Ellipsoid height equals orthometric height plus geoid undulation. Mapterhorn mixes
         // national height references; Core treats it as EGM2008 like its Copernicus base (D302).
         if (Number.isFinite(undulation)) heights[index] = {

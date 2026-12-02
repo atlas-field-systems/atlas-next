@@ -1,6 +1,6 @@
 import { geoRows, type GeoFeature } from './geo-features';
 import { useEffect, useState } from 'react';
-import { isCameraReport, isObservation, type CameraReport } from '../../protocol/index';
+import { isCameraReport, isObservation, isObservationArea, type CameraReport, type ObservationArea } from '../../protocol/index';
 import { queueRows, taskRows, type TaskQueue, type TaskRow } from './task-picture';
 import { coreFetch, redirectToLogin } from './auth';
 export type { TaskQueue, TaskRow } from './task-picture';
@@ -90,6 +90,7 @@ export interface Observation {
   observationId: string;
   assetId?: string;
   pluginId?: string;
+  area?: ObservationArea;
   payload: {
     observedAt: string; detectedKind: string; sensor: string; measurement: Measurement;
     description?: string; objectId?: string; threadId?: string; confidence?: number;
@@ -109,7 +110,8 @@ export function feedKey(row: Observation) {
 export function observationRows(value: unknown): Observation[] {
   if (!Array.isArray(value) || !value.every((row: unknown): row is Observation =>
     record(row) && typeof row.observationId === 'string' &&
-    (typeof row.assetId === 'string' || typeof row.pluginId === 'string') && isObservation(row.payload)
+    (typeof row.assetId === 'string' || typeof row.pluginId === 'string') && isObservation(row.payload) &&
+    (row.area === undefined || isObservationArea(row.area))
   )) throw new Error('Invalid Observation in Picture');
   return value;
 }
