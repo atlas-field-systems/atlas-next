@@ -325,6 +325,9 @@ hold the durable results; this log points to them.
 | D315 | 2026-12-02 | May a Fieldlink codec round Observation area corners to within 8 cm, keeping their order? | (Owner) Yes | #110 |
 | D316 | 2026-12-02 | How large may the codec's built-in tables (such as a text model) be? | (Owner) No practical limit. Assets and gateways run on relatively modern hardware; size is not expected to limit the design | #110 |
 | D317 | 2026-12-02 | Should Observation descriptions and failure reasons have a length cap so they fit one Fieldlink packet? | (Owner) No cap for now. Operators keep notes short; notes over about 80 characters may take 2 to 3 packets. Revisit if needed | #110 |
+| D318 | 2026-12-02 | How does Core keep short IDs (D312) and thread counters (D313) from ever being reused? | (Owner) One counter per ID kind that never repeats, across runs and restarts. Core saves the counter before it issues an ID; restoring an old database moves the counter forward, never back. Assets save their thread counter across reboots. Core's API accepts short IDs. Protocol change still to be specified | #110 |
+| D319 | 2026-12-02 | What does a Fieldlink codec do when rounding area corners (D315) would break the shape, such as folding a thin area flat so Core cannot compute it? | (Owner) Round, then check: the encoder runs Core's own area calculation on the rounded corners and sends exact corners only for that record if the shape broke. Areas are not kept exact by category | #110 |
+| D320 | 2026-12-02 | How do both ends of a Fieldlink agree on the exact text model, tokenizer, prompt and integer math? | (Owner) One fixed codec profile. The Asset sends the profile's fingerprint once at registration and the gateway refuses a mismatch. No per-record profile byte or checksum; changing the profile is an upgrade of both ends together | #110 |
 
 ## Open questions
 
