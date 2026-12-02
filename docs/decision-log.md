@@ -317,6 +317,7 @@ hold the durable results; this log points to them.
 | D307 | 2026-12-01 | When does Core compute an Observation's ground area? | (Owner) Once on ingest only. Core does not recompute areas if finer terrain arrives later | #115 |
 | D308 | 2026-12-01 | What does Core do for an Observation's ground area when terrain is unavailable? | (Owner) Fall back to a flat-ground area without terrain clipping | #115 |
 | D309 | 2026-12-01 | Does Core's Observation ground area include observer horizontal position error? | (Owner) Yes (D242). Supersedes D257's stopgap omission in the Command Interface | #115 |
+| D310 | 2026-12-02 | Does Protocol validation reject Observation ground area rings that revisit a vertex? | (Owner) No. The Protocol stays as is; Core's exhaustive grid test keeps Core's own rings simple | #134 |
 
 ## Open questions
 

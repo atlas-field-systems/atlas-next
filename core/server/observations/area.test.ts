@@ -190,3 +190,30 @@ test('terrain cells touching only at a corner become separate simple rings', () 
     }
   }
 });
+
+test('every 4 by 4 terrain grid traces to simple rings covering exactly its cells', () => {
+  const projection = localProjection(0, 0);
+  const inside = (x: number, y: number, ring: number[][]) => {
+    let crossings = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const [xi, yi] = ring[i], [xj, yj] = ring[j];
+      if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) crossings = !crossings;
+    }
+    return crossings;
+  };
+  for (let mask = 1; mask < 1 << 16; mask++) {
+    const cells = Array.from({ length: 16 }, (_, index) => ({ x: index % 4, y: Math.floor(index / 4), active: (mask & 1 << index) !== 0 }));
+    const area = extractGridPolygons(new Set(cells.filter(cell => cell.active).map(({ x, y }) => `${x},${y}`)), 0, 0, 1, 1, projection);
+    assert.ok(area);
+    const polygons = (area.type === 'MultiPolygon' ? area.coordinates : [area.coordinates])
+      .map(polygon => polygon.map(ring => ring.map(([longitude, latitude]) => projection.toLocal(latitude, longitude))));
+    for (const ring of polygons.flat()) {
+      assert.equal(new Set(ring.slice(0, -1).map(String)).size, ring.length - 1, mask.toString(2));
+    }
+    for (const { x, y, active } of cells) {
+      const covering = polygons.filter(([outer, ...holes]) =>
+        inside(x + 0.5, y + 0.5, outer) && !holes.some(hole => inside(x + 0.5, y + 0.5, hole)));
+      assert.equal(covering.length, active ? 1 : 0, mask.toString(2));
+    }
+  }
+});
