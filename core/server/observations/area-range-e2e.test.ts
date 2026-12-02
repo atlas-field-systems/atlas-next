@@ -46,8 +46,14 @@ for (const terrain of [true, false]) {
         assert.deepEqual(fetched, { ...record, area: fetched.area });
         if (measurement === range) {
           assert.equal(fetched.area.coordinates.length, 2);
-          const easternEdge = Math.max(...fetched.area.coordinates[0].map(([lon]) => lon));
-          assert.ok(terrain ? easternEdge > 0.028 : easternEdge < 0.028);
+          const [outer, hole] = fetched.area.coordinates;
+          const easternEdge = Math.max(...outer.map(([lon]) => lon));
+          if (terrain) assert.ok(easternEdge > 0.028);
+          else {
+            // Offline ground lies between the zero plane (hole) and the observer (outer).
+            assert.ok(easternEdge > 0.03);
+            assert.ok(Math.max(...hole.map(([lon]) => lon)) < 0.027);
+          }
         }
       }
       served.push(fetched);

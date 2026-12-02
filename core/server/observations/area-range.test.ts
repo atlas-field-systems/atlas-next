@@ -73,7 +73,18 @@ test('bearing-range checks elevation against terrain with observer altitude and 
 });
 
 test('offline heights and failed lookups fall back to polygons without terrain clipping', async () => {
-  assert.deepEqual(await polygon(range, offline), await polygon(range, flat(0)));
+  // Offline ground may lie anywhere from the zero plane up to the observer.
+  const [offlineOuter, offlineHole] = await polygon(range, offline);
+  const [, zeroPlaneHole] = await polygon(range, flat(0));
+  assert.deepEqual(offlineHole, zeroPlaneHole);
+  assert.ok(bounds(offlineOuter).east > 1000 && bounds(offlineOuter).east < 1060);
+  // A short range from a high observer still has an offline area.
+  assert.equal((await computeObservationArea({ ...range, range: { value: 100, error: 5 } }, offline))?.type, 'Polygon');
+  // Below the zero plane, ground 30 m under the observer puts a 50 m range 40 m away.
+  const [, lowHole] = await polygon({
+    ...range, observer: { ...observer, altitude: { value: -100, error: 0 } }, range: { value: 50, error: 2 },
+  }, offline);
+  assert.ok(!lowHole || bounds(lowHole).west > -40);
   const upward = { ...bearingRange, elevation: { value: 20, error: 3 } };
   assert.equal(await computeObservationArea(upward, flat(0)), undefined);
   const [sector] = await polygon(upward, async () => { throw new Error('offline'); });

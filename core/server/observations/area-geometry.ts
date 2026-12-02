@@ -201,6 +201,25 @@ function simplifyGridLoop(loop: readonly [number, number][]): [number, number][]
   return kept;
 }
 
+// Empty cells touching only at a corner make a hole loop that revisits that corner.
+// Split it into simple rings so no served ring touches itself.
+function splitAtRepeatedVertices(loop: readonly [number, number][]): [number, number][][] {
+  const rings: [number, number][][] = [];
+  const path: [number, number][] = [];
+  const seen = new Map<string, number>();
+  for (const point of loop) {
+    const at = seen.get(String(point));
+    if (at !== undefined) {
+      const ring = path.splice(at);
+      for (const visited of ring) seen.delete(String(visited));
+      rings.push([...ring, point]);
+    }
+    seen.set(String(point), path.length);
+    path.push(point);
+  }
+  return rings;
+}
+
 export function extractGridPolygons(
   active: ReadonlySet<string>,
   minX: number,
@@ -246,10 +265,10 @@ export function extractGridPolygons(
       if (nextKey === startKey) break;
       const candidates = edgesByStart.get(nextKey);
       if (!candidates || candidates.length === 0) break;
-      // On degree-4 touch vertices, turn right (dir - 1) to keep loops non-crossing.
+      // On degree-4 touch vertices, turn left so corner-touching cells stay separate.
       let pick = 0;
       if (candidates.length > 1) {
-        const preferred = (current.dir + 3) % 4;
+        const preferred = (current.dir + 1) % 4;
         const idx = candidates.findIndex(edge => edge.dir === preferred);
         if (idx >= 0) pick = idx;
       }
@@ -257,9 +276,11 @@ export function extractGridPolygons(
       if (candidates.length === 0) edgesByStart.delete(nextKey);
     }
 
-    const simplified = simplifyGridLoop(gridLoop);
-    if (simplified.length >= 4) {
-      loops.push(simplified.map(([gx, gy]) => [minX + gx * dx, minY + gy * dy]));
+    for (const ring of splitAtRepeatedVertices(gridLoop)) {
+      const simplified = simplifyGridLoop(ring);
+      if (simplified.length >= 4) {
+        loops.push(simplified.map(([gx, gy]) => [minX + gx * dx, minY + gy * dy]));
+      }
     }
   }
 
@@ -273,7 +294,11 @@ export function extractGridPolygons(
   if (outers.length === 0) return undefined;
 
   for (const hole of holes) {
-    const [hx, hy] = hole[0];
+    // A hole vertex can touch its outer ring at a corner. Edges are never shared,
+    // so an edge midpoint is strictly inside the owner.
+    const [[ax, ay], [bx, by]] = hole;
+    const hx = (ax + bx) / 2;
+    const hy = (ay + by) / 2;
     let owner: (typeof outers)[number] | undefined;
     for (const candidate of outers) {
       if (pointInRing(hx, hy, candidate.ring) && (!owner || candidate.area < owner.area)) {

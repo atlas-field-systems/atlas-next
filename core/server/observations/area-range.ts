@@ -96,9 +96,10 @@ export async function computeRangeArea(measurement: RangeMeasurement, lookupHeig
   });
   const heights = await safeLookupHeights(vertices, lookupHeights);
   const offline = heights.every(height => height === undefined);
-  // Without a terrain datum use the WGS84 zero plane for height-based range,
-  // or the reported elevation projection when the angle is known.
-  const flat = bearing?.elevation ? [projected] : atHeight(0, 0);
+  // Without terrain, ground may lie anywhere from the WGS84 zero plane up to the
+  // observer, so a short range from a high observer still has a flat-ground area (D308).
+  // Use the reported elevation projection when the angle is known.
+  const flat = bearing?.elevation ? [projected] : atHeight(Math.min(0, observer.altitude.value), Math.max(0, observer.altitude.value));
   const active = new Set<string>();
 
   for (let index = 0; index < GRID_STEPS ** 2; index++) {

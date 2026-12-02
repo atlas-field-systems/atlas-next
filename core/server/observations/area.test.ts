@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { validate, type ObservationArea, type ObservationMeasurement } from '@atlas/protocol';
 import { computeObservationArea, type HeightLookup } from './area.ts';
+import { extractGridPolygons, localProjection } from './area-geometry.ts';
 
 const flat = (height: number): HeightLookup => async points =>
   points.map(() => ({ height }));
@@ -169,4 +170,23 @@ test('Point with a narrow 4 m altitude band on a 10% slope preserves the strip',
   };
   const area = assertValidArea(await computeObservationArea(point, tenPercentSlope));
   assert.equal(area.type, 'Polygon');
+});
+
+test('terrain cells touching only at a corner become separate simple rings', () => {
+  const grid = (rows: string[]) => new Set(rows.flatMap((row, y) =>
+    [...row].flatMap((cell, x) => cell === '#' ? [`${x},${y}`] : [])));
+  for (const [rows, parts, holes] of [
+    [['#.', '.#'], 2, 0], [['#.#', '.#.', '#.#'], 5, 0], [['.#.', '#.#', '.#.'], 4, 0],
+    [['####', '#.##', '##.#', '####'], 1, 2], [['###', '#.#', '##.'], 1, 1],
+  ] as const) {
+    const area = extractGridPolygons(grid([...rows]), 0, 0, 1, 1, localProjection(0, 0));
+    assert.ok(area);
+    assert.equal(area.type === 'MultiPolygon' ? area.coordinates.length : 1, parts, rows.join('/'));
+    const polygons = area.type === 'MultiPolygon' ? area.coordinates : [area.coordinates];
+    assert.equal(polygons.flatMap(polygon => polygon.slice(1)).length, holes, rows.join('/'));
+    assert.deepEqual(validate('observationArea', area), []);
+    for (const ring of polygons.flat()) {
+      assert.equal(new Set(ring.slice(0, -1).map(String)).size, ring.length - 1, rows.join('/'));
+    }
+  }
 });
