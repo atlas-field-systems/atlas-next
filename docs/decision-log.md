@@ -318,6 +318,13 @@ hold the durable results; this log points to them.
 | D308 | 2026-12-01 | What does Core do for an Observation's ground area when terrain is unavailable? | (Owner) Fall back to a flat-ground area without terrain clipping | #115 |
 | D309 | 2026-12-01 | Does Core's Observation ground area include observer horizontal position error? | (Owner) Yes (D242). Supersedes D257's stopgap omission in the Command Interface | #115 |
 | D310 | 2026-12-02 | Does Protocol validation reject Observation ground area rings that revisit a vertex? | (Owner) No. The Protocol stays as is; Core's exhaustive grid test keeps Core's own rings simple | #134 |
+| D311 | 2026-12-02 | May a Fieldlink codec send Observation values rounded to their own stated error (bounds rounded up, at most 1.2x larger, always containing the original)? | (Owner) Yes, for the shared codec research. Not yet a Protocol contract | #110 |
+| D312 | 2026-12-02 | Should Core issue every Atlas ID, shorter than UUIDs (Q211)? | (Owner) Core issues short IDs for its own IDs only (Task, Asset, Object): anything that needs Core to be useful. IDs an Asset starts itself, such as Observation thread IDs, stay Asset-chosen so an Asset out of contact keeps working. Make IDs smaller. Protocol change still to be specified | #110 |
+| D313 | 2026-12-02 | Should Observation thread IDs get smaller while the maker still chooses them? | (Owner) Yes. A thread ID is the maker's short Core-issued ID plus a number the maker counts up itself, so no two makers collide and an Asset out of contact can still start threads. Proposed Protocol change, still to be specified | #110 |
+| D314 | 2026-12-02 | May a Fieldlink codec round Observation ellipse orientation by up to 0.125 degrees when the decoded ellipse still contains the original? | (Owner) Yes, same rule as D311 | #110 |
+| D315 | 2026-12-02 | May a Fieldlink codec round Observation area corners to within 8 cm, keeping their order? | (Owner) Yes | #110 |
+| D316 | 2026-12-02 | How large may the codec's built-in tables (such as a text model) be? | (Owner) No practical limit. Assets and gateways run on relatively modern hardware; size is not expected to limit the design | #110 |
+| D317 | 2026-12-02 | Should Observation descriptions and failure reasons have a length cap so they fit one Fieldlink packet? | (Owner) No cap for now. Operators keep notes short; notes over about 80 characters may take 2 to 3 packets. Revisit if needed | #110 |
 
 ## Open questions
 

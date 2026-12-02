@@ -1,0 +1,6 @@
+.check/
+.training/
+.work/
+results.json
+
+.models/

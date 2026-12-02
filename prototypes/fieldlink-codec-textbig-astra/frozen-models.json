@@ -1,0 +1,23 @@
+[
+  {
+    "name": "stories",
+    "params": 260032,
+    "frozen": 300812,
+    "tokenizer": 7645,
+    "sha256": "097550bc47777826e34ff4e84b6f731b9bf3a6e87d1accb39d2e56b22e18b805"
+  },
+  {
+    "name": "135M",
+    "params": 134515008,
+    "frozen": 135492396,
+    "tokenizer": 2104556,
+    "sha256": "277d59eab4e3d789867e01fe51fe30a9fb44212f8261aa55ee50485e8adb8f85"
+  },
+  {
+    "name": "360M",
+    "params": 361821120,
+    "frozen": 363364140,
+    "tokenizer": 2104556,
+    "sha256": "f92ef1e2e7b24b34989b5e1b49c029e2e0170c7fbc79deeb2543b8d7e6cd75c2"
+  }
+]

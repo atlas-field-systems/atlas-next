@@ -1,0 +1,158 @@
+[description]
+Child waving from the picnic shelter.
+Two walkers on the boardwalk; one has a broken trekking pole.
+Blue jacket on the bench at Pont Neuf, nobody beside it.
+Wheelchair user waiting at the temporary crossing on Rte 6.
+Volunteer in orange vest is directing families to the dry entrance.
+Runner stopped at mile 4.
+Three cyclists resting in shade.
+Saw a headlamp at the hut window just after 06:10.
+One adult and a dog on the gravel bar. Water now covers the path back to shore.
+Family under the striped umbrella at jetty B.
+Walker signalled OK.
+Someone is waving a white towel from the roof of a garden shed near the bend; the adjacent house has a green door.
+Campers folding a blue tent at Lac Vert.
+Paddler on shore holding a red PFD.
+Survey crew at marker 12A.
+School bus at Birch Lane, rear wheels in standing water.
+Van reads “Fresh Bread” on the side.
+Ambulance waiting by the bollards.
+Yellow snowplow clearing the west car park.
+Farm trailer tilted into ditch on B403.
+Bicycle upside down at repair stand.
+Bus 78 is stopped just past the turn. A passenger is outside pointing toward the fallen tree across the near lane.
+Three parked cars at visitor lot, roofs clear of snow.
+E-bike beside bench no. 9.
+White hatchback towing an empty dinghy trailer.
+Delivery truck unable to turn at the Ferry St diversion.
+Red tractor at flooded ford.
+EV charging kiosk and one occupied bay.
+Minibus with accessible ramp extended at the hall.
+Pickup bed full of sandbags outside depot.
+Kayak against reeds.
+Ferry 'Mayfly' tied to berth 3.
+Two sails visible beyond the harbor wall; one is striped green.
+Empty skiff upside down on mudflat, bow facing the steps.
+Tour boat off Île aux Oiseaux.
+Orange life ring floating astern of the moored barge.
+Rowing eight stopped at the narrow bridge.
+Paddleboarder sitting down, paddle across knees.
+Canoe pair waved to shore team and continued upriver.
+Fisher has an engine cover open near Bell Buoy #2.
+Blue hull, no one on deck.
+Floating dock is loose at its upstream end and has swung against two small boats. Both boats still appear to be tied on.
+Inflatable raft half full of rainwater.
+Lifeboat crew helping a passenger onto the pontoon.
+Sailboat under tow past the slipway.
+Air ambulance on hospital pad.
+Hot air balloon over the fairground.
+Two gliders circling in the same thermal near White Peak.
+Windsock horizontal at strip 04.
+Light aircraft parked with chocks visible.
+Kite or small glider? Shape obscured by fog.
+Water bomber scooping at lake, recreation area already empty.
+Paraglider packing canopy near lower lift.
+Helicopter has landed on the cricket oval; the approach road beside the pavilion is clear for the ambulance.
+Floatplane taxiing toward dock.
+Yellow biplane over show ring.
+Survey drone on landing mat, props stopped.
+RF noise rises when pump 2 starts.
+Weather buoy heard again after 18 min.
+Trail beacon showing one bar in visitor center.
+FM broadcast audible behind the sensor chirp.
+Repeater ID reads VE3 on the display; last character unclear.
+Lake gauge sending duplicates every 30 s.
+Weak AIS report from the passenger ferry at East Quay.
+Rain station transmitting 0.0 mm.
+No signal from tags inside the metal shed, normal readings by the doorway.
+Receiver clock flashes 00:00.
+Telemetry at milepost 7 goes quiet while the gate motor runs, then resumes. The water level display itself keeps updating.
+Door counter reporting at 868 MHz.
+Relay enclosure wet around cable gland.
+Creek overtopped the footbridge.
+Trail sign points into floodwater at km 2.4.
+Fresh rockfall below switchback 5.
+Snow covers yellow route markers along the ridge.
+Loose gravel on ramp.
+Crevasse marker leaning downhill.
+Drain blocked by leaves at rue de l’Église.
+Brown plume downstream from construction fence.
+Wind has peeled the tarp off the temporary shelter; the folded end is lying across the step and could catch a boot.
+Ice sheen on shaded timber.
+Ruts deeper than the gauge at both entrances to the field.
+Tide line just below café steps.
+新橋: water is up to the bottom rail.
+High water mark at 0.85 m.
+Mud slide across the footpath beside the allotments.
+Small patch of standing water reflects like a second opening in the tunnel. The actual exit is the one on the left.
+[reason]
+Motor controller reported E17 during self-test.
+Wind gusts exceeded the approved survey limit.
+Battery too cold to begin charging.
+No GNSS fix after 90 s at the staging pad.
+Could not read the calibration sticker.
+Destination pin lies in a closed picnic area.
+Dock latch did not release.
+Camera lens fogged inside the housing.
+Water sensor disconnected.
+Crew requested a pause while visitors crossed.
+Encoder count unchanged with wheel turning.
+Home elevation missing from saved site file.
+Range reading unstable near polished metal.
+Map tile for East Fen missing.
+Service lid open.
+Return route is flooded at stepping stones. Crew could not verify the alternate bridge before the daylight window closed.
+Radio heartbeat absent for 12 s.
+Depth limit at berth 4.
+Landing mat folded in wind.
+Sample bottle rack already full.
+Wheel wrapped in fishing line.
+Survey permit expired at noon.
+IMU warmup timed out.
+Tag 7B was already checked in.
+Network clock jumped back 23 seconds.
+Vehicle is on charge.
+Low sun saturates the forward camera at this bend and the second pass had the same glare, so the operator ended the inspection.
+File name contains an unsupported character.
+GPS antenna cable loose.
+Overtemp on drive B.
+Unable to distinguish marker from snow.
+No clear landing spot at hut.
+Out of sterile filters.
+Battery pack not seated.
+Wind reading unavailable.
+Pump intake clogged with silt.
+Work order withdrawn by park staff.
+Wheel slipped on wet deck.
+Rain cover blocks the camera.
+Padlock still fitted at south gate.
+Boat crew asked us to hold for the ferry.
+Compass disagrees with handheld unit by 18°.
+Waiting for the accessible crossing to clear.
+No response from the sampler at Côte Sud.
+Task time window elapsed.
+Safety switch engaged.
+No space on SD card.
+Tether at length limit.
+Waypoint elevation is below the current lake surface.
+Left brake fails release test.
+Missing tide table for 03/11.
+Survey tile marked complete on earlier visit.
+Air quality alarm in pump house.
+Cannot confirm buoy number in the swell.
+Noisy voltage reading from pack 2.
+Two barcode labels on sample crate give different dates. The shift supervisor has requested a fresh label before pickup can proceed.
+Storage door frozen shut.
+Command cancelled by site lead.
+Unsupported camera preset HDR-4.
+泥 on optical window; cleaning requested.
+Outlet temperature 62 °C exceeds instrument range.
+Pressure transducer still zeroing.
+Stale position timestamp.
+Gap in the shoreline mesh near Pier C.
+Charge remaining insufficient for the whole route.
+Launch rail occupied by maintenance trolley.
+Moisture detected in USB-C port.
+Sensor ID not on today's manifest.
+Insufficient overhead clearance under the footbridge.
+No departure clearance from harbor desk.

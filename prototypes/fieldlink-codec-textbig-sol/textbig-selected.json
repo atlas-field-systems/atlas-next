@@ -1,0 +1,432 @@
+[
+  {
+    "budget": "128k",
+    "winner": {
+      "table": "128k",
+      "setting": "word context with repeat",
+      "ratios": [
+        0.42576826244883054,
+        0.330331699532657
+      ],
+      "mean": 0.3780499809907438
+    },
+    "scores": [
+      {
+        "table": "128k",
+        "setting": "word context with repeat",
+        "ratios": [
+          0.42576826244883054,
+          0.330331699532657
+        ],
+        "mean": 0.3780499809907438
+      },
+      {
+        "table": "128k",
+        "setting": "capped word context",
+        "ratios": [
+          0.42576826244883054,
+          0.330331699532657
+        ],
+        "mean": 0.3780499809907438
+      },
+      {
+        "table": "128k-char",
+        "setting": "interpolated with repeat",
+        "ratios": [
+          0.42576826244883054,
+          0.330331699532657
+        ],
+        "mean": 0.3780499809907438
+      },
+      {
+        "table": "128k-char",
+        "setting": "character with less backoff",
+        "ratios": [
+          0.4262295081967213,
+          0.33055967172005013
+        ],
+        "mean": 0.3783945899583857
+      },
+      {
+        "table": "128k-char",
+        "setting": "character with more backoff",
+        "ratios": [
+          0.42596044817711837,
+          0.3310644672778493
+        ],
+        "mean": 0.3785124577274838
+      },
+      {
+        "table": "128k",
+        "setting": "soft word context",
+        "ratios": [
+          0.42745949685776335,
+          0.33140642555893896
+        ],
+        "mean": 0.3794329612083511
+      },
+      {
+        "table": "128k",
+        "setting": "smaller word contribution",
+        "ratios": [
+          0.4277285568773663,
+          0.3312110208268877
+        ],
+        "mean": 0.379469788852127
+      },
+      {
+        "table": "128k-char",
+        "setting": "interpolated",
+        "ratios": [
+          0.4277285568773663,
+          0.3312110208268877
+        ],
+        "mean": 0.379469788852127
+      }
+    ]
+  },
+  {
+    "budget": "1m",
+    "winner": {
+      "table": "1m-char",
+      "setting": "interpolated with repeat",
+      "ratios": [
+        0.37053408413891187,
+        0.24951555910178957
+      ],
+      "mean": 0.3100248216203507
+    },
+    "scores": [
+      {
+        "table": "1m-char",
+        "setting": "interpolated with repeat",
+        "ratios": [
+          0.37053408413891187,
+          0.24951555910178957
+        ],
+        "mean": 0.3100248216203507
+      },
+      {
+        "table": "1m-char",
+        "setting": "character with more backoff",
+        "ratios": [
+          0.3703803355562816,
+          0.249938936021234
+        ],
+        "mean": 0.31015963578875777
+      },
+      {
+        "table": "1m-char",
+        "setting": "character with less backoff",
+        "ratios": [
+          0.37107220417811776,
+          0.24938528928042208
+        ],
+        "mean": 0.3102287467292699
+      },
+      {
+        "table": "1m-char",
+        "setting": "interpolated",
+        "ratios": [
+          0.3721868814021871,
+          0.2497272475615118
+        ],
+        "mean": 0.31095706448184945
+      },
+      {
+        "table": "1m",
+        "setting": "capped word context",
+        "ratios": [
+          0.37301328003382467,
+          0.2514370389669603
+        ],
+        "mean": 0.3122251595003925
+      },
+      {
+        "table": "1m",
+        "setting": "word context with repeat",
+        "ratios": [
+          0.3729748428881671,
+          0.2519092670694175
+        ],
+        "mean": 0.3124420549787923
+      },
+      {
+        "table": "1m",
+        "setting": "soft word context",
+        "ratios": [
+          0.3741087386850652,
+          0.25203953689078507
+        ],
+        "mean": 0.31307413778792514
+      },
+      {
+        "table": "1m",
+        "setting": "smaller word contribution",
+        "ratios": [
+          0.3744931101416409,
+          0.2519092670694175
+        ],
+        "mean": 0.3132011886055292
+      }
+    ]
+  },
+  {
+    "budget": "10m",
+    "winner": {
+      "table": "10m-char",
+      "setting": "character with less backoff",
+      "ratios": [
+        0.3115330655545519,
+        0.19413460129292798
+      ],
+      "mean": 0.25283383342373994
+    },
+    "scores": [
+      {
+        "table": "10m-char",
+        "setting": "character with less backoff",
+        "ratios": [
+          0.3115330655545519,
+          0.19413460129292798
+        ],
+        "mean": 0.25283383342373994
+      },
+      {
+        "table": "10m-char",
+        "setting": "interpolated with repeat",
+        "ratios": [
+          0.3113600983990929,
+          0.1943137222973083
+        ],
+        "mean": 0.2528369103482006
+      },
+      {
+        "table": "10m-char",
+        "setting": "character with more backoff",
+        "ratios": [
+          0.3114754098360656,
+          0.19480223412743644
+        ],
+        "mean": 0.253138821981751
+      },
+      {
+        "table": "10m-char",
+        "setting": "interpolated",
+        "ratios": [
+          0.31268617992427883,
+          0.1945579782123724
+        ],
+        "mean": 0.2536220790683256
+      },
+      {
+        "table": "10m",
+        "setting": "capped word context",
+        "ratios": [
+          0.3133972671189437,
+          0.1973262119164319
+        ],
+        "mean": 0.2553617395176878
+      },
+      {
+        "table": "10m",
+        "setting": "smaller word contribution",
+        "ratios": [
+          0.3148002229354448,
+          0.19704938854602597
+        ],
+        "mean": 0.2559248057407354
+      },
+      {
+        "table": "10m",
+        "setting": "soft word context",
+        "ratios": [
+          0.3160878673149732,
+          0.20258585595414502
+        ],
+        "mean": 0.2593368616345591
+      },
+      {
+        "table": "10m",
+        "setting": "word context with repeat",
+        "ratios": [
+          0.3155881844214249,
+          0.20310693523961507
+        ],
+        "mean": 0.25934755983052
+      }
+    ]
+  },
+  {
+    "budget": "100m",
+    "winner": {
+      "table": "100m-char",
+      "setting": "character with more backoff",
+      "ratios": [
+        0.2693675167682048,
+        0.1637654491866278
+      ],
+      "mean": 0.21656648297741632
+    },
+    "scores": [
+      {
+        "table": "100m-char",
+        "setting": "character with more backoff",
+        "ratios": [
+          0.2693675167682048,
+          0.1637654491866278
+        ],
+        "mean": 0.21656648297741632
+      },
+      {
+        "table": "100m-char",
+        "setting": "interpolated with repeat",
+        "ratios": [
+          0.2705206311379317,
+          0.1633909234501962
+        ],
+        "mean": 0.21695577729406396
+      },
+      {
+        "table": "100m-char",
+        "setting": "interpolated",
+        "ratios": [
+          0.271462341206542,
+          0.16343977463320902
+        ],
+        "mean": 0.2174510579198755
+      },
+      {
+        "table": "100m-char",
+        "setting": "character with less backoff",
+        "ratios": [
+          0.27159687121634346,
+          0.16353747699923465
+        ],
+        "mean": 0.21756717410778906
+      },
+      {
+        "table": "100m",
+        "setting": "smaller word contribution",
+        "ratios": [
+          0.27255779985778256,
+          0.16505186367263194
+        ],
+        "mean": 0.21880483176520726
+      },
+      {
+        "table": "100m",
+        "setting": "capped word context",
+        "ratios": [
+          0.2719812426729191,
+          0.16628942697562327
+        ],
+        "mean": 0.2191353348242712
+      },
+      {
+        "table": "100m",
+        "setting": "soft word context",
+        "ratios": [
+          0.27941883035765763,
+          0.1814821448926088
+        ],
+        "mean": 0.2304504876251332
+      },
+      {
+        "table": "100m",
+        "setting": "word context with repeat",
+        "ratios": [
+          0.2806296004458709,
+          0.1830453827490189
+        ],
+        "mean": 0.23183749159744488
+      }
+    ]
+  },
+  {
+    "budget": "largest",
+    "winner": {
+      "table": "largest-char",
+      "setting": "character with more backoff",
+      "ratios": [
+        0.2530701670093979,
+        0.15298562146846656
+      ],
+      "mean": 0.20302789423893222
+    },
+    "scores": [
+      {
+        "table": "largest-char",
+        "setting": "character with more backoff",
+        "ratios": [
+          0.2530701670093979,
+          0.15298562146846656
+        ],
+        "mean": 0.20302789423893222
+      },
+      {
+        "table": "largest",
+        "setting": "smaller word contribution",
+        "ratios": [
+          0.2577787173524494,
+          0.15267623064271874
+        ],
+        "mean": 0.20522747399758406
+      },
+      {
+        "table": "largest",
+        "setting": "capped word context",
+        "ratios": [
+          0.25629888724463323,
+          0.15417433358844507
+        ],
+        "mean": 0.20523661041653915
+      },
+      {
+        "table": "largest-char",
+        "setting": "interpolated with repeat",
+        "ratios": [
+          0.25837449311014166,
+          0.15264366318737685
+        ],
+        "mean": 0.20550907814875924
+      },
+      {
+        "table": "largest-char",
+        "setting": "interpolated",
+        "ratios": [
+          0.2595276074798685,
+          0.15282278419175718
+        ],
+        "mean": 0.20617519583581284
+      },
+      {
+        "table": "largest-char",
+        "setting": "character with less backoff",
+        "ratios": [
+          0.2662733265427709,
+          0.15412548240543225
+        ],
+        "mean": 0.21019940447410157
+      },
+      {
+        "table": "largest",
+        "setting": "soft word context",
+        "ratios": [
+          0.26604270366882554,
+          0.17568513784175474
+        ],
+        "mean": 0.22086392075529016
+      },
+      {
+        "table": "largest",
+        "setting": "word context with repeat",
+        "ratios": [
+          0.2715199969250284,
+          0.1787627623715621
+        ],
+        "mean": 0.22514137964829523
+      }
+    ]
+  }
+]

@@ -1,0 +1,15 @@
+{
+  "name": "fieldlink-codec-d312",
+  "private": true,
+  "type": "module",
+  "description": "PROTOTYPE, throwaway. Compression eval for issue #110.",
+  "scripts": {
+    "eval": "node eval.ts",
+    "select": "node select-textbig.ts"
+  },
+  "dependencies": {
+    "@msgpack/msgpack": "^3.1.3",
+    "cbor-x": "^1.6.9",
+    "protobufjs": "^8.8.1"
+  }
+}

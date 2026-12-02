@@ -1,0 +1,609 @@
+{
+  "exact": {
+    "observation": {
+      "numbers": {
+        "native": true,
+        "implicit": true,
+        "scales": true,
+        "fixed": true,
+        "literals": true,
+        "exponents": true,
+        "suffixes": true,
+        "rice": true
+      },
+      "tables": {
+        "lat": {
+          "scale": 14,
+          "grids": [
+            [
+              7,
+              -900000000,
+              31
+            ],
+            [
+              7,
+              -8388608,
+              24
+            ]
+          ],
+          "exponent": -2,
+          "centre": 52
+        },
+        "lon": {
+          "scale": 13,
+          "grids": [
+            [
+              7,
+              -1800000000,
+              32
+            ],
+            [
+              7,
+              -268435456,
+              29
+            ]
+          ],
+          "exponent": 0,
+          "centre": 50
+        },
+        "hError": {
+          "scale": 1,
+          "grids": [
+            [
+              1,
+              0,
+              9
+            ]
+          ],
+          "literals": [
+            3,
+            1.8,
+            5,
+            2.5,
+            1.2,
+            1.5,
+            2
+          ],
+          "exponent": -2,
+          "centre": 9
+        },
+        "metres": {
+          "scale": 1,
+          "grids": [
+            [
+              3,
+              -2097152,
+              22
+            ],
+            [
+              3,
+              -524288,
+              20
+            ]
+          ],
+          "exponent": 4,
+          "centre": 14
+        },
+        "error": {
+          "scale": 1,
+          "grids": [
+            [
+              1,
+              0,
+              8
+            ]
+          ],
+          "literals": [
+            5,
+            3,
+            100,
+            10,
+            8,
+            25,
+            1
+          ],
+          "exponent": -3,
+          "centre": 7
+        },
+        "angle360": {
+          "scale": 13,
+          "grids": [
+            [
+              2,
+              0,
+              16
+            ],
+            [
+              2,
+              0,
+              14
+            ]
+          ],
+          "exponent": 1,
+          "centre": 51
+        },
+        "angleError": {
+          "literals": [
+            1,
+            0.5,
+            2,
+            5,
+            10
+          ]
+        },
+        "unit": {
+          "exponent": -8
+        },
+        "angle90": {
+          "scale": 2,
+          "grids": [
+            [
+              2,
+              -4096,
+              13
+            ]
+          ],
+          "exponent": -3,
+          "centre": 3
+        }
+      },
+      "uuid4": true,
+      "gamma": true,
+      "presence": [
+        {
+          "symbol": 0,
+          "code": 3,
+          "width": 3
+        },
+        {
+          "symbol": 1,
+          "code": 1,
+          "width": 3
+        },
+        {
+          "symbol": 2,
+          "code": 63,
+          "width": 6
+        },
+        {
+          "symbol": 3,
+          "code": 16,
+          "width": 6
+        },
+        {
+          "symbol": 4,
+          "code": 14,
+          "width": 4
+        },
+        {
+          "symbol": 5,
+          "code": 30,
+          "width": 5
+        },
+        {
+          "symbol": 6,
+          "code": 249,
+          "width": 8
+        },
+        {
+          "symbol": 7,
+          "code": 34,
+          "width": 7
+        },
+        {
+          "symbol": 8,
+          "code": 2,
+          "width": 2
+        },
+        {
+          "symbol": 9,
+          "code": 6,
+          "width": 3
+        },
+        {
+          "symbol": 10,
+          "code": 9,
+          "width": 5
+        },
+        {
+          "symbol": 11,
+          "code": 125,
+          "width": 7
+        },
+        {
+          "symbol": 12,
+          "code": 0,
+          "width": 3
+        },
+        {
+          "symbol": 13,
+          "code": 5,
+          "width": 4
+        },
+        {
+          "symbol": 14,
+          "code": 35,
+          "width": 7
+        },
+        {
+          "symbol": 15,
+          "code": 248,
+          "width": 8
+        }
+      ],
+      "tags": [
+        {
+          "symbol": 0,
+          "code": 0,
+          "width": 1
+        },
+        {
+          "symbol": 1,
+          "code": 6,
+          "width": 3
+        },
+        {
+          "symbol": 2,
+          "code": 7,
+          "width": 3
+        },
+        {
+          "symbol": 3,
+          "code": 4,
+          "width": 3
+        },
+        {
+          "symbol": 4,
+          "code": 5,
+          "width": 3
+        }
+      ],
+      "epoch": 35
+    },
+    "position": {
+      "numbers": {
+        "native": true,
+        "scales": true,
+        "fixed": true,
+        "rice": true,
+        "implicit": true
+      },
+      "tables": {
+        "lat": {
+          "scale": 7,
+          "centre": 22
+        },
+        "lon": {
+          "scale": 4,
+          "centre": 18
+        },
+        "metres": {
+          "scale": 2,
+          "grids": [
+            [
+              3,
+              -2097152,
+              22
+            ],
+            [
+              3,
+              -524288,
+              20
+            ]
+          ],
+          "centre": 16
+        },
+        "angle360": {
+          "scale": 1,
+          "centre": 10
+        }
+      }
+    },
+    "battery": {},
+    "contact": {},
+    "camera": {
+      "numbers": {
+        "native": true,
+        "scales": true,
+        "fixed": true,
+        "exponents": true,
+        "suffixes": true,
+        "rice": true
+      },
+      "tables": {
+        "angle360": {
+          "scale": 13,
+          "exponent": 1,
+          "centre": 51
+        },
+        "angle90": {
+          "scale": 0,
+          "grids": [
+            [
+              1,
+              -1024,
+              11
+            ]
+          ],
+          "exponent": -1,
+          "centre": 1
+        },
+        "fov": {
+          "grids": [
+            [
+              1,
+              0,
+              10
+            ]
+          ],
+          "exponent": -1
+        }
+      }
+    },
+    "task": {
+      "numbers": {
+        "implicit": true,
+        "scales": true,
+        "fixed": true,
+        "exponents": true,
+        "suffixes": true,
+        "rice": true
+      },
+      "tables": {
+        "lat": {
+          "scale": 14,
+          "grids": [
+            [
+              14,
+              -4503599627370496,
+              53
+            ]
+          ],
+          "exponent": -2,
+          "centre": 52
+        },
+        "lon": {
+          "scale": 14,
+          "exponent": 0,
+          "centre": 52
+        },
+        "metres": {
+          "scale": 0,
+          "grids": [
+            [
+              0,
+              -128,
+              8
+            ]
+          ],
+          "centre": 10
+        }
+      },
+      "uuid4": true
+    },
+    "taskQueue": {
+      "uuid4": true
+    },
+    "command": {
+      "numbers": {
+        "implicit": true,
+        "scales": true,
+        "fixed": true,
+        "exponents": true,
+        "suffixes": true,
+        "rice": true
+      },
+      "tables": {
+        "lat": {
+          "scale": 14,
+          "grids": [
+            [
+              14,
+              -4503599627370496,
+              53
+            ],
+            [
+              13,
+              -1125899906842624,
+              51
+            ]
+          ],
+          "exponent": -2,
+          "centre": 52
+        },
+        "lon": {
+          "scale": 14,
+          "grids": [
+            [
+              13,
+              -2251799813685248,
+              52
+            ],
+            [
+              14,
+              -4503599627370496,
+              53
+            ]
+          ],
+          "exponent": 0,
+          "centre": 52
+        },
+        "metres": {
+          "scale": 0,
+          "grids": [
+            [
+              0,
+              -128,
+              8
+            ]
+          ],
+          "centre": 10
+        }
+      }
+    },
+    "taskStateReport": {
+      "uuid4": true
+    },
+    "cancel": {
+      "uuid4": true
+    },
+    "registration": {
+      "gamma": true
+    },
+    "assetDescription": {
+      "gamma": true
+    },
+    "setting": {}
+  },
+  "boundedObservation": {
+    "numbers": {
+      "native": true,
+      "fixed": true,
+      "exponents": true,
+      "suffixes": true
+    },
+    "tables": {
+      "angle360": {
+        "grids": [
+          [
+            1,
+            0,
+            11
+          ],
+          [
+            13,
+            0,
+            52
+          ]
+        ],
+        "exponent": 1
+      },
+      "metres": {
+        "grids": [
+          [
+            0,
+            -1,
+            1
+          ],
+          [
+            0,
+            -512,
+            10
+          ]
+        ]
+      }
+    },
+    "uuid4": true,
+    "presence": [
+      {
+        "symbol": 0,
+        "code": 3,
+        "width": 3
+      },
+      {
+        "symbol": 1,
+        "code": 1,
+        "width": 3
+      },
+      {
+        "symbol": 2,
+        "code": 63,
+        "width": 6
+      },
+      {
+        "symbol": 3,
+        "code": 16,
+        "width": 6
+      },
+      {
+        "symbol": 4,
+        "code": 14,
+        "width": 4
+      },
+      {
+        "symbol": 5,
+        "code": 30,
+        "width": 5
+      },
+      {
+        "symbol": 6,
+        "code": 249,
+        "width": 8
+      },
+      {
+        "symbol": 7,
+        "code": 34,
+        "width": 7
+      },
+      {
+        "symbol": 8,
+        "code": 2,
+        "width": 2
+      },
+      {
+        "symbol": 9,
+        "code": 6,
+        "width": 3
+      },
+      {
+        "symbol": 10,
+        "code": 9,
+        "width": 5
+      },
+      {
+        "symbol": 11,
+        "code": 125,
+        "width": 7
+      },
+      {
+        "symbol": 12,
+        "code": 0,
+        "width": 3
+      },
+      {
+        "symbol": 13,
+        "code": 5,
+        "width": 4
+      },
+      {
+        "symbol": 14,
+        "code": 35,
+        "width": 7
+      },
+      {
+        "symbol": 15,
+        "code": 248,
+        "width": 8
+      }
+    ],
+    "tags": [
+      {
+        "symbol": 0,
+        "code": 0,
+        "width": 1
+      },
+      {
+        "symbol": 1,
+        "code": 6,
+        "width": 3
+      },
+      {
+        "symbol": 2,
+        "code": 7,
+        "width": 3
+      },
+      {
+        "symbol": 3,
+        "code": 4,
+        "width": 3
+      },
+      {
+        "symbol": 4,
+        "code": 5,
+        "width": 3
+      }
+    ],
+    "epoch": 35,
+    "gamma": true
+  }
+}

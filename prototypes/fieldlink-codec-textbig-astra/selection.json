@@ -1,0 +1,91 @@
+{
+  "trials": [
+    {
+      "name": "stories",
+      "prompt": "",
+      "bytes": 282,
+      "encode": 0.08009824506007135,
+      "decode": 0.09798957710154355
+    },
+    {
+      "name": "stories",
+      "prompt": "Field log:\n",
+      "bytes": 268,
+      "encode": 0.08324168692342937,
+      "decode": 0.08256733906455338
+    },
+    {
+      "name": "stories",
+      "prompt": "Notes from the site inspection:\nDrain cover loose near the footpath.\nShade cloth torn at the nursery entrance.\n",
+      "bytes": 271,
+      "encode": 0.09605266712605953,
+      "decode": 0.09880038280971348
+    },
+    {
+      "name": "135M",
+      "prompt": "",
+      "bytes": 190,
+      "encode": 2.10535900387913,
+      "decode": 2.2975955051369965
+    },
+    {
+      "name": "135M",
+      "prompt": "Field log:\n",
+      "bytes": 179,
+      "encode": 2.0575310671702027,
+      "decode": 2.0698354749474674
+    },
+    {
+      "name": "135M",
+      "prompt": "Notes from the site inspection:\nDrain cover loose near the footpath.\nShade cloth torn at the nursery entrance.\n",
+      "bytes": 139,
+      "encode": 2.07992535806261,
+      "decode": 2.6793992249295115
+    },
+    {
+      "name": "360M",
+      "prompt": "",
+      "bytes": 161,
+      "encode": 5.089128965977579,
+      "decode": 4.771603605011478
+    },
+    {
+      "name": "360M",
+      "prompt": "Field log:\n",
+      "bytes": 144,
+      "encode": 4.659563320921734,
+      "decode": 4.320196945918724
+    },
+    {
+      "name": "360M",
+      "prompt": "Notes from the site inspection:\nDrain cover loose near the footpath.\nShade cloth torn at the nursery entrance.\n",
+      "bytes": 125,
+      "encode": 4.393232364905998,
+      "decode": 4.086760633159429
+    }
+  ],
+  "settings": {
+    "stories": {
+      "name": "stories",
+      "prompt": "Field log:\n",
+      "bytes": 268,
+      "encode": 0.08324168692342937,
+      "decode": 0.08256733906455338
+    },
+    "135M": {
+      "name": "135M",
+      "prompt": "Notes from the site inspection:\nDrain cover loose near the footpath.\nShade cloth torn at the nursery entrance.\n",
+      "bytes": 139,
+      "encode": 2.07992535806261,
+      "decode": 2.6793992249295115
+    },
+    "360M": {
+      "name": "360M",
+      "prompt": "Notes from the site inspection:\nDrain cover loose near the footpath.\nShade cloth torn at the nursery entrance.\n",
+      "bytes": 125,
+      "encode": 4.393232364905998,
+      "decode": 4.086760633159429
+    }
+  },
+  "winner": "360M"
+}

@@ -1,0 +1,160 @@
+[any]
+Drive controller offline
+No valid pose estimate
+Safety relay open
+Power bus at 19.4 V
+CAN node 3 did not answer
+BMS latched undervoltage
+Remote stop held at panel
+Actuator feedback stale
+GPS time stepped backwards
+Navigation process restarted
+IMU 1 reports bad calibration
+Fused pose jumped 12 m
+Output disabled in service mode
+Battery probe reads 62 C
+Gyro bias check failed
+GCS cancelled control lease
+Unresolved sensor disagreement
+Watchdog tripped on motor bus
+Control loop deadline missed
+Wheel speed feedback missing
+Main power contactor open
+GNSS corrections expired
+Vehicle tipped past 28 deg
+Cooling fan stopped at load
+No body-frame transform
+Pressure reading out of range
+Drive pod bus voltage low
+Inertial alignment timed out
+Stale position after cold start
+Steering drive reported OC
+Fuse monitor reports channel B open
+Rear encoder cannot find its index
+Position uncertainty exceeds 18 m
+Four consecutive nav updates missing
+Controller refused auto mode
+Local stop button still depressed
+Power limit active after cell fault
+Supply dropped during motor enable
+The heading estimate reset while the drive was still active.
+Odometry stopped updating after the connector at the rear axle was disturbed.
+Bus A went quiet just after enable. Bus B is still readable, but the drive module accepts commands only from A.
+The controller entered manual after two differing heading estimates. The last automatic command was discarded and the job was marked failed.
+Requested work stopped when the safety relay opened. The cab switch still shows enabled, but the relay feedback on DI-4 stayed open for all three checks.
+We lost navigation updates midway through the job. The unit stopped where it was, rejected the next control cycle and did not regain a valid fix before its 45 s timeout.
+The drive cut out near the end of the run. The controller log shows a low-voltage warning at 17:42:08, followed by a relay-open event and once-per-second retries. Battery charge still displays 41%, but the pack sags on each enable. The service panel will need a local reset before another job.
+[move-to]
+Waypoint crosses the mud patch
+No route past timber pile
+Track ends at a locked gate
+Destination inside survey exclusion area
+Path narrowed to 0.48 m
+Route planner ran out of time
+Turn radius exceeds available width
+Too steep between pegs 5 and 6
+Curb too high at maple corner
+Unmapped trench at the route crossing
+Could not clear the west cattle grid
+Lane C occupied by a parked loader
+Wheel slip limit hit on the gravel
+Low branch blocks the upper bend
+Selected route passes through loose sand
+Map tile missing near the final point
+Arrival tolerance expired at 3.4 m
+Planner found no approach to the point
+Compacted snow blocked the access lane
+Crossfall over limit at the drain
+The machine stopped at a bollard that was missing from the stored map.
+The planned road ends at an open culvert. Both approaches available on the current map cross the same damaged section.
+The rover got within 6 m of the requested point but could not climb the wet lip at the end of the track. It backed to the level strip beside marker P4 and ended the job there.
+The route to Spruce Bench crosses a short timber bridge. The live scan found a pallet and fence panels across the deck. Two replans reached the same blockage and the job timed out.
+[return-home]
+Home anchor unavailable
+Return track closed at gate J
+Dock rejects alignment
+Charge station occupied
+Dock beacon failed the ID check
+Home waypoint shifted after reset
+Return latch did not engage
+Cannot reacquire the dock marker
+Drive lane washed out near home
+Energy estimate under reserve for home leg
+Home path crosses a flooded underpass
+Stopped at the shelter after return lane was blocked
+The flight controller refused return because home was set before GNSS had a fix.
+Return ended at the service layby. The dock approach was within view but the pad indicator remained red through two complete alignment attempts.
+[land]
+Landing zone scan blocked
+Descent radar invalid
+Pad B outside approach corridor
+Baro jump during final descent
+Landing target obscured by spray
+Crosswind 11 m/s on approach
+Deck tilt above touchdown limit
+Rangefinder saturated under 1 m
+Approach crossed loose canvas
+Touchdown switch never confirmed
+Marker lost at 2.8 m AGL
+Landing pad occupied by another unit
+The down camera lost the pad stripe twice and the descent ended at the hold height.
+The deck moved past the marked limit during final approach. The unit climbed clear, made another pass and ended the landing job above its waiting point.
+[takeoff]
+Rotor test did not pass
+Arming blocked by compass variance
+Takeoff pad slope 9 deg
+Motor 2 current above arm limit
+No launch heading lock
+Takeoff height setting rejected
+Pre-arm check rejects pack ID
+Clearance sensor sees tarp overhead
+Left prop position check failed
+Arm request timed out at 5 s
+Insufficient thrust on hover check
+Runway marker covered by equipment
+The pad was clear, but the ascent check found a wind shift and cancelled before leaving the dock.
+Arming completed and the motor test reached 18% throttle. Motor 4 ran slower than the other three across both retries, so the Asset returned to idle and failed the launch job.
+[move-to]
+Route marker A3 was moved
+Front wheels sunk at Silt Bend
+Slot between rails is too narrow
+North ramp closed by cones
+No map edge joins the final segment
+Position fix unavailable below span 2
+Target point behind a locked door
+No turnaround at the end of Spur D
+Approach grade changed after the rain
+Safety scan sees traffic at the crossing
+Travel limit reached at the nursery fence
+Waypoints resolve to different map levels
+Rover anchored on loose gravel near post 6
+Stored path ends before the new ramp
+Moving gate crossed the travel corridor
+Map inlet crosses the wheel clearance limit
+[any]
+Interlock reports cover ajar
+Left drive overheated
+Control board stuck in boot
+Tilt estimate unavailable
+Local mode key removed
+Propulsion supply missing
+Encoder index mismatch
+Deadman input released
+Slew limit active after reset
+Battery current sensor saturated
+Fused position too old
+Firmware reports actuator lockout
+Cable tension at high limit
+Gyro 2 dropped off bus
+Motion estimator in reset
+Payload mount pin unlatched
+Supply reports reverse current
+No heartbeat on controller C
+Thermal limit latched after cooldown
+Steering limit switch remained engaged
+Odometer showed movement with brake set
+Start button did not clear local stop
+Trip reset needs the maintenance switch
+The brake release sensor stayed low after two attempts.
+The unit reported an open latch after crossing the service threshold. The latch check passed on the preceding cycle.
+The main screen showed enough charge to continue, but the power logger recorded three steep drops when motion started. The control board stopped accepting work after the third drop.

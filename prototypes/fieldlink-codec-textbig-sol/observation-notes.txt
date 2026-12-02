@@ -1,0 +1,350 @@
+[camera vehicle]
+Blue hatchback at Birch Gate
+Van reversing into bay C
+UTV beside culvert 8
+Yellow loader on the gravel pad
+Two cars on the weighbridge apron
+Bus stopped at Elm Shelter
+Empty flatbed near pump house
+White SUV through barrier 2
+Red tractor in the upper paddock
+Van with roof rack on Mill Lane
+Utility truck at marker W14
+Service cart outside greenhouse 3
+Tow rig hooked to a grey sedan
+Tank trailer parked by the fill point
+Black minibus at the visitor lot
+Green jeep turning onto Cedar Spur
+Dust plume behind a side-by-side
+Orange utility van slowed at the washout
+County pickup entered via Quarry Bend
+Two road rollers lined up at the asphalt joint
+The silver wagon stopped by Goat Bridge and its driver opened the rear hatch.
+A white panel van came out of the covered loading dock and waited for a cyclist to clear the ramp before turning left.
+The flood crew's blue tanker backed into bay 4 at Larch Depot. It paused twice to clear a row of empty bins, then stopped with the cab facing the main drive.
+[camera person]
+Runner in green at the footbridge
+One cyclist in the underpass
+Staff member beside the rain gauge
+Two kids near the canoe rack
+Red coat on the switchback
+Person with a net at Reed Pond
+One walker beside junction 12
+Volunteer in orange crossing the lot
+Three anglers on the stone steps
+Blue helmet under the tarp
+One rider pushing a bike uphill
+Person in waders at the intake
+Small group outside the ticket shed
+Two people unloading cones
+Survey worker setting up a tripod
+Person waving from the picnic deck
+Three students at the trail map
+Someone gathering flags by the track
+One person checking the south spill gate
+Two site staff carrying a folded ladder above the pump shed
+A visitor with a yellow umbrella walked back from the kiosk to the shuttle stop.
+We saw three people at the washed-out path. One crossed the shallow side while the other two stayed on the plank approach.
+At 14:26 a person wearing an orange vest stepped out of the workshop, waved to the crew by the gray container and walked behind the stack of empty pallets. The camera did not reacquire them after the turn.
+[camera vessel]
+Skiff at Dock 6
+Paddleboard by the swim float
+Ferry at the south slip
+White hull off Heron Point
+Kayak beside the boom
+Pontoon tied at Lake Pier
+Canoe passing buoy G3
+Work barge near the intake screen
+Small launch clear of the lock
+Yellow dinghy north of the reeds
+Two rowing shells along the quay
+Boat with blue canopy at the fuel float
+Rescue inflatable moving along the breakwall
+A low workboat turned inside the marked lane and pulled alongside the dredge.
+An aluminium dinghy made one pass around the empty mooring, then returned to the downstream end of Reed Dock.
+[camera aircraft]
+Floatplane on the bay
+Glider east of Hangar 2
+Quadcopter above the shed
+Red helicopter on pad B
+Ag plane beyond the tree farm
+Small drone lifting from the roof
+Towplane tracking the ridge
+One jet crossing the cloud gap
+White fixed wing over Alder Marsh
+Helicopter made a broad turn over Pine Reservoir.
+The aircraft crossed behind the silo, reappeared above the lane, and climbed away over the next ridge.
+[camera unknown]
+Loose tarp by the bale stack
+New splash near the intake
+Dark object under span 3
+Something snagged on buoy W2
+Debris moving past River Stairs
+White foam in the turnout ditch
+Thin plume by the chip pile
+Pole leaning over Trail 4
+A shape moved between the terrace walls and disappeared below the lower retaining edge.
+The camera picked up several bright flecks in the same part of the spillway. They drifted apart as the surface calmed, so I cannot tell whether this is foam or loose insulation.
+[thermal person]
+Single warm outline at ramp 2
+Two warm figures in the alley
+Warm silhouette under the stair tower
+One heat signature on the boardwalk
+Body-sized return at Lookout 5
+Three figures beside the clinic door
+Heat outline by the sheep grid
+Warm figure against the culvert wall
+Person-shaped trace crossing the snow
+One stationary figure under the shelter
+Two spaced heat sources on the service stairs
+Thermal outline stopped at the Picnic Loop fork
+Warm figure approached the closed nursery gate
+Body heat moving along the upper timber walk
+Two human-sized signatures emerged from the pump room, one moving toward the ladder and one stopping at the railing.
+The thermal image shows three upright figures in the lee of the west embankment. Their outlines separated for a few seconds before the group passed under the canvas roof.
+[thermal vehicle]
+Warm engine at bay 7
+Hot axle on a parked trailer
+Vehicle heat near Cedar Shed
+Warm cab by the aggregate bins
+Cooling motor at the charge rack
+Heated wheel hubs on Quarry Loop
+Two engine-shaped returns on the apron
+Warm front end in loading lane 3
+A heated vehicle body moved past the tree gap and paused beside the cattle grid.
+[thermal unknown]
+Hot patch under gum trees
+Warm line along the drain
+Heat spot above tank 12
+Bright return in the wood pile
+Cool gap through the warm layer
+Three heat spots under the eaves
+Warm area widening beside stack B
+Unknown heat source near the flume
+Hot strip at the edge of the ballast
+Several small hotspots along the garden wall
+The warm patch at the pipe outlet extends about 3 m along the gravel edge.
+Heat bands showed through breaks in the scrub below the old kiln. The warmer area became narrow again where the ditch passes into shade.
+[radar aircraft]
+Slow return above tower W
+Air track descending past the ridge
+One high track east of Box Hill
+Light aircraft-sized return on final
+Unknown airframe with steady climb
+Air contact level over the valley
+Single track doubled back above sector K
+The return crossed two scans in the same direction before dropping below the radar view behind Harrow Ridge.
+[radar vehicle]
+Ground track near service road
+Slow mover at the hairpin
+Two tracks across apron D
+Vehicle-sized return east of the berm
+Stop and go behind the depot
+Broad target on conveyor access lane
+Ground speed fell below 5 km/h near beacon A6
+Return paused beside the crusher and then continued along the haul road.
+[radar vessel]
+Surface return south of buoy 9
+Slow target near the lock mouth
+Two returns abreast in the channel
+Wide radar echo off Slate Bank
+One vessel track past ferry marker
+Steady contact moving up the estuary
+Track speed dropped at the bend in the navigation lane.
+[radar unknown]
+Intermittent return at sweep 3
+Strong echo near the rock cut
+Glancing contact at outer range
+Two scans on the same heading
+Merged plot at the headland
+Low signal between rows 6 and 7
+Short-lived cluster at the waterline
+The return splits under heavy rain and joins again a few sweeps later. Velocity is stable but there is too little separation to count individual targets.
+[lidar vehicle]
+Van profile near bay 1
+Tall box shape in lane B
+Loader-sized outline at ramp
+Cab and bed visible above the berm
+Truck profile beside bin 14
+Two wide vehicle profiles in the layby
+Low car outline behind the cable spool
+The scan cuts across a full-width truck body at the chain barrier. The channel to its left is open.
+[lidar person]
+Single upright return on steps
+Two narrow profiles on path C
+Upright return at bollard 5
+Torso-height cluster beside the wall
+Person-sized profile below the ramp
+One narrow moving cluster in the tunnel
+[lidar unknown]
+Scan gap at pallet row
+Hard edge above the ditch
+Irregular face near stake 28
+Low cluster on the orchard track
+Object extends across half the path
+Raised feature by the flood gauge
+New vertical return at 4.6 m
+Sudden step in the lower scan row
+Branch-like return over the access ramp
+The point cloud shows a raised strip on the inside of the bend. It gets taller toward the drain, with enough gaps that it may be loose brush.
+[acoustic aircraft]
+Rotor sound west of the ridge
+Prop tone above the intake
+Faint motor above shed roofs
+Single turbine-like pass near Flag Hill
+The low propeller note rose for about 9 s and then faded to the northeast.
+Repeated rotor-like pulses were audible from the saddle gap while the near turbines were idle. Estimated direction moved west on the last sample.
+[acoustic vehicle]
+Slow diesel note at the turn
+Reverse beeps near the loading bays
+Engine idling below the verge
+Heavy gear change behind the mill
+Rolling tyre noise on the bridge deck
+The beeper stopped and a low engine tone pulled toward the gravel ramp.
+[acoustic unknown]
+Brief clang at the roofline
+Metal scrape toward Spillway 2
+Short rumble by the stone arch
+Two sharp taps across the gully
+Repeating tick by the valve shed
+Crack followed by gravel noise
+Five evenly spaced bangs upstream
+Low rush started after the gate motor
+The recorder caught a brief flutter and a heavy impact below the lookout. The stream noise makes the second sound hard to place.
+[rf rf-emission]
+Short burst at 915 MHz
+Carrier near 433.92 MHz
+Two pings in the 868 band
+Wideband spike on sweep 11
+Faint burst at 462.6 MHz
+Telemetry pulses above noise
+Beacon burst on CH 3
+Carrier fades between scans
+Intermittent tone near 150 MHz
+Narrow peak on the uplink band
+Noisy signal around 27.2 MHz
+Repeated packets on channel 18
+Last burst 4 dB over floor
+Weak narrow carrier seen twice
+Short digital frames near 903 MHz
+Steady pilot tone across three sweeps
+Side peaks about 12 kHz apart
+RSSI climbing at the next sample
+One long carrier in the licence-free band
+Two bursts separated by about 240 ms
+Active tag replies after each poll
+Beacon response came in on the second antenna
+Interference occupied the top of CH 6 for one scan
+Several narrow peaks appeared just above the filter edge
+Tone returned after about 30 s with a slightly higher offset
+A weak carrier appeared on each sweep but was gone by the end of the 40 s capture.
+Three brief broadband bursts rose above the background. The timing matched neither our own beacon period nor the poll cycle.
+Signal level started around -92 dBm and rose slowly across five captures. The receiver clipped on the last capture so that peak should be treated as a lower bound.
+Two narrow signals occupied the band in alternating slots from 10:42 to 10:46. The lower trace stayed on channel, while the upper one split into three brief peaks around the end of each longer burst. No frame checksum passed.
+[human person]
+Trail marshal by cone 9
+Three walkers at Sedge Gate
+Worker on the footbridge
+One rider at Bracken Turn
+Birdwatcher on tower level 2
+First aid crew by the kiosk
+Two people on the river steps
+Volunteer carrying the trail sign
+Caretaker at the seed shed
+Garden crew taking a break near the bench
+Someone waiting by the entry intercom
+Two maintenance workers past the bollards
+Group of six on the lower stair landing
+Four people moving from the wash bay to the bus shelter
+The last pair from the walking group reached the log crossing at 11:08.
+Two staff checked the trail closure board, moved it to the south entry and continued downhill toward Juniper Creek.
+[human vehicle]
+Minivan at Willow Junction
+Visitor car below the steps
+Red UTV by the stock gate
+Street sweeper at Cottage Row
+Two trailers at Dogwood Barn
+Grey sedan waiting at the fork
+Utility truck with a lift at pole 16
+Forklift on the yard's paved strip
+Delivery lorry at the side entrance
+Green compact tractor under cover
+Three cars stopped below Cypress Rise
+Blue SUV and trailer in the drop-off bay
+Road crew moved the grader from the yard onto Birch Approach.
+The left lane of Rivet Bridge is occupied by a parked maintenance truck. A small tractor is waiting back at the turn.
+[human vessel]
+Raft at the lower steps
+Ferry loading at Slate Pier
+Tinny tied to Gannet Jetty
+Two sailboats at Alder Bay
+Green kayak on the shore
+Launch by the chain boom
+Punt grounded on the sand tongue
+Small tug idling at dock 11
+Workboat on the east pontoon
+Three hire canoes tied to the nursery dock
+The ferry cleared Heron Wharf at 09:15 with the stern ramp up.
+At the inlet there is a yellow rowing boat on the shingle, and a narrow open launch anchored just outside the orange floats.
+[human aircraft]
+Glider near the chalk ridge
+Balloon above Stone Common
+Drone at pad D
+Small plane up from Grass Strip 1
+Yellow helicopter beyond the hangar
+Sailplane descending over the orchard
+Floatplane climbing away above the cove
+A red and white trainer passed behind Spruce Hill and reappeared south of the lookout.
+[human unknown]
+Plastic drum in the brook
+Branches across Birch Cut
+New scuff near peg B17
+Shallow water over the track
+Rubble under the rail bridge
+Loose wire along the fence end
+Oil sheen at the dock ladder
+Wire basket beside the turnstile
+Fence panel down at the nursery
+Old cable visible in the washout
+Fresh wash line below the portage sign
+Hail bank at the foot of the east steps
+Orange fabric snagged in thorn scrub
+Debris patch from the slip to the drain mouth
+The trail surface is soft from marker 14 to the old stile, with standing water in the two wheel ruts.
+The runoff crossed the lower parking lane after the second rain cell. It left silt around the grated drain and two of the numbered parking blocks.
+Several sections of the willow fence are lying flat in the drainage swale below Orchard Road. I could see at least two broken posts from the path, but the rest of the fence disappears into deep reeds about halfway to the footbridge. The open section starts just past the green survey stake.
+[thermal unknown]
+Warm edge beneath the door seal
+Three hotspots inside bay H
+Heat streak at ditch crossing 4
+Cool plume through the culvert opening
+Small bright patch on the roof of the filter hut
+The heat trace ran along the same fence panel for three captures. It thinned out near the post where the panel turns uphill.
+[lidar unknown]
+Object blocks the shed threshold
+Extra ridge below marker 21
+Broken outline at the edge of the path
+Return peaks under the steel stair
+Lower scan obscured by brush
+Three hard faces along the retaining edge
+Rounded cluster sits partway into the turning apron.
+[camera vessel]
+Rowboat under span 4
+White tender off Willow Pier
+Barge opposite the cable crossing
+Long canoe at the mill race outlet
+[camera person]
+Person at the battery locker
+Runner on the towpath bend
+Crew member carrying a life ring
+Someone reading the flood board at post S8
+[rf rf-emission]
+Beacon packet at -104 dBm
+Tone 6 kHz above centre
+Repeating burst on scan B
+Pilot shifted by 2.1 kHz between checks
+Signal dropped out when the sweep turned past North Cut
+[radar vessel]
+Moving surface return between buoys 4 and 5
+Track drifting across the berthing lane
+Small craft return closing on the public ramp
