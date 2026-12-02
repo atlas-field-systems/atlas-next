@@ -42,9 +42,6 @@ jobs:
     runs-on: ubuntu-latest
     # The browser suite takes 8 to 12 minutes on hosted runners. Leave headroom.
     timeout-minutes: 20
-    env:
-      ATLAS_INTERFACE_PORT: 4173
-      ATLAS_INTERFACE_URL: http://127.0.0.1:4173
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -55,26 +52,10 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chrome
       - name: Run the full interface browser suite
-        shell: bash
         env:
           ATLAS_TEST_ARTIFACT_DIR: ${{ runner.temp }}/atlas-interface-tests
           NO_COLOR: "1"
-        run: |
-          mkdir -p "$ATLAS_TEST_ARTIFACT_DIR"
-          setsid uv run --locked --project simulations python interface/testing/demo.py \
-            > "$ATLAS_TEST_ARTIFACT_DIR/demo.log" 2>&1 &
-          demo=$!
-          trap 'kill -- "-$demo" 2>/dev/null || true; wait "$demo" 2>/dev/null || true' EXIT
-          deadline=$((SECONDS + 90))
-          until grep -Fq "$ATLAS_INTERFACE_URL/" "$ATLAS_TEST_ARTIFACT_DIR/demo.log" &&
-            curl --fail --silent --max-time 2 "$ATLAS_INTERFACE_URL/map" > /dev/null; do
-            if ! kill -0 "$demo" 2>/dev/null || (( SECONDS >= deadline )); then
-              cat "$ATLAS_TEST_ARTIFACT_DIR/demo.log"
-              exit 1
-            fi
-            sleep 1
-          done
-          npm run test:browser -w interface
+        run: npm run check:browser
       - uses: actions/upload-artifact@v4
         if: always()
         with:

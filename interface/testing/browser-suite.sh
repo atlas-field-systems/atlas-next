@@ -8,8 +8,7 @@ mkdir -p "$ATLAS_TEST_ARTIFACT_DIR"
 export ATLAS_TEST_ARTIFACT_DIR
 printf 'Browser artifacts in %s\n' "$ATLAS_TEST_ARTIFACT_DIR"
 printf '%s\n' "Commit $(git rev-parse HEAD)" \
-  'Start a fresh demo with npm run demo -w interface.' \
-  'Set ATLAS_INTERFACE_URL to the demo URL and run npm run test:browser -w interface.' \
+  'From the repository root, run npm run check:browser to rerun the suite against a fresh demo.' \
   'To rerun one case, run node --test interface/testing/<file>.spec.mjs from the repository root.' \
   > "$ATLAS_TEST_ARTIFACT_DIR/rerun-browser.txt"
 exec node --test --test-concurrency=1 \
