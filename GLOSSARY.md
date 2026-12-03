@@ -46,7 +46,7 @@ A program's own log for debugging. Not a shared record and not part of the event
 _Avoid_: debug log, trace
 
 **Registration**:
-An Asset joining a run. Core gives the Asset ID in reply, to the gateway, which keeps it for the Asset.
+An Asset joining a run. Core gives the Asset ID in reply, to the gateway, which keeps it and passes the short Asset ID to the Asset so it can form Observation thread IDs (D325).
 _Avoid_: enrollment, pairing, provisioning
 
 **Asset ID**:
