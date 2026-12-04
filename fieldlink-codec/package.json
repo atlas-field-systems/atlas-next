@@ -3,6 +3,22 @@
   "version": "0.0.1",
   "private": true,
   "type": "module",
-  "exports": "./index.ts",
-  "dependencies": { "@atlas/protocol": "0.0.4" }
+  "exports": {
+    "types": "./dist/index.d.ts",
+    "default": "./dist/index.js"
+  },
+  "devDependencies": {
+    "dts-bundle-generator": "^9.5.1",
+    "esbuild": "^0.28.2",
+    "@atlas/protocol": "0.0.4"
+  },
+  "files": [
+    "dist",
+    "benchmark"
+  ],
+  "scripts": {
+    "build": "esbuild index.ts --bundle --platform=node --target=node24 --format=esm --outfile=dist/index.js && dts-bundle-generator --silent --export-referenced-types=false --external-inlines @atlas/protocol -o dist/index.d.ts index.ts",
+    "prepare": "npm run build",
+    "benchmark": "node benchmark/report.mjs"
+  }
 }

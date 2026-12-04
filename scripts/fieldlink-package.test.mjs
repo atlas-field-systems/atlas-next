@@ -1,0 +1,24 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+
+test('a packed Fieldlink codec loads and round-trips an area outside the workspace', t => {
+  const cwd = mkdtempSync(join(tmpdir(), 'atlas-fieldlink-package-'));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  // check:node has already built the package.
+  const tarball = execFileSync('npm', ['pack', '-w', '@atlas/fieldlink-codec', '--ignore-scripts',
+    '--silent', '--pack-destination', cwd], { encoding: 'utf8' }).trim();
+  writeFileSync(join(cwd, 'package.json'), '{"private":true}');
+  execFileSync('npm', ['install', '--offline', '--no-audit', '--no-fund', './' + tarball], { cwd });
+  const output = execFileSync(process.execPath, ['--input-type=module', '-e', `
+    import { encode, decode } from '@atlas/fieldlink-codec';
+    const corners = [[0, 0], [1, 0], [1, 1]].map(([latitude, longitude]) => ({latitude, longitude}));
+    const record = {kind: 'observation', payload: {sensor: 'camera', detectedKind: 'unknown',
+      observedAt: '2026-01-01T00:00:00.000Z', measurement: {type: 'area', corners}}};
+    console.log(JSON.stringify(decode(encode(record)).payload.measurement.corners));
+  `], { cwd, encoding: 'utf8' });
+  assert.deepEqual(JSON.parse(output), [{ latitude: 0, longitude: 0 }, { latitude: 1, longitude: 0 }, { latitude: 1, longitude: 1 }]);
+});

@@ -53,12 +53,25 @@ test('a rounded point and rotated ellipse still contain the original footprint',
   assert.equal(back.type, 'point');
   const expanded = back.horizontalError;
   assert.equal(expanded.type, 'ellipse');
-  const shift = Math.hypot(back.latitude - point.latitude, back.longitude - point.longitude) * 112000;
+  const radians = Math.PI / 180;
   const angle = Math.abs(ellipse.orientation - expanded.orientation);
-  assert.ok(shift > 0 && angle > 0 && angle <= 0.125);
-  const margin = 1 - (shift + angle * Math.PI / 180 * ellipse.semiMajor) / expanded.semiMinor;
+  assert.ok(Math.min(angle, 360 - angle) <= 0.125);
   for (const axis of ['semiMajor', 'semiMinor'] as const) {
-    assert.ok(expanded[axis] <= ellipse[axis] * 1.2 && ellipse[axis] <= expanded[axis] * margin);
+    assert.ok(ellipse[axis] <= expanded[axis] && expanded[axis] <= ellipse[axis] * 1.2);
+  }
+  // Express points on the original perimeter in the decoded ellipse's frame.
+  const metresPerDegree = 6371008.8 * radians;
+  const east = (point.longitude - back.longitude) * metresPerDegree * Math.cos(back.latitude * radians);
+  const north = (point.latitude - back.latitude) * metresPerDegree;
+  const before = ellipse.orientation * radians, after = expanded.orientation * radians;
+  for (let degrees = 0; degrees < 360; degrees += 0.25) {
+    const major = ellipse.semiMajor * Math.cos(degrees * radians);
+    const minor = ellipse.semiMinor * Math.sin(degrees * radians);
+    const x = east + major * Math.sin(before) + minor * Math.cos(before);
+    const y = north + major * Math.cos(before) - minor * Math.sin(before);
+    const u = (x * Math.sin(after) + y * Math.cos(after)) / expanded.semiMajor;
+    const v = (x * Math.cos(after) - y * Math.sin(after)) / expanded.semiMinor;
+    assert.ok(u * u + v * v <= 1, 'perimeter escaped at ' + degrees + ' degrees');
   }
   const thin = { ...point, horizontalError: { ...ellipse, semiMajor: 10000 } };
   const narrow = roundTrip(thin);
@@ -100,5 +113,14 @@ test('two corners that round together retain the exact record even when the rema
     { latitude: 0, longitude: 0 }, { latitude: 0.0000002, longitude: 0.0000001 },
     { latitude: 0.001, longitude: 0 }, { latitude: 0.001, longitude: 0.001 },
   ] };
+  assert.deepEqual(roundTrip(area), area);
+});
+
+test('four exact corners survive when rounding crosses the opposite edge', () => {
+  // At longitude 7 the first edge is at latitude 2.1 (in microdegrees).
+  const corners = [[0, 0], [10, 3], [7, 2.49], [0, 4]].map(([x, y]) => ({
+    longitude: x / 1e6, latitude: y / 1e6,
+  }));
+  const area = { type: 'area' as const, corners };
   assert.deepEqual(roundTrip(area), area);
 });

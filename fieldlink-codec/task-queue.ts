@@ -1,10 +1,24 @@
+import ids from '../protocol/definitions/ids.json' with { type: 'json' };
 import { Reader, Writer } from './bits.ts';
-import { readVarint, writeVarint } from './literal.ts';
+import { readVarint, writeVarint, zigzag, unzigzag } from './literal.ts';
 
 const maxId = 999_999_999_999_999;
 // Six bits bound the number of IDs one run token can expand into.
 const runBits = 6;
 const maxRun = 2 ** runBits;
+
+const taskIdPattern = new RegExp(ids.definitions.taskId.pattern);
+
+export function validateQueue(payload: { queue: string[] }) {
+  if (!payload || !Object.hasOwn(payload, 'queue') || Object.keys(payload).length !== 1 || !Array.isArray(payload.queue)) {
+    throw new Error('Expected only the Fieldlink Task queue');
+  }
+  const seen = new Set<string>();
+  for (const id of payload.queue) {
+    if (typeof id !== 'string' || !taskIdPattern.test(id) || seen.has(id)) throw new Error('Invalid or duplicate Task ID');
+    seen.add(id);
+  }
+}
 
 export function writeQueue(writer: Writer, queue: string[]) {
   writeVarint(writer, queue.length);
@@ -25,7 +39,7 @@ export function writeQueue(writer: Writer, queue: string[]) {
       previous += length * gap;
       i += length;
     } else {
-      writeVarint(writer, gap < 0 ? -2 * gap - 1 : 2 * gap);
+      writeVarint(writer, zigzag(gap));
       previous = id;
       i++;
     }
@@ -49,7 +63,7 @@ export function readQueue(reader: Reader): string[] {
       }
     } else {
       const gap = readVarint(reader, 2 * maxId);
-      id += gap % 2 ? -(gap + 1) / 2 : gap / 2;
+      id += unzigzag(gap);
       queue.push('T' + id);
     }
   }

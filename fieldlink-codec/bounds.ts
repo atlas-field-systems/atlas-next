@@ -1,7 +1,7 @@
 import type { ObservationHorizontalError, ObservationObserver, ObservationReading } from '@atlas/protocol';
 import { Reader, Writer } from './bits.ts';
 import { readNumber, writeNumber } from './numbers.ts';
-import { readVarint, writeVarint } from './literal.ts';
+import { readVarint, writeVarint, zigzag, unzigzag } from './literal.ts';
 
 // Eight steps per octave. Reserve 1/16 of the expanded bound for centre movement.
 const bounds = Array.from({ length: 256 }, (_, i) => 2 ** (Math.floor(i / 8) - 12) * (1 + i % 8 / 8));
@@ -93,7 +93,7 @@ export function writeReading(writer: Writer, { value, error }: ObservationReadin
     const step = readingStep(bounds[code], unit);
     let index = Math.round(value / step);
     if (unit === 'azimuth' && index * step === 360) index = 0;
-    const unsigned = index >= 0 ? index * 2 : -index * 2 - 1;
+    const unsigned = zigzag(index);
     if (Number.isSafeInteger(unsigned)) {
       writer.uint(1, 1);
       writer.uint(code, 8);
@@ -110,6 +110,6 @@ export function readReading(reader: Reader, unit: Unit): ObservationReading {
   if (!reader.uint(1)) return { value: readNumber(reader), error: readNumber(reader) };
   const error = bounds[reader.uint(8)];
   const unsigned = readVarint(reader, Number.MAX_SAFE_INTEGER);
-  const index = unsigned % 2 ? -(unsigned + 1) / 2 : unsigned / 2;
+  const index = unzigzag(unsigned);
   return { value: index * readingStep(error, unit), error };
 }
