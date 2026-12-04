@@ -47,3 +47,11 @@ export function readText(reader: Reader): string {
   for (let i = 1; i < length; i += 2) text += String.fromCharCode(units.getUint16(i));
   return text;
 }
+
+export function zigzag(value: number) {
+  return value < 0 ? -2 * value - 1 : 2 * value;
+}
+
+export function unzigzag(value: number) {
+  return value % 2 ? -(value + 1) / 2 : value / 2;
+}

@@ -2,29 +2,22 @@ import { commandOrder, type AssetRegistration } from '@atlas/protocol';
 import { Reader, Writer } from './bits.ts';
 import { readEnum, writeEnum } from './fields.ts';
 import { readVarint, writeVarint } from './literal.ts';
+import descriptionSchema from '../protocol/definitions/asset/asset-description.json' with { type: 'json' };
+import settingSchema from '../protocol/definitions/asset/setting.json' with { type: 'json' };
 
-const types = ['quadcopter', 'fixed-wing', 'rover', 'sensor'];
-const reports = ['position', 'battery', 'setting', 'observation', 'camera'];
-const settings = ['pause'];
+const types = descriptionSchema.properties.type.enum;
+const reports = descriptionSchema.properties.reports.items.enum;
+export const settingName = settingSchema.properties.name.const;
+const settings = [settingName];
 
 export function writeAvailability(writer: Writer, commands: string[]) {
   const mask = commands.reduce((mask, command) => mask | (1 << commandOrder.indexOf(command)), 0);
   writer.uint(mask, commandOrder.length);
-  if (commands.length < 2) return;
-  // Preserve the reported order when the mask alone cannot recover it.
-  const ordered = commandOrder.filter(command => commands.includes(command));
-  const reordered = commands.some((command, index) => command !== ordered[index]);
-  writer.uint(Number(reordered), 1);
-  if (reordered) for (const command of commands) writeEnum(writer, commandOrder, command);
 }
 
 export function readAvailability(reader: Reader) {
   const mask = reader.uint(commandOrder.length);
-  const commands = commandOrder.filter((_, bit) => mask & (1 << bit));
-  if (commands.length < 2 || !reader.uint(1)) return commands;
-  const ordered = commands.map(() => readEnum(reader, commandOrder));
-  if (!commands.every(command => ordered.includes(command))) throw new Error('Invalid availability order');
-  return ordered;
+  return commandOrder.filter((_, bit) => mask & (1 << bit));
 }
 
 function writeList(writer: Writer, options: readonly string[], values: string[]) {

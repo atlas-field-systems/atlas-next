@@ -1,0 +1,5 @@
+Registration checks Command availability against its embedded Asset description. For a standalone availability report, pass the known Asset description as the second argument to `encode` or `decode` to check the subset. Availability decodes in Protocol Command order.
+
+Run `npm run benchmark -w @atlas/fieldlink-codec` after `npm ci`. The benchmark counts 51-byte packets per record independently. Wire sizes include the selected overhead on every packet, including the last.
+
+The fixture is a compressed JSON snapshot of the seeded #110 evaluation corpus (`bf9b3638`, `prototypes/fieldlink-codec-d312/realistic-corpus.ts`, `makeEvaluationCorpus()`). It includes the hand-written research examples used in codec tests and all generated records with a Fieldlink header. The original corpus predates standalone Command availability. Registration uses the description's Commands as its availability. IDs use first-seen counters per kind, thread IDs use maker A1, and Task queues omit the gateway-owned Asset ID.

@@ -4,9 +4,14 @@ import { Reader, Writer } from './bits.ts';
 export function writeNumber(writer: Writer, value: number) {
   const single = Object.is(Math.fround(value), value);
   for (let scale = 0; scale <= 15; scale++) {
-    const coefficient = Math.round(Math.abs(value) * 10 ** scale);
-    if (!Number.isSafeInteger(coefficient)) break;
-    if (coefficient / 10 ** scale !== Math.abs(value)) continue;
+    const factor = 10 ** scale;
+    const product = Math.abs(value) * factor;
+    const lower = Math.floor(product);
+    if (!Number.isSafeInteger(lower)) break;
+    // Multiplication may round onto the adjacent integer. Try both sides of that product.
+    const coefficient = [lower - 1, lower, lower + 1].find(candidate =>
+      candidate >= 0 && Number.isSafeInteger(candidate) && candidate / factor === Math.abs(value));
+    if (coefficient === undefined) continue;
     const width = coefficient.toString(2).length;
     if (11 + width > (single ? 32 : 64)) break;
     writer.uint(0, 2);
