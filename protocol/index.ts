@@ -71,6 +71,8 @@ export function isObservationArea(value: unknown): value is ObservationArea {
 export type CameraReport = { bearing: number; elevation: number; fovX: number; fovY: number };
 export const isCameraReport = ajv.compile<CameraReport>(camera);
 
+export const commandOrder = Object.freeze(command.definitions.name.enum);
+
 const validators = {
   camera: isCameraReport,
   openRun: ajv.compile(openRun),
