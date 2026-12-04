@@ -13,6 +13,8 @@ test('Object records require attribution and a nonnegative byte count', () => {
   assert.deepEqual(validate('object', record), []);
   assert.ok(validate('object', { ...record, size: -1 }).length);
   assert.ok(validate('object', { ...record, addedBy: '' }).length);
+  assert.ok(validate('object', { ...record, objectId: 'T1' }).length);
+  assert.ok(validate('objectDeleted', { type: 'objectDeleted', objectId: 'T1', timestamp: record.timestamp }).length);
   assert.deepEqual(validate('objectDeleted', { type: 'objectDeleted', objectId: 'O1',
     timestamp: record.timestamp }), []);
 });

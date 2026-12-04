@@ -134,13 +134,7 @@ def picture(url: str, directory: Path):
         return json.load(response)
 
 
-def hello(version: str = VERSION, *, identity: str = "quad-1", secret: str = ""):
-    description = {
-        "type": "quadcopter",
-        "reports": ["position", "battery", "setting"],
-        "commands": [],
-        "settings": ["pause"],
-    }
+def protocol_validator(schema_id: str) -> Draft7Validator:
     schemas = [
         json.loads(file.read_text())
         for file in (ROOT / "protocol/definitions").rglob("*.json")
@@ -155,9 +149,17 @@ def hello(version: str = VERSION, *, identity: str = "quad-1", secret: str = "")
             if "$id" in schema
         ]
     )
-    Draft7Validator(
-        registry.contents("urn:atlas:asset-description"), registry=registry
-    ).validate(description)
+    return Draft7Validator(registry.contents(schema_id), registry=registry)
+
+
+def hello(version: str = VERSION, *, identity: str = "quad-1", secret: str = ""):
+    description = {
+        "type": "quadcopter",
+        "reports": ["position", "battery", "setting"],
+        "commands": [],
+        "settings": ["pause"],
+    }
+    protocol_validator("urn:atlas:asset-description").validate(description)
     return json.dumps(
         {
             "kind": "hello",

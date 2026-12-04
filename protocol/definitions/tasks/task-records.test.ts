@@ -41,6 +41,13 @@ test('Core-issued IDs are a kind letter and a counter from 1', () => {
   assert.ok(validate('task', { ...task, assetId: 'T1' }).length);
 });
 
+test('Task records refuse an ID of the wrong kind', () => {
+  assert.ok(validate('taskQueue', { assetId: 'T1', queue: ['T1'] }).length);
+  assert.ok(validate('taskQueue', { assetId: 'A1', queue: ['A1'] }).length);
+  assert.ok(validate('taskStateReport', { taskId: 'A1', state: 'running' }).length);
+  assert.ok(validate('cancel', { taskId: 'O1' }).length);
+});
+
 test('move-to accepts an optional altitude in meters', () => {
   const move = { name: 'move-to', latitude: 1, longitude: 2 };
   assert.deepEqual(validate('command', move), []);
