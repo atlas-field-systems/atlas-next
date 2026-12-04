@@ -1,5 +1,6 @@
 import { commandAvailabilityErrors, validate, type AssetDescription, type AssetRegistration, type CameraReport, type CommandAvailability } from '@atlas/protocol';
 import { Reader, Writer } from './bits.ts';
+import { checkLiteralChoice, tryStaticText } from './static-text.ts';
 import { readNumber, writeNumber } from './numbers.ts';
 import { readObservation, writeObservation, type Observation } from './observation.ts';
 import { readAvailability, readRegistration, settingName, writeAvailability, writeRegistration } from './registration.ts';
@@ -25,14 +26,15 @@ export type FieldlinkRecord = RecordOf<Kind>;
 
 type Codec<K extends Kind> = {
   header: number;
-  write(writer: Writer, payload: Payloads[K]): void;
-  read(reader: Reader): Payloads[K];
+  compactHeader?: number;
+  write(writer: Writer, payload: Payloads[K], compact: boolean): void;
+  read(reader: Reader, compact: boolean): Payloads[K];
 };
 
 // Four-bit joint record/text codes. A missing reason shares the literal code.
 const codecs: { [K in Kind]: Codec<K> } = {
   battery: { header: 0, write: (writer, payload) => writeNumber(writer, payload.percent), read: reader => ({ percent: readNumber(reader) }) },
-  taskStateReport: { header: 1, write: writeTaskState, read: readTaskState },
+  taskStateReport: { header: 1, compactHeader: 10, write: writeTaskState, read: readTaskState },
   position: {
     header: 2,
     write(writer, payload) {
@@ -66,12 +68,16 @@ const codecs: { [K in Kind]: Codec<K> } = {
     write: (writer, payload) => writeQueue(writer, payload.queue),
     read: reader => ({ queue: readQueue(reader) }),
   },
-  task: { header: 7, write: writeTask, read: readTask },
+  task: { header: 7, compactHeader: 11, write: writeTask, read: readTask },
   registration: { header: 8, write: writeRegistration, read: readRegistration },
-  observation: { header: 9, write: writeObservation, read: readObservation },
+  observation: { header: 9, compactHeader: 12, write: writeObservation, read: readObservation },
 };
 const kinds = new Map<number, Kind>();
-for (const kind of Object.keys(codecs) as Kind[]) kinds.set(codecs[kind].header, kind);
+for (const kind of Object.keys(codecs) as Kind[]) {
+  const { header, compactHeader } = codecs[kind];
+  kinds.set(header, kind);
+  if (compactHeader !== undefined) kinds.set(compactHeader, kind);
+}
 
 function validated(record: FieldlinkRecord, description?: AssetDescription): FieldlinkRecord {
   if (record.kind === 'taskQueue') {
@@ -87,30 +93,45 @@ function validated(record: FieldlinkRecord, description?: AssetDescription): Fie
   return record;
 }
 
-function writeRecord<K extends Kind>(writer: Writer, record: RecordOf<K>) {
+function writeRecord<K extends Kind>(record: RecordOf<K>, header = codecs[record.kind].header) {
+  const writer = new Writer();
   const codec = codecs[record.kind];
-  writer.uint(codec.header, 4);
-  codec.write(writer, record.payload);
+  writer.uint(header, 4);
+  codec.write(writer, record.payload, header !== codec.header);
+  return writer;
+}
+
+function noteOf(record: FieldlinkRecord) {
+  if (record.kind === 'observation') return record.payload.description;
+  if (record.kind === 'task' || record.kind === 'taskStateReport') return record.payload.reason;
 }
 
 export function encode(record: FieldlinkRecord, description?: AssetDescription): Uint8Array {
   if (!Object.hasOwn(codecs, record.kind)) throw new Error('Unknown Fieldlink kind');
   validated(record, description);
-  const writer = new Writer();
-  writeRecord(writer, record);
-  return writer.finish();
+  const note = noteOf(record), header = codecs[record.kind].compactHeader;
+  if (note !== undefined && header !== undefined) {
+    const writer = writeRecord(record, header);
+    if (tryStaticText(writer, note)) return writer.finish();
+  }
+  return writeRecord(record).finish();
 }
 
-function readRecord<K extends Kind>(kind: K, reader: Reader): RecordOf<K> {
-  return { kind, payload: codecs[kind].read(reader) };
+function readRecord<K extends Kind>(kind: K, reader: Reader, compact: boolean): RecordOf<K> {
+  return { kind, payload: codecs[kind].read(reader, compact) };
 }
 
 export function decode(bytes: Uint8Array, description?: AssetDescription): FieldlinkRecord {
   const reader = new Reader(bytes);
-  const kind = kinds.get(reader.uint(4));
+  const header = reader.uint(4);
+  const kind = kinds.get(header);
   if (!kind) throw new Error('Unknown Fieldlink header');
-  const record = readRecord(kind, reader);
+  const compact = header === codecs[kind].compactHeader;
+  const record = readRecord(kind, reader, compact);
+  const bits = reader.bitsRead;
   reader.finish();
+  const note = noteOf(record);
+  if (!compact && note !== undefined) checkLiteralChoice(note, bits);
   return validated(record, description);
 }
 export { encodeTimestamp, decodeTimestamp } from './timestamp.ts';

@@ -1,6 +1,7 @@
 import { commandNames, destinationName, requiredDestination, optionalDestination, reportStates, additionalTaskStates } from './dist/schema-literals.ts';
 import { Reader, Writer } from './bits.ts';
 import { readEnum, readId, writeEnum, writeId } from './fields.ts';
+import { readStaticText } from './static-text.ts';
 import { readText, writeText } from './literal.ts';
 import { readNumber, writeNumber } from './numbers.ts';
 
@@ -12,27 +13,29 @@ type Command = { name: Exclude<typeof commandNames[number], typeof destinationNa
     Partial<Record<typeof optionalDestination[number], number>>);
 export type Task = State<typeof taskStates[number]> & { taskId: string; assetId: string; command: Command };
 
-function writeState(writer: Writer, states: readonly string[], payload: State<string>) {
+function writeState(writer: Writer, states: readonly string[], payload: State<string>, compact: boolean) {
   writeEnum(writer, states, payload.state);
+  if (compact) return;
   writer.uint(Number(payload.reason !== undefined), 1);
   if (payload.reason !== undefined) writeText(writer, payload.reason);
 }
 
-function readState<S extends string>(reader: Reader, states: readonly S[]): State<S> {
+function readState<S extends string>(reader: Reader, states: readonly S[], compact: boolean): State<S> {
   const state = readEnum(reader, states);
+  if (compact) return { state, reason: readStaticText(reader) };
   return reader.uint(1) ? { state, reason: readText(reader) } : { state };
 }
 
-export function writeTaskState(writer: Writer, payload: TaskState) {
+export function writeTaskState(writer: Writer, payload: TaskState, compact: boolean) {
   writeId(writer, payload.taskId);
-  writeState(writer, reportStates, payload);
+  writeState(writer, reportStates, payload, compact);
 }
 
-export function readTaskState(reader: Reader): TaskState {
-  return { taskId: readId(reader, 'T'), ...readState(reader, reportStates) };
+export function readTaskState(reader: Reader, compact: boolean): TaskState {
+  return { taskId: readId(reader, 'T'), ...readState(reader, reportStates, compact) };
 }
 
-export function writeTask(writer: Writer, task: Task) {
+export function writeTask(writer: Writer, task: Task, compact: boolean) {
   writeId(writer, task.taskId);
   writeId(writer, task.assetId);
   const command = task.command;
@@ -45,10 +48,10 @@ export function writeTask(writer: Writer, task: Task) {
       if (value !== undefined) writeNumber(writer, value);
     }
   }
-  writeState(writer, taskStates, task);
+  writeState(writer, taskStates, task, compact);
 }
 
-export function readTask(reader: Reader): Task {
+export function readTask(reader: Reader, compact: boolean): Task {
   const taskId = readId(reader, 'T'), assetId = readId(reader, 'A');
   const name = readEnum(reader, commandNames);
   const command: Command = name === destinationName ?
@@ -56,5 +59,5 @@ export function readTask(reader: Reader): Task {
   if (command.name === destinationName) {
     for (const key of optionalDestination) if (reader.uint(1)) command[key] = readNumber(reader);
   }
-  return { taskId, assetId, command, ...readState(reader, taskStates) };
+  return { taskId, assetId, command, ...readState(reader, taskStates, compact) };
 }
