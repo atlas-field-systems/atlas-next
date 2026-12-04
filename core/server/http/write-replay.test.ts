@@ -7,7 +7,7 @@ test('gateway receipts survive failures and registrations until the next queued 
   const gateway = await core.registerGateway();
   const peer = await core.registerGateway();
   const upload = () => gateway.call('/objects?name=image', 'POST', 'image', undefined, 'one');
-  const registration = { description: { type: 'rover', commands: [], reports: [], settings: [] } };
+  const registration = { description: { type: 'rover', commands: [], reports: [], settings: [] }, availableCommands: [] };
   const register = (key: string, body: unknown = registration) =>
     gateway.call('/registrations', 'POST', body, undefined, key);
   const [original, duplicate] = await Promise.all([upload(), upload()]);

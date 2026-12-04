@@ -3,11 +3,11 @@ import type { GatewayContact, GatewayId } from './contact.ts';
 import { readRoutes, type Context, type Route } from '../http/routing.ts';
 import { versionMismatch } from '../http/version.ts';
 import type { Observations } from '../observations/observations.ts';
-import { validate } from '@atlas/protocol';
+import { commandAvailabilityErrors, isAssetRegistration, isCommandAvailability, validate, validationErrors,
+  type AssetRegistration } from '@atlas/protocol';
 
-interface AssetRecord {
+interface AssetRecord extends AssetRegistration {
   assetId: string;
-  description: { type: string; reports: string[]; settings: string[]; commands: string[] };
   reports: { position?: unknown; battery?: unknown; camera?: unknown; settings?: Record<string, unknown> };
 }
 
@@ -40,6 +40,10 @@ export class Assets {
 
   supportsCommand(assetId: string, name: string) {
     return this.assets.get(assetId)?.asset.description.commands.includes(name);
+  }
+
+  isAvailable(assetId: string, name: string) {
+    return this.assets.get(assetId)?.asset.availableCommands.includes(name);
   }
 
   requestedSettingsFor(assetId: string) {
@@ -85,13 +89,12 @@ export class Assets {
       // The Fieldlink judges contact (D20). Re-presentation leaves it as last reported.
       return reply(200, { assetId });
     }
-    const reasons = validate('registration', registration);
-    if (reasons.length || typeof registration !== 'object' || registration === null) return reply(400, { reasons });
-    // The Protocol validator checks the Asset description at runtime. TypeScript cannot infer its shape from the error list.
-    const { description } = registration as Pick<AssetRecord, 'description'>;
+    if (!isAssetRegistration(registration)) return reply(400, { reasons: validationErrors(isAssetRegistration) });
+    const reasons = commandAvailabilityErrors(registration.description, registration);
+    if (reasons.length) return reply(400, { reasons });
     const assetId = randomUUID();
-    this.append({ type: 'registration', assetId, description, gatewayId });
-    this.assets.set(assetId, { gatewayId, reportedContact: null, asset: { assetId, description, reports: {} } });
+    this.append({ type: 'registration', assetId, ...registration, gatewayId });
+    this.assets.set(assetId, { gatewayId, reportedContact: null, asset: { assetId, ...registration, reports: {} } });
     reply(201, { assetId });
   }
 
@@ -123,6 +126,14 @@ export class Assets {
           typeof payload.inContact !== 'boolean') return reply(400, { reasons });
       this.append({ type: 'report', assetId, kind, payload });
       entry.reportedContact = payload.inContact;
+      return reply(201, {});
+    }
+    if (kind === 'commandAvailability') {
+      if (!isCommandAvailability(payload)) return reply(400, { reasons: validationErrors(isCommandAvailability) });
+      const reasons = commandAvailabilityErrors(asset.description, payload);
+      if (reasons.length) return reply(400, { reasons });
+      this.append({ type: 'report', assetId, kind, payload });
+      asset.availableCommands = payload.availableCommands;
       return reply(201, {});
     }
     if (!asset.description.reports.includes(kind) || (kind !== 'setting' && kind !== 'position' && kind !== 'battery' && kind !== 'observation' && kind !== 'camera')) {

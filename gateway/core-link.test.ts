@@ -19,7 +19,7 @@ test('Core link delivers requested settings without a Fieldlink', { timeout: 100
   t.after(() => link.close());
   const signal = AbortSignal.timeout(5000);
   const description = { type: 'sensor', commands: [], reports: ['setting'], settings: ['pause'] };
-  await link.registerAsset('sensor-1', description, protocolVersion, signal);
+  await link.registerAsset('sensor-1', { description, availableCommands: [] }, protocolVersion, signal);
   const asset = assets.get('sensor-1');
   assert.ok(asset);
   const updated = Promise.withResolvers<unknown[]>();
@@ -42,7 +42,9 @@ test('writes wait while Core rechecks a still-valid gateway ID', { timeout: 1000
     coreUrl: core.url.href, apiKey: core.apiKey, assets, path: join(core.dataDir, 'gateway.state'), retryRegistration: false, event() {}
   });
   t.after(() => link.close());
-  await link.registerAsset('sensor', { type: 'sensor', commands: [], reports: ['battery'], settings: [] },
+  await link.registerAsset('sensor', {
+    description: { type: 'sensor', commands: [], reports: ['battery'], settings: [] }, availableCommands: []
+  },
     protocolVersion, AbortSignal.timeout(5000));
   const originalId = link.gatewayId;
   const asset = assets.get('sensor');

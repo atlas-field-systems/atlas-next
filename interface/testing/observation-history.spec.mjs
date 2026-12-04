@@ -16,7 +16,7 @@ test('Observation history loads and catches up while new samples arrive', { time
   });
   const gateway = await core.registerGateway();
   const { status, body } = await gateway.register({
-    description: { type: 'sensor', commands: [], reports: ['observation'], settings: [] }
+    description: { type: 'sensor', commands: [], reports: ['observation'], settings: [] }, availableCommands: []
   });
   assert.equal(status, 201);
   const publish = async sample => {

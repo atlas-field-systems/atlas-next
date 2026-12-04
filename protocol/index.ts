@@ -27,6 +27,7 @@ import task from './definitions/tasks/task.json' with { type: 'json' };
 import cancel from './definitions/tasks/cancel.json' with { type: 'json' };
 
 const ajv = new Ajv({ allErrors: true });
+ajv.addSchema([command, setting]);
 ajv.addFormat("utc-milliseconds", value => {
   const time = Date.parse(value);
   return Number.isFinite(time) && new Date(time).toISOString() === value;
@@ -72,6 +73,17 @@ export type CameraReport = { bearing: number; elevation: number; fovX: number; f
 export const isCameraReport = ajv.compile<CameraReport>(camera);
 
 export const commandOrder = Object.freeze(command.definitions.name.enum);
+export type AssetDescription = { type: string; commands: string[]; reports: string[]; settings: string[] };
+export type CommandAvailability = { availableCommands: string[] };
+export type AssetRegistration = { description: AssetDescription } & CommandAvailability;
+const isAssetDescription = ajv.compile<AssetDescription>(assetDescription);
+export const isCommandAvailability = ajv.compile<CommandAvailability>(commandAvailability);
+export const isAssetRegistration = ajv.compile<AssetRegistration>(registration);
+
+export function commandAvailabilityErrors(description: AssetDescription, { availableCommands }: CommandAvailability): string[] {
+  return availableCommands.filter(name => !description.commands.includes(name))
+    .map(name => `Available Command ${name} is not in the Asset description`);
+}
 
 const validators = {
   camera: isCameraReport,
@@ -91,13 +103,13 @@ const validators = {
   battery: ajv.compile(battery),
   position: ajv.compile(position),
   command: ajv.compile(command),
-  assetDescription: ajv.compile(assetDescription),
-  commandAvailability: ajv.compile(commandAvailability),
+  assetDescription: isAssetDescription,
+  commandAvailability: isCommandAvailability,
   taskQueue: ajv.compile(taskQueue),
   taskStateReport: ajv.compile(taskStateReport),
   task: ajv.compile(task),
   cancel: ajv.compile(cancel),
-  registration: ajv.compile(registration),
+  registration: isAssetRegistration,
 };
 
 export function validate(kind: keyof typeof validators, record: unknown): string[] {

@@ -6,7 +6,7 @@ test('the Asset confirms pause and resume independently of requests', async t =>
   const core = await startTestCore(t);
   const gateway = await core.registerGateway();
   const description = { type: 'quadcopter', reports: ['setting'], settings: ['pause'], commands: ['land'] };
-  const { body } = await gateway.register({ description });
+  const { body } = await gateway.register({ description, availableCommands: ['land'] });
   assert.ok(body && typeof body === 'object' && 'assetId' in body);
   const { assetId } = body;
   const asset = '/assets/' + assetId;

@@ -1,9 +1,9 @@
 {
   "type": "object",
-  "required": ["description", "available"],
+  "required": ["description", "availableCommands"],
   "additionalProperties": false,
   "properties": {
     "description": {"$ref": "urn:atlas:asset-description"},
-    "available": {"$ref": "urn:atlas:command-availability#/properties/available"}
+    "availableCommands": {"$ref": "urn:atlas:command-availability#/properties/availableCommands"}
   }
 }

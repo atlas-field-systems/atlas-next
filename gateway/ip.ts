@@ -5,7 +5,7 @@ import { WebSocket, WebSocketServer } from 'ws';
 import { isObject } from './json.ts';
 
 export function startIp(host: string, port: number, secret: string, toleranceMs: number,
-  registerAsset: (identity: string, description: unknown, version: unknown, signal: AbortSignal) => Promise<string[] | void>,
+  registerAsset: (identity: string, registration: unknown, version: unknown, signal: AbortSignal) => Promise<string[] | void>,
   reportContact: (identity: string, inContact: boolean) => Promise<void>,
   subscribe: (identity: string, deliver: (state: AssetState) => void, signal: AbortSignal) => void,
   sink: (identity: string) => AssetFrameSink, listening: (address: AddressInfo) => void) {
@@ -46,12 +46,12 @@ export function startIp(host: string, port: number, secret: string, toleranceMs:
         if (frame.kind !== 'hello' || typeof record.linkIdentity !== 'string'
             || !record.linkIdentity) throw new Error('Invalid hello');
         if (secret !== '' && record.secret !== secret) throw new Error('Invalid shared secret');
-        const { linkIdentity, description, protocolVersion } = record;
+        const { linkIdentity, description, availableCommands, protocolVersion } = record;
         const previousRegistration = pending.get(linkIdentity);
         const registration = (async () => {
           await previousRegistration?.catch(() => {});
           if (socket.readyState !== WebSocket.OPEN) return;
-          await welcome(linkIdentity, description, protocolVersion);
+          await welcome(linkIdentity, { description, availableCommands }, protocolVersion);
         })();
         pending.set(linkIdentity, registration);
         try {
@@ -60,8 +60,8 @@ export function startIp(host: string, port: number, secret: string, toleranceMs:
           if (pending.get(linkIdentity) === registration) pending.delete(linkIdentity);
         }
       }
-      async function welcome(linkIdentity: string, description: unknown, protocolVersion: unknown) {
-        const reasons = await registerAsset(linkIdentity, description, protocolVersion, session.signal);
+      async function welcome(linkIdentity: string, registration: unknown, protocolVersion: unknown) {
+        const reasons = await registerAsset(linkIdentity, registration, protocolVersion, session.signal);
         if (reasons?.length) return refuse(...reasons);
         if (socket.readyState !== WebSocket.OPEN) return;
         clearTimeout(helloDeadline);

@@ -14,7 +14,7 @@ test('history orders a maker’s thread by observed time and keeps arrival order
   const gateway = await core.registerGateway();
   const threadId = '🌐'.repeat(123) + '/ + &';
   async function register() {
-    const { body } = await gateway.register({ description: { type: 'sensor', commands: [], reports: ['observation'], settings: [] } });
+    const { body } = await gateway.register({ description: { type: 'sensor', commands: [], reports: ['observation'], settings: [] }, availableCommands: [] });
     assert.ok(isRecord(body) && typeof body.assetId === 'string');
     return body.assetId;
   }

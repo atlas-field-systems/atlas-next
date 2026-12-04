@@ -2,15 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { commandOrder, validate } from '../../index.ts';
 
-test('registration accepts only Protocol Command and Asset setting names', () => {
-  const description = { type: 'quadcopter', commands: ['move-to', 'return-home', 'takeoff', 'land'], settings: ['pause'], reports: [] };
-  assert.deepEqual(validate('registration', { description, available: ['takeoff'] }), []);
-  for (const change of [{ commands: ['hold'] }, { settings: ['speed'] }]) {
-    assert.ok(validate('registration', { description: { ...description, ...change }, available: [] }).length);
-  }
-  assert.ok(validate('setting', { name: 'speed', value: 1 }).length);
-});
-
 test('A Task queue is a whole order, including an empty one', () => {
   assert.deepEqual(validate('taskQueue', {"assetId": "a", "queue": ["second", "first"]}), []);
   assert.deepEqual(validate('taskQueue', {"assetId": "a", "queue": []}), []);
@@ -56,20 +47,21 @@ test('Asset descriptions declare only Protocol report kinds', () => {
 });
 
 test('An Asset registers with the Commands it can run right now', () => {
-  const description = { type: 'quadcopter', commands: ['move-to', 'return-home', 'takeoff', 'land'], settings: [], reports: [] };
-  assert.deepEqual(validate('registration', { description, available: [] }), []);
+  const description = { type: 'quadcopter', commands: commandOrder, settings: ['pause'], reports: [] };
+  assert.deepEqual(validate('registration', { description, availableCommands: ['takeoff'] }), []);
   assert.ok(validate('registration', { description }).length);
-  assert.ok(validate('registration', { description, available: ['hold'] }).length);
-  assert.ok(validate('registration', { description, available: ['land', 'land'] }).length);
+  for (const change of [{ commands: ['hold'] }, { settings: ['speed'] }]) {
+    assert.ok(validate('registration', { description: { ...description, ...change }, availableCommands: [] }).length);
+  }
 });
 
 test('An availability report names only Protocol Commands, once each', () => {
-  assert.deepEqual(validate('commandAvailability', { available: ['move-to', 'land'] }), []);
-  assert.deepEqual(validate('commandAvailability', { available: [] }), []);
+  assert.deepEqual(validate('commandAvailability', { availableCommands: commandOrder }), []);
+  assert.deepEqual(validate('commandAvailability', { availableCommands: [] }), []);
   assert.ok(validate('commandAvailability', {}).length);
-  assert.ok(validate('commandAvailability', { available: ['hold'] }).length);
-  assert.ok(validate('commandAvailability', { available: ['land', 'land'] }).length);
-  assert.ok(validate('commandAvailability', { available: ['land'], mask: 1 }).length);
+  assert.ok(validate('commandAvailability', { availableCommands: ['hold'] }).length);
+  assert.ok(validate('commandAvailability', { availableCommands: ['land', 'land'] }).length);
+  assert.ok(validate('commandAvailability', { availableCommands: ['land'], mask: 1 }).length);
 });
 
 test('Fieldlink bit positions cover the Protocol Commands in their fixed order', () => {

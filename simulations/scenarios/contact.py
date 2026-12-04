@@ -17,6 +17,7 @@ async def contact(run, timeout=30):
     greeting = json.loads(hello())
     greeting["record"].update(secret=run.secret, linkIdentity=str(uuid4()))
     greeting["record"]["description"]["commands"] = ["land"]
+    greeting["record"]["availableCommands"] = ["land"]
 
     async with connect_asset(run.gateway) as first:
         await handshake(first, json.dumps(greeting))

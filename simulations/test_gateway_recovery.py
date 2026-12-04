@@ -2,6 +2,7 @@ import asyncio
 import json
 import ssl
 from contextlib import AsyncExitStack
+from copy import deepcopy
 from urllib.parse import urlsplit
 
 import pytest
@@ -84,12 +85,15 @@ globalThis.fetch = async (url, init) => {
 
     async def scenario():
         async with core(tmp_path) as url:
+            greeting = json.loads(hello())
+            greeting["record"]["description"]["commands"] = ["takeoff", "land"]
+            greeting["record"]["availableCommands"] = ["takeoff"]
             async with gateway(tmp_path, url) as link, connect(link) as socket:
-                await socket.send(hello())
+                await socket.send(json.dumps(greeting))
                 assert json.loads(await socket.recv())["kind"] == "error"
             async with gateway(tmp_path, url) as link:
                 async with connect(link) as socket:
-                    changed = json.loads(hello())
+                    changed = deepcopy(greeting)
                     changed["record"]["description"]["reports"] = []
                     await socket.send(json.dumps(changed))
                     assert (
@@ -97,7 +101,8 @@ globalThis.fetch = async (url, init) => {
                         in json.loads(await socket.recv())["record"]["reasons"]
                     )
                 async with connect(link) as socket:
-                    await socket.send(hello())
+                    greeting["record"]["availableCommands"] = ["land"]
+                    await socket.send(json.dumps(greeting))
                     assert json.loads(await socket.recv())["kind"] == "welcome"
                     operator = Operator(
                         url, ssl.create_default_context(cafile=tmp_path / "cert.pem")
@@ -106,6 +111,7 @@ globalThis.fetch = async (url, init) => {
                     assert (
                         asset["assetId"] == json.loads(accepted.read_text())["assetId"]
                     )
+                    assert asset["availableCommands"] == ["land"]
 
     asyncio.run(asyncio.wait_for(scenario(), 30))
 
@@ -151,7 +157,26 @@ globalThis.fetch = async (url, init) => {
                 socket = await clients.enter_async_context(connect(link))
                 greeting = json.loads(hello())
                 greeting["record"]["description"]["reports"].append("observation")
+                greeting["record"]["description"]["commands"] = ["takeoff", "land"]
+                greeting["record"]["availableCommands"] = ["takeoff"]
                 await handshake(socket, json.dumps(greeting))
+                await socket.send(
+                    json.dumps(
+                        {
+                            "kind": "report",
+                            "record": {
+                                "kind": "commandAvailability",
+                                "payload": {"availableCommands": ["land"]},
+                            },
+                        }
+                    )
+                )
+                await expect_value(
+                    operator,
+                    "/picture",
+                    lambda picture: picture["assets"][0]["availableCommands"],
+                    ["land"],
+                )
 
                 async def battery(percent):
                     report = {"kind": "battery", "payload": {"percent": percent}}
@@ -216,6 +241,7 @@ globalThis.fetch = async (url, init) => {
             (fresh,) = (await operator.picture())["assets"]
             asset_id = fresh["assetId"]
             assert asset_id != old["assetId"]
+            assert fresh["availableCommands"] == ["land"]
             assert reports == [
                 (asset_id, "battery", {"percent": 81}),
                 (asset_id, "observation", observation),
@@ -371,6 +397,7 @@ def test_gateway_resumes_task_delivery_after_silent_disconnect(tmp_path):
                 ):
                     greeting = json.loads(hello())
                     greeting["record"]["description"]["commands"] = ["land"]
+                    greeting["record"]["availableCommands"] = ["land"]
                     await handshake(socket, json.dumps(greeting))
                     (asset,) = (await operator.picture())["assets"]
 

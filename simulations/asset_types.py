@@ -5,32 +5,37 @@ from dataclasses import dataclass
 class AssetType:
     name: str
     speed: float
-    commands: tuple[str, ...]
+    grounded: tuple[str, ...]
+    airborne: tuple[str, ...]
+
+    def available_commands(self, altitude: float) -> tuple[str, ...]:
+        return self.airborne if altitude > 0 else self.grounded
 
     def description(self, *, camera: bool = False):
+        commands = tuple(dict.fromkeys((*self.grounded, *self.airborne)))
         reports = ["position", "battery", "observation"]
         if camera:
             reports.append("camera")
         settings = []
-        if self.commands:
+        if commands:
             reports.append("setting")
             settings.append("pause")
         return {
             "type": self.name,
-            "commands": self.commands,
+            "commands": commands,
             "reports": reports,
             "settings": settings,
         }
 
 
 GROUND = ("move-to", "return-home")
-FLIGHT = ("takeoff", "land", *GROUND)
+AIRBORNE = (*GROUND, "land")
 TYPES = {
     kind.name: kind
     for kind in (
-        AssetType("quadcopter", 20, FLIGHT),
-        AssetType("fixed-wing", 40, FLIGHT),
-        AssetType("rover", 5, GROUND),
-        AssetType("sensor", 0, ()),
+        AssetType("quadcopter", 20, ("takeoff",), AIRBORNE),
+        AssetType("fixed-wing", 40, ("takeoff",), AIRBORNE),
+        AssetType("rover", 5, GROUND, GROUND),
+        AssetType("sensor", 0, (), ()),
     )
 }
