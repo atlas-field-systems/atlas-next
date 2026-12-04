@@ -345,6 +345,8 @@ hold the durable results; this log points to them.
 | D335 | 2026-12-04 | Approve the Protocol change for short IDs (D312, D313, D322, Q216)? | (Owner) Yes. Task, Asset and Object IDs are typed short IDs such as `T42`, `A1` and `O7`; Observation thread IDs are the maker's short ID, a dot and the maker's own counter, such as `A7.12`. Each counter allows at most 15 digits; when a counter would pass that, Core refuses to issue the ID and never wraps or reuses one (D318). Protocol 0.0.4. Core and the gateway implement it in the same change | ADR-0014, #137 |
 | D336 | 2026-12-04 | How do Plugins start Observation threads when D312 gives short IDs only to Tasks, Assets and Objects (Q214)? | (Owner) Core also issues Plugins short IDs (`P3`) under the same counter rules (D318), and thread IDs accept `P3.1`. Refines D312 | `GLOSSARY.md`, #137 |
 | D337 | 2026-12-04 | How does the gateway pass the short Asset ID to the Asset (D325, Q217)? | (Owner) The `welcome` frame (D122) carries `assetId`. When a new Run registers an Asset that is still connected, the gateway sends that Asset another `welcome` with its new ID. Refines D117 | `GLOSSARY.md`, #137 |
+| D338 | 2026-12-04 | How is #138 (Fieldlink codec, deterministic core) sliced? | (Owner) Four tickets: package and tracer, numbers, areas, Task queues. Gateway and Asset wiring is not part of #138 | #138 |
+| D339 | 2026-12-04 | Does #138 wire the codec into the gateway and Assets? | (Owner) No. Ship the codec package only. Wiring waits for a later spec once a real low-bandwidth Fieldlink exists (D328); the only Fieldlink today is IP, which ADR-0018 keeps uncompressed | #138 |
 
 ## Open questions
 
