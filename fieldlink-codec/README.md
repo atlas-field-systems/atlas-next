@@ -4,6 +4,24 @@ Run `npm run benchmark -w @atlas/fieldlink-codec` after `npm ci`. The benchmark 
 
 The fixture is a compressed JSON snapshot of the seeded #110 evaluation corpus (`bf9b3638`, `prototypes/fieldlink-codec-d312/realistic-corpus.ts`, `makeEvaluationCorpus()`). It includes the hand-written research examples used in codec tests and all generated records with a Fieldlink header. The original corpus predates standalone Command availability. Registration uses the description's Commands as its availability. IDs use first-seen counters per kind, thread IDs use maker A1, and Task queues omit the gateway-owned Asset ID.
 
-Notes use the fixed Brown Corpus order-5 byte table when the complete frame is smaller. Headers 10, 11 and 12 identify a Task state report, Task or Observation with a note. After all structured fields, one bit selects the text tier (0 for static, 1 reserved for neural). The next six bits give the original byte count. Count 63 introduces a base-128 varint for the excess. Range-coded bytes follow, including the end-of-note symbol, with zero padding on the final frame byte. Each note starts with empty history. The decoder verifies the size choice and re-encodes the decoded bytes to verify the arithmetic stream.
+Notes use the fixed Brown Corpus order-5 byte table when the complete frame is smaller. Headers 10, 11 and 12 identify a Task state report, Task or Observation with a note. After all structured fields, one bit selects the text tier (0 for static, 1 for neural). For static text the next six bits give the original byte count. Count 63 introduces a base-128 varint for the excess. Range-coded bytes follow, including the end-of-note symbol, with zero padding on the final frame byte. Each note starts with empty history. The decoder verifies the size choice and re-encodes the decoded bytes to verify the arithmetic stream.
 
 Run `python3 fieldlink-codec/train-table.py` from the repository root to rebuild the bundled table. Pass `--archive path/to/brown.zip` to rebuild offline. The script checks SHA-256 for the archive, extracted text and final table before writing. The benchmark compares current sizes with the corresponding literal frame lengths from #147 (`ae876cf`).
+
+## Neural text profile
+
+The exported `encode` and `decode` use the built-in static tier. To enable neural frames, run `uv run --script fieldlink-codec/fetch-model.py` from the repository root, then load the verified profile once per process.
+
+```ts
+import { loadNeuralCodec } from '@atlas/fieldlink-codec';
+
+const codec = loadNeuralCodec('fieldlink-codec/.model');
+const frame = codec.encode(record);
+const restored = codec.decode(frame);
+```
+
+The fetch script accepts an optional destination directory. It verifies the pinned SmolLM2-360M source files and the packed weights. Loading a missing or mismatched profile fails. A static-only receiver reports when a frame requires the model. Local neural tests skip when neither model file is installed. CI verifies the cached profile and requires those tests to run. Set `ATLAS_NEURAL_MODEL_DIR` to use another directory for tests and benchmarks.
+
+The encoder tries neural text only when the smaller literal/static frame exceeds 74 bytes. It keeps the lower tier on a tie or when a note needs the reversible text escape. The integer predictor retains the inspection prompt and resets to it for every note and at the context boundary. Neural frames pack the token count into six bits, with 63 followed by Elias gamma of the excess plus one. The arithmetic field drops its final run of equal bits when the run is at most 16 bits, then a one bit terminates the frame before byte padding. The decoder restores lookahead, mirrors the encoder using the same probabilities, and verifies canonical tokenization, arithmetic bits and tier choice.
+
+On the 3,790-record fixture, 8 of 477 notes trigger inference. The largest frame drops from 115 to 74 bytes and the worst transmission with 14 bytes of packet overhead drops from four packets to two. The benchmark prints encode and decode time for each attempted note.

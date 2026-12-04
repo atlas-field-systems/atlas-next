@@ -1,6 +1,9 @@
-import { readFileSync } from 'node:fs';
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
-import { encode } from '@atlas/fieldlink-codec';
+import { decode, encode, loadNeuralCodec } from '@atlas/fieldlink-codec';
 
 function fixture(name) {
   return JSON.parse(gunzipSync(readFileSync(new URL(name, import.meta.url))).toString('utf8'));
@@ -34,4 +37,28 @@ function summarize(tier, lengths) {
     };
   });
 }
-console.table([...summarize('literal', literal), ...summarize('static', sizes)]);
+const summary = [...summarize('literal', literal), ...summarize('static', sizes)];
+const directory = process.env.ATLAS_NEURAL_MODEL_DIR ?? fileURLToPath(new URL('../.model', import.meta.url));
+if (process.env.ATLAS_NEURAL_MODEL_DIR || ['frozen.bin', 'tokenizer.json'].some(file => existsSync(join(directory, file)))) {
+  const codec = loadNeuralCodec(directory);
+  const tail = [];
+  const all = records.map((record, i) => {
+    const calls = codec.neuralEncodeCalls;
+    const start = performance.now();
+    const bytes = codec.encode(record);
+    const encoded = performance.now();
+    const back = codec.decode(bytes);
+    const decoded = performance.now();
+    assert.deepEqual(back, decode(encode(record)), 'record ' + i);
+    assert.ok(bytes.length <= sizes[i], 'growth in record ' + i);
+    if (codec.neuralEncodeCalls > calls) {
+      tail.push({ index: i, kind: record.kind, 'static B': sizes[i], 'selected B': bytes.length,
+        'encode ms': Math.round(encoded - start), 'decode ms': Math.round(decoded - encoded) });
+    }
+    return bytes.length;
+  });
+  console.table(tail);
+  console.log(codec.neuralEncodeCalls + ' neural calls. Largest selected record: ' + Math.max(...all) + ' B.');
+  summary.push(...summarize('static + neural', all));
+} else console.log('Static-only benchmark (model absent). Run uv run --script fieldlink-codec/fetch-model.py to include neural.');
+console.table(summary);

@@ -1,0 +1,9 @@
+{
+  "revision": "f8027fd0eaeea54caa13c31d31b9fdc459c38b49",
+  "files": {
+    "config.json": "34f7801487078de7e434e19162c497e5cc6ff397080e40e8586627cb68a5168a",
+    "tokenizer.json": "9ca9acddb6525a194ec8ac7a87f24fbba7232a9a15ffa1af0c1224fcd888e47c",
+    "model.safetensors": "7aaff6661428bed033abba9522bec81938678642cca3181fe752b6ca9e1e540f"
+  },
+  "frozen": "f92ef1e2e7b24b34989b5e1b49c029e2e0170c7fbc79deeb2543b8d7e6cd75c2"
+}

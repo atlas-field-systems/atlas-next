@@ -364,3 +364,4 @@ hold the durable results; this log points to them.
 | --- | --- | --- |
 | Q151 | Should larger CI runs use faster-than-real time (D153)? Needs a fake clock in Core and the gateway | Nothing yet |
 | Q166 | (Owner, future) Tracks: a typed entity, like Assets and geo features. What is a track, and are Observations still entities? Partly settled by D195 to D197 | Nothing yet |
+| Q262 | How does a caller supply the neural weights? The proposed API loads one verified model directory with `loadNeuralCodec(directory)`. The existing entry points use the static tier and identify incoming frames that require the neural profile. | #149 API adoption |

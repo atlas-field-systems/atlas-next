@@ -10,11 +10,19 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - uses: astral-sh/setup-uv@v7
+      - uses: actions/cache@v4
+        with:
+          path: fieldlink-codec/.model
+          key: fieldlink-smollm2-${{ hashFiles('fieldlink-codec/neural/profile.json', 'fieldlink-codec/fetch-model.py') }}
+      - name: Fetch or verify the fixed neural profile
+        run: uv run --script fieldlink-codec/fetch-model.py
       - name: Verify Docker is available for the Compose test
         run: docker info && docker compose version
       - run: npm run check:node
         env:
           ATLAS_TEST_ARTIFACT_DIR: ${{ runner.temp }}/atlas-node-tests
+          ATLAS_NEURAL_MODEL_DIR: ${{ github.workspace }}/fieldlink-codec/.model
       - uses: actions/upload-artifact@v4
         if: always()
         with:

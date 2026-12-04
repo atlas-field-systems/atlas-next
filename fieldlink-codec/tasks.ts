@@ -1,7 +1,6 @@
 import { commandNames, destinationName, requiredDestination, optionalDestination, reportStates, additionalTaskStates } from './dist/schema-literals.ts';
 import { Reader, Writer } from './bits.ts';
 import { readEnum, readId, writeEnum, writeId } from './fields.ts';
-import { readStaticText } from './static-text.ts';
 import { readText, writeText } from './literal.ts';
 import { readNumber, writeNumber } from './numbers.ts';
 
@@ -22,7 +21,7 @@ function writeState(writer: Writer, states: readonly string[], payload: State<st
 
 function readState<S extends string>(reader: Reader, states: readonly S[], compact: boolean): State<S> {
   const state = readEnum(reader, states);
-  if (compact) return { state, reason: readStaticText(reader) };
+  if (compact) return { state };
   return reader.uint(1) ? { state, reason: readText(reader) } : { state };
 }
 
