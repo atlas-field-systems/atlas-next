@@ -15,12 +15,14 @@ def test_large_full_state_across_reconnect(tmp_path):
             )
             # Each failure fits in one Core request. Together the reasons alone
             # exceed one MiB in every subsequent full state.
-            async with simulated_asset(link, refuse={"land": "x" * 530_000}) as client:
+            async with simulated_asset(
+                link, refuse={"takeoff": "x" * 530_000}
+            ) as client:
                 (asset,) = (await operator.picture())["assets"]
                 asset_id = asset["assetId"]
                 reason_bytes = 0
                 for _ in range(2):
-                    path = await task(operator, asset_id, {"name": "land"})
+                    path = await task(operator, asset_id, {"name": "takeoff"})
                     await expect_state(operator, path, "failed")
 
                     result = await operator.request(path)

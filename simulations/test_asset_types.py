@@ -8,7 +8,14 @@ from websockets.asyncio.client import connect
 from operator_client import FailedExpectation
 from runner import execute
 from scenario import handshake, hello
-from scenarios._tasks import ids, socket_asset_id
+from scenarios._tasks import (
+    expect_state,
+    expect_value,
+    ids,
+    registered_asset,
+    socket_asset_id,
+    task,
+)
 from scenarios.asset_types import asset_types
 from scenarios.command_overrides import command_overrides
 from scenarios.fixed_wing import fixed_wing
@@ -27,6 +34,81 @@ def test_fixed_wing():
 @pytest.mark.scenario(command_overrides.__name__)
 def test_command_overrides():
     asyncio.run(execute(command_overrides, {}))
+
+
+def test_aircraft_reports_queue_availability_and_resends_it_on_reconnect():
+    async def scenario(run):
+        operator = run.operator
+        async with registered_asset(run, "quadcopter") as (asset_id, client):
+            path = f"/assets/{asset_id}"
+            assert (await operator.request(path))["availableCommands"] == ["takeoff"]
+            await operator.request(path + "/settings", {"name": "pause", "value": True})
+            await expect_value(
+                operator,
+                path,
+                lambda asset: asset["reports"].get("settings"),
+                {"pause": True},
+            )
+            takeoff = await task(operator, asset_id, {"name": "takeoff"})
+            await expect_state(operator, takeoff, "queued")
+            airborne = ["move-to", "return-home", "land"]
+            assert (await operator.request(path))["availableCommands"] == airborne
+            move = await task(
+                operator, asset_id, {"name": "move-to", "latitude": 1, "longitude": 2}
+            )
+            await expect_state(operator, move, "queued")
+            await client.disconnect()
+            await expect_value(operator, path, lambda asset: asset["inContact"], False)
+            await client.reconnect()
+            await expect_value(operator, path, lambda asset: asset["inContact"], True)
+
+            reports = []
+            contacts = []
+
+            def through_reconnect(event):
+                if event.get("assetId") != asset_id:
+                    return False
+                if event.get("kind") == "commandAvailability":
+                    reports.append(event["payload"]["availableCommands"])
+                if event.get("kind") == "contact":
+                    contacts.append(event["payload"]["inContact"])
+                return contacts[-2:] == [False, True]
+
+            async with operator.events(after="0") as events:
+                await operator.next_event(
+                    "Asset reconnect in the log", events, through_reconnect
+                )
+            assert reports == [airborne, airborne]
+
+    asyncio.run(execute(scenario, {}))
+
+
+def test_aircraft_keeps_queue_availability_as_takeoff_and_land_start():
+    async def scenario(run):
+        operator = run.operator
+        async with registered_asset(run, "quadcopter") as (asset_id, _):
+            takeoff = await task(operator, asset_id, {"name": "takeoff"})
+            await expect_state(operator, takeoff, "done")
+            land = await task(operator, asset_id, {"name": "land"})
+
+            reports = []
+
+            def through_landing(event):
+                if event.get("assetId") != asset_id:
+                    return False
+                if event.get("kind") == "commandAvailability":
+                    reports.append(event["payload"]["availableCommands"])
+                return (
+                    event.get("type") == "task"
+                    and event.get("taskId") == land.removeprefix("/tasks/")
+                    and event.get("state") == "done"
+                )
+
+            async with operator.events(after="0") as events:
+                await operator.next_event("landing completed", events, through_landing)
+            assert reports == [["move-to", "return-home", "land"], ["takeoff"]]
+
+    asyncio.run(execute(scenario, {}))
 
 
 def test_concurrent_registrations_identify_each_socket():

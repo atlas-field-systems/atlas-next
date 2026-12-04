@@ -54,6 +54,7 @@ class SimulatedAsset:
         self.link = link
         self.greeting = greeting
         self.socket: ClientConnection | None = None
+        self.last_availability: tuple[str, ...] | None = None
         self.write_lock = asyncio.Lock()
         self.uploads: dict[str, asyncio.Future[str]] = {}
         self.pending_task_states: dict[str, dict] = {}
@@ -160,11 +161,15 @@ class SimulatedAsset:
             return
         socket = await connect_asset(self.link)
         try:
-            await socket.send(json.dumps({"kind": "hello", "record": self.greeting}))
+            availability = self.available_commands()
+            greeting = {**self.greeting, "availableCommands": availability}
+            await socket.send(json.dumps({"kind": "hello", "record": greeting}))
             welcome = json.loads(await socket.recv())
             if welcome["kind"] != "welcome":
                 raise ValueError(f"Gateway refused simulated Asset: {welcome!r}")
+            self.last_availability = availability
             self.socket = socket
+            await self.report_command_availability()
             await self.report_position()
             pending, self.pending_task_states = self.pending_task_states, {}
             for record in pending.values():
@@ -174,6 +179,51 @@ class SimulatedAsset:
             self.socket = None
             await socket.close()
             raise
+
+    def destination_altitude(self, command, current):
+        match command["name"]:
+            case "takeoff":
+                return 10.0
+            case "land":
+                return 0.0
+            case "move-to" if self.kind.name != "rover":
+                return command.get("altitude", current)
+            case _:
+                return current
+
+    def available_commands(self) -> tuple[str, ...]:
+        if self.kind.grounded == self.kind.airborne:
+            return self.kind.grounded
+        altitude = self.position[2]
+        if self.active and self.behavior and not self.behavior.done():
+            command = self.commands.get(self.active)
+            if self.movement:
+                altitude = self.movement.end[2]
+            elif command:
+                altitude = self.destination_altitude(command, altitude)
+        for task_id in self.queue:
+            command = self.commands.get(task_id)
+            if (
+                command
+                and command["name"] not in self.refuse
+                and command["name"] in self.kind.available_commands(altitude)
+            ):
+                altitude = self.destination_altitude(command, altitude)
+        return self.kind.available_commands(altitude)
+
+    async def report_command_availability(self):
+        if self.socket is None:
+            return
+        available = self.available_commands()
+        if available != self.last_availability:
+            self.last_availability = available
+            await self.send(
+                "report",
+                {
+                    "kind": "commandAvailability",
+                    "payload": {"availableCommands": available},
+                },
+            )
 
     async def finish(self, task_id, state, **details):
         self.finished.add(task_id)
@@ -185,17 +235,16 @@ class SimulatedAsset:
     def trajectory(self, command):
         lat, lon, alt = self.position
         name = command["name"]
+        destination_altitude = self.destination_altitude(command, alt)
         if name in ("takeoff", "land"):
-            return Movement(
-                self.position, (lat, lon, 10.0 if name == "takeoff" else 0.0), 0.5
-            )
+            return Movement(self.position, (lat, lon, destination_altitude), 0.5)
         if name == "return-home":
             end = (0.0, 0.0, alt)
         else:
             end = (
                 command["latitude"],
                 command["longitude"],
-                alt if self.kind.name == "rover" else command.get("altitude", alt),
+                destination_altitude,
             )
         north = (end[0] - lat) * 111_320
         east = (end[1] - lon) * 111_320 * math.cos(math.radians(lat))
@@ -278,8 +327,10 @@ class SimulatedAsset:
         order = [
             i for i in state["wantedOrder"] if i in self.commands and i != self.active
         ]
-        if order != self.queue:
-            self.queue = order
+        changed = order != self.queue
+        self.queue = order
+        await self.report_command_availability()
+        if changed:
             await self.send("queue", {"queue": order})
 
     def battery_percent(self):
@@ -292,10 +343,20 @@ class SimulatedAsset:
         last_battery = last - 1
         last_report = last
         while True:
+            await self.report_command_availability()
             if self.active is None and self.queue and not self.paused:
                 task_id = self.queue.pop(0)
                 await self.send("queue", {"queue": self.queue})
                 command = self.commands[task_id]
+                if command["name"] not in self.kind.available_commands(
+                    self.position[2]
+                ):
+                    await self.finish(
+                        task_id,
+                        "failed",
+                        reason="Command is unavailable in the Asset's current state",
+                    )
+                    continue
                 if command["name"] in self.refuse:
                     await self.finish(
                         task_id, "failed", reason=self.refuse[command["name"]]

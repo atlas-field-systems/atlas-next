@@ -2,11 +2,45 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { startTestCore } from '../testing/harness.ts';
 
+test('availability reports replace the list in the Asset view and preserve it in replay', { timeout: 10000 }, async t => {
+  const core = await startTestCore(t);
+  const gateway = await core.registerGateway();
+  const description = { type: 'quadcopter', commands: ['move-to', 'takeoff', 'land'], reports: [], settings: [] };
+  const initial = ['takeoff'];
+  const registration = await gateway.register({ description, availableCommands: initial });
+  assert.equal(registration.status, 201);
+  assert.ok(registration.body && typeof registration.body === 'object' && 'assetId' in registration.body);
+  const { assetId } = registration.body;
+  const path = '/assets/' + assetId;
+  const report = (availableCommands: string[]) => gateway.send(path + '/reports/commandAvailability', { availableCommands });
+  const picture = await core.liveEvents(t, undefined, { stream: 'picture' });
+  assert.partialDeepStrictEqual(await picture.next(), { type: 'picture', assets: [{ assetId, availableCommands: initial }] });
+
+  assert.equal((await report(['return-home'])).status, 400);
+  assert.partialDeepStrictEqual((await core.commandInterface.send(path)).body, { availableCommands: initial });
+  const updated = ['land', 'move-to'];
+  for (const availableCommands of [updated, []]) {
+    assert.equal((await report(availableCommands)).status, 201);
+    assert.partialDeepStrictEqual((await core.commandInterface.send(path)).body, { availableCommands });
+    assert.partialDeepStrictEqual(await picture.next(), {
+      type: 'pictureChange', changed: { assets: [{ assetId, availableCommands }] }
+    });
+  }
+
+  const events = await core.events(event => event.kind === 'commandAvailability' &&
+    JSON.stringify(event.payload) === JSON.stringify({ availableCommands: [] }));
+  assert.deepEqual(events.filter(event => event.assetId === assetId).map(({ cursor, ...event }) => event), [
+    { type: 'registration', assetId, description, gatewayId: gateway.gatewayId, availableCommands: initial },
+    { type: 'report', assetId, kind: 'commandAvailability', payload: { availableCommands: updated } },
+    { type: 'report', assetId, kind: 'commandAvailability', payload: { availableCommands: [] } },
+  ]);
+});
+
 test('gateway reports update only the declared Asset capabilities', async t => {
   const core = await startTestCore(t);
   const gateway = await core.registerGateway();
   const description = { type: 'quadcopter', reports: ['position', 'setting'], settings: ['pause'], commands: [] };
-  const { body } = await gateway.register({ description });
+  const { body } = await gateway.register({ description, availableCommands: [] });
   assert.ok(body && typeof body === 'object' && 'assetId' in body && typeof body.assetId === 'string');
   const path = '/assets/' + body.assetId + '/reports/';
   const position = { latitude: 45, longitude: -90, altitude: 250, heading: 180 };
@@ -23,7 +57,7 @@ test('gateway reports update only the declared Asset capabilities', async t => {
   const picture = (await gateway.call('/picture', 'GET')).body as {gateways: {gatewayId: string}[]};
   const gatewayId = picture.gateways[0].gatewayId;
   const gatewayRecord = { gatewayId, inContact: true };
-  const assetRecord = { requestedSettings: [], gatewayId, inContact: null, assetId: body.assetId, description,
+  const assetRecord = { requestedSettings: [], gatewayId, inContact: null, assetId: body.assetId, description, availableCommands: [],
     reports: { position, settings: { pause: false } } };
   assert.partialDeepStrictEqual(picture, { gateways: [gatewayRecord], assets: [assetRecord] });
   for (const [path, id, expected] of [
@@ -43,7 +77,7 @@ test('camera reports update Picture independently of aircraft heading', async t 
   const core = await startTestCore(t);
   const gateway = await core.registerGateway();
   const description = { type: 'quadcopter', reports: ['position', 'camera'], settings: [], commands: [] };
-  const registration = await gateway.register({ description });
+  const registration = await gateway.register({ description, availableCommands: [] });
   assert.equal(registration.status, 201);
   const { body } = registration;
   assert.ok(body && typeof body === 'object' && 'assetId' in body && typeof body.assetId === 'string');

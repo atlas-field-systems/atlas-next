@@ -80,7 +80,7 @@ test('the authenticated map uses Core data, refreshes terrain and credits, and s
     interfaceDir: fileURLToPath(new URL('../dist/', import.meta.url))
   });
   const gateway = await core.registerGateway();
-  const sensor = await gateway.register({ description: { type: 'sensor', commands: [], reports: ['observation'], settings: [] } });
+  const sensor = await gateway.register({ description: { type: 'sensor', commands: [], reports: ['observation'], settings: [] }, availableCommands: [] });
   assert.equal(sensor.status, 201);
   const observation = await gateway.send('/assets/' + sensor.body.assetId + '/reports/observation', {
     ...pointObservation, measurement: { ...pointObservation.measurement, altitude: { value: 450, error: 1 } }

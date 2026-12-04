@@ -9,11 +9,11 @@ import test from 'node:test';
 import { startCore } from '../index.ts';
 import { eventLogEntries, isRecord, parseJson, startTestCore } from '../testing/harness.ts';
 
-const registration = { description: { type: 'quadcopter', reports: [], commands: [], settings: [] } };
+const registration = { description: { type: 'quadcopter', reports: [], commands: [], settings: [] }, availableCommands: [] };
 
 test('Core refuses a gateway using the previous Protocol version', async t => {
   const core = await startTestCore(t);
-  const response = await core.client(core.apiKey, { programVersion: '0.0.1' }).register(registration);
+  const response = await core.client(core.apiKey, { programVersion: '0.0.2' }).register(registration);
   assert.equal(response.status, 409);
   assert.match(JSON.stringify(response.body), /Program Protocol version mismatch/);
 });

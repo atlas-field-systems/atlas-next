@@ -10,7 +10,7 @@ import { stripObservationArea } from '../observations/testing.ts';
 test('a gateway appends independent Observations with and without an Object', { timeout: 10000 }, async t => {
   const core = await startTestCore(t);
   const gateway = await core.registerGateway();
-  const registration = await gateway.register({ description: { type: 'quadcopter', reports: ['observation'], commands: [], settings: [] } });
+  const registration = await gateway.register({ description: { type: 'quadcopter', reports: ['observation'], commands: [], settings: [] }, availableCommands: [] });
   const asset = registration.body;
   assert.ok(isRecord(asset) && typeof asset.assetId === 'string');
   const path = '/assets/' + asset.assetId + '/reports/observation';

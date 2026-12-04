@@ -79,6 +79,7 @@ def test_return_sends_saved_task_after_welcome(tmp_path):
             )
             greeting = json.loads(hello())
             greeting["record"]["description"]["commands"] = ["land"]
+            greeting["record"]["availableCommands"] = ["land"]
             async with connect(link) as first:
                 await handshake(first, json.dumps(greeting))
                 (asset,) = (await operator.picture())["assets"]

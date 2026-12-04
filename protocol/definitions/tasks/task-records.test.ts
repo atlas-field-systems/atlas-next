@@ -1,15 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { validate } from '../../index.ts';
-
-test('registration accepts only Protocol Command and Asset setting names', () => {
-  const description = { type: 'quadcopter', commands: ['move-to', 'return-home', 'takeoff', 'land'], settings: ['pause'], reports: [] };
-  assert.deepEqual(validate('registration', { description }), []);
-  for (const change of [{ commands: ['hold'] }, { settings: ['speed'] }]) {
-    assert.ok(validate('registration', { description: { ...description, ...change } }).length);
-  }
-  assert.ok(validate('setting', { name: 'speed', value: 1 }).length);
-});
+import { commandOrder, validate } from '../../index.ts';
 
 test('A Task queue is a whole order, including an empty one', () => {
   assert.deepEqual(validate('taskQueue', {"assetId": "a", "queue": ["second", "first"]}), []);
@@ -53,4 +44,31 @@ test('Asset descriptions declare only Protocol report kinds', () => {
   assert.ok(validate('assetDescription', { ...description, reports: ['temperature'] }).length);
   // The gateway's Fieldlink judges contact for every Asset (D20), so an Asset never declares it.
   assert.ok(validate('assetDescription', { ...description, reports: ['contact'] }).length);
+});
+
+test('An Asset registers with the Commands it can run right now', () => {
+  const description = { type: 'quadcopter', commands: commandOrder, settings: ['pause'], reports: [] };
+  assert.deepEqual(validate('registration', { description, availableCommands: ['takeoff'] }), []);
+  assert.ok(validate('registration', { description }).length);
+  for (const change of [{ commands: ['hold'] }, { settings: ['speed'] }]) {
+    assert.ok(validate('registration', { description: { ...description, ...change }, availableCommands: [] }).length);
+  }
+  assert.ok(validate('setting', { name: 'speed', value: 1 }).length);
+});
+
+test('An availability report names only Protocol Commands, once each', () => {
+  assert.deepEqual(validate('commandAvailability', { availableCommands: commandOrder }), []);
+  assert.deepEqual(validate('commandAvailability', { availableCommands: [] }), []);
+  assert.ok(validate('commandAvailability', {}).length);
+  assert.ok(validate('commandAvailability', { availableCommands: ['hold'] }).length);
+  assert.ok(validate('commandAvailability', { availableCommands: ['land', 'land'] }).length);
+  assert.ok(validate('commandAvailability', { availableCommands: ['land'], mask: 1 }).length);
+});
+
+test('Fieldlink bit positions cover the Protocol Commands in their fixed order', () => {
+  assert.deepEqual(commandOrder, ['move-to', 'return-home', 'takeoff', 'land']);
+  for (const name of commandOrder) {
+    const command = name === 'move-to' ? { name, latitude: 1, longitude: 2 } : { name };
+    assert.deepEqual(validate('command', command), []);
+  }
 });

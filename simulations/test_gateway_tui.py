@@ -37,6 +37,7 @@ def test_gateway_shows_live_fieldlink_and_asset(tmp_path):
                 async with connect(f"ws://127.0.0.1:{port}") as socket:
                     frame = json.loads(hello())
                     frame["record"]["description"]["commands"] = ["land"]
+                    frame["record"]["availableCommands"] = ["land"]
                     await socket.send(json.dumps(frame))
                     assert json.loads(await socket.recv())["kind"] == "welcome"
                     assert json.loads(await socket.recv())["kind"] == "state"

@@ -7,7 +7,7 @@ test('the owning gateway can recover outstanding requests in one read', async t 
   const gateway = await core.registerGateway();
   const other = await core.registerGateway();
   const description = { type: 'rover', commands: ['land'], settings: ['pause'], reports: ['setting'] };
-  const { body } = await gateway.register({ description });
+  const { body } = await gateway.register({ description, availableCommands: ['land'] });
   assert.ok(isRecord(body) && typeof body.assetId === 'string');
   const { assetId } = body;
   const path = '/assets/' + assetId;
@@ -30,8 +30,8 @@ test('a gateway receives only its own picture and requested setting changes', { 
   const gateway = await core.registerGateway();
   const other = await core.registerGateway();
   const description = { type: 'rover', reports: ['setting'], settings: ['pause'], commands: [] };
-  const own = (await gateway.register({ description })).body;
-  const foreign = (await other.register({ description })).body;
+  const own = (await gateway.register({ description, availableCommands: [] })).body;
+  const foreign = (await other.register({ description, availableCommands: [] })).body;
   assert.ok(isRecord(own) && typeof own.assetId === 'string');
   assert.ok(isRecord(foreign) && typeof foreign.assetId === 'string');
   const stream = await core.liveEvents(t, undefined, { ...gateway, stream: 'picture' });
