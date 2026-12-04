@@ -15,7 +15,7 @@ test('operators can cancel Tasks during lost Asset contact', async t => {
   });
   const gateway = await core.registerGateway();
   const registration = await gateway.register({
-    description: { type: 'quadcopter', commands: ['move-to'], reports: ['position'], settings: [] }
+    description: { type: 'quadcopter', commands: ['move-to'], reports: ['position'], settings: [] }, availableCommands: ['move-to']
   });
   assert.equal(registration.status, 201);
   const { assetId } = registration.body;

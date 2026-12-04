@@ -17,6 +17,9 @@ async def fixed_wing(run):
             "altitude": 10,
         }
         async with operator.picture_updates() as updates:
+            for asset in (quad, wing):
+                takeoff = await task(operator, asset, {"name": "takeoff"})
+                await expect_state(operator, takeoff, "done")
             slower = await operator.send_task(quad, destination)
             faster = await operator.send_task(wing, destination)
             slower_id, faster_id = slower["taskId"], faster["taskId"]

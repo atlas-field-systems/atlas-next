@@ -173,6 +173,9 @@ export class Tasks {
     const supported = this.assets.supportsCommand(body.assetId, command.name);
     if (supported === undefined) return reply(404, {});
     if (!supported) return reply(400, { error: 'Asset does not support this Command' });
+    if (!this.assets.isAvailable(body.assetId, command.name)) {
+      return reply(400, { error: 'Command is currently unavailable for this Asset' });
+    }
     const task: Task = { taskId: randomUUID(), assetId: body.assetId, command, state: 'pending' };
     this.commit(task.assetId, [task], { wanted: [...this.queueOf(task.assetId).wanted, task.taskId] });
     reply(201, listing(task).task);

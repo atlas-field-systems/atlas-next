@@ -3,9 +3,10 @@ import { once } from 'node:events';
 import { coreFetch, outbox, unavailable, UnknownGateway } from './outbox.ts';
 import { taskSync, type AssetState } from './task-sync.ts';
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import type { GatewayAssets } from './gateway-assets.ts';
+import type { AssetBinding, GatewayAssets } from './gateway-assets.ts';
 import type { AssetFrameSink } from './asset-frames.ts';
-import { protocolVersion, validate } from '@atlas/protocol';
+import { commandAvailabilityErrors, isAssetRegistration, isCommandAvailability, protocolVersion, validate, validationErrors,
+  type AssetRegistration, type CommandAvailability } from '@atlas/protocol';
 import { isObject, object } from './json.ts';
 
 interface Options {
@@ -23,6 +24,8 @@ type CoreRun =
   | { kind: 'ready'; gatewayId: string }
   | { kind: 'failed'; gatewayId?: string; error: unknown };
 
+type RegistrationAttempt = AssetRegistration & { key: string };
+
 function* savedEntries(value: unknown): Generator<[string, Record<string, unknown>]> {
   if (!Array.isArray(value)) throw new Error('Invalid gateway state');
   for (const pair of value) {
@@ -31,35 +34,45 @@ function* savedEntries(value: unknown): Generator<[string, Record<string, unknow
   }
 }
 
+function savedRegistration({ description, availableCommands }: Record<string, unknown>): AssetRegistration {
+  const registration = { description, availableCommands };
+  if (!isAssetRegistration(registration) || commandAvailabilityErrors(registration.description, registration).length) {
+    throw new Error('Invalid saved Asset registration');
+  }
+  return registration;
+}
+
 export async function startCoreLink({ coreUrl, apiKey, path, assets, retryRegistration, event }: Options) {
   let savedGatewayId: string | undefined;
   let run: CoreRun;
-  const attempts = new Map<string, { key: string; description: unknown }>();
+  const attempts = new Map<string, RegistrationAttempt>();
   if (existsSync(path)) {
     const stored = object(JSON.parse(readFileSync(path, 'utf8')));
     if (typeof stored.gatewayId !== 'string') throw new Error('Invalid gateway state');
     savedGatewayId = stored.gatewayId;
     for (const [identity, attempt] of savedEntries(stored.attempts === undefined ? [] : stored.attempts)) {
       if (typeof attempt.key !== 'string') throw new Error('Invalid registration key');
-      attempts.set(identity, { key: attempt.key, description: attempt.description });
+      attempts.set(identity, { key: attempt.key, ...savedRegistration(attempt) });
     }
     for (const [identity, item] of savedEntries(stored.assets)) {
       if (typeof item.assetId !== 'string') throw new Error('Invalid Asset ID');
-      assets.register(identity, item.assetId, item.description);
+      assets.set(identity, { assetId: item.assetId, ...savedRegistration(item) });
     }
   }
   function save(gatewayId: string, bindings = assets.entries(), receipts = attempts.entries()) {
     writeFileSync(path + '.tmp', JSON.stringify({ gatewayId, assets: [...bindings], attempts: [...receipts] }));
     renameSync(path + '.tmp', path);
+    savedGatewayId = gatewayId;
   }
-  function finishRegistration(gatewayId: string, identity: string, assetId: string, description: unknown) {
+  function finishRegistration(gatewayId: string, identity: string, binding: AssetBinding) {
+    if (registeredRun() !== gatewayId) throw new Error('Core run changed');
     const bindings = new Map(assets.entries());
     const receipts = new Map(attempts);
-    bindings.set(identity, { assetId, description });
+    bindings.set(identity, binding);
     receipts.delete(identity);
     // Save the Asset binding and clear the pending attempt in one write before updating memory.
     save(gatewayId, bindings.entries(), receipts.entries());
-    assets.register(identity, assetId, description);
+    assets.set(identity, binding);
     attempts.delete(identity);
   }
   function headers(run: string | undefined, key?: string): Record<string, string> {
@@ -101,16 +114,15 @@ export async function startCoreLink({ coreUrl, apiKey, path, assets, retryRegist
   }
   const enqueue = outbox(registeredRun, readyRun, recoverRun);
   let connected = false;
-  async function createAsset(gatewayId: string, identity: string, description: unknown) {
-    const attempt = attempts.get(identity) ?? { key: crypto.randomUUID(), description };
+  async function createAsset(gatewayId: string, identity: string, { description, availableCommands }: AssetRegistration) {
+    const attempt = attempts.get(identity) ?? { key: crypto.randomUUID(), description, availableCommands };
     if (!isDeepStrictEqual(attempt.description, description)) throw new Error('Asset description changed');
     // Persist the attempt before reserving the description or sending its key to Core.
     save(gatewayId, assets.entries(), new Map(attempts).set(identity, attempt).entries());
     attempts.set(identity, attempt);
-    const assetId = await register('/registrations', { description }, 'assetId', gatewayId, attempt.key);
-    if (registeredRun() !== gatewayId) throw new Error('Core run changed');
-    finishRegistration(gatewayId, identity, assetId, description);
-    return assetId;
+    const { key, ...original } = attempt;
+    const assetId = await register('/registrations', original, 'assetId', gatewayId, key);
+    return { assetId, ...original };
   }
   async function rejection(response: Response, kind: string): Promise<string[]> {
     if (response.ok) return [];
@@ -124,6 +136,19 @@ export async function startCoreLink({ coreUrl, apiKey, path, assets, retryRegist
     const response = await post('/assets/' + assetId + '/reports/contact', { inContact }, run, key);
     if (!response.ok) throw new Error('Core contact report failed: ' + response.status);
   }
+  async function writeAvailability(assetId: string, payload: CommandAvailability, run: string, key: string) {
+    return rejection(await post('/assets/' + assetId + '/reports/commandAvailability', payload, run, key), 'report');
+  }
+  function reportAvailability(identity: string, asset: AssetBinding, payload: CommandAvailability) {
+    if (!isDeepStrictEqual(asset.availableCommands, payload.availableCommands)) {
+      const gatewayId = registeredRun() ?? savedGatewayId;
+      if (!gatewayId) throw new Error('Unknown gateway');
+      const binding = { ...asset, ...payload };
+      save(gatewayId, new Map(assets.entries()).set(identity, binding).entries());
+      assets.set(identity, binding);
+    }
+    return enqueue((run, key) => writeAvailability(boundAssetId(identity), payload, run, key));
+  }
   async function restoreAssets(gatewayId: string, changed: boolean, starting: boolean) {
     if (changed) {
       for (const controller of watches.values()) controller.abort();
@@ -132,14 +157,24 @@ export async function startCoreLink({ coreUrl, apiKey, path, assets, retryRegist
       attempts.clear();
       // Disconnected Assets supply a fresh description when they join the new run.
       assets.forgetDisconnected();
-      for (const [identity, asset] of assets.entries()) {
-        attempts.set(identity, { key: crypto.randomUUID(), description: asset.description });
+      for (const [identity, { description, availableCommands }] of assets.entries()) {
+        attempts.set(identity, { key: crypto.randomUUID(), description, availableCommands });
       }
       save(gatewayId);
     }
     for (const identity of attempts.keys()) {
       const asset = assets.get(identity);
-      if (asset) await createAsset(gatewayId, identity, asset.description);
+      if (!asset) continue;
+      const binding = await createAsset(gatewayId, identity, asset);
+      if (!isDeepStrictEqual(binding.availableCommands, asset.availableCommands)) {
+        // The outbox waits for recovery, so only recovery can write here.
+        const reasons = await writeAvailability(binding.assetId, { availableCommands: asset.availableCommands },
+          gatewayId, crypto.randomUUID());
+        if (reasons.length) throw new Error(reasons.join(', '));
+      }
+      finishRegistration(gatewayId, identity, {
+        ...binding, availableCommands: assets.get(identity)?.availableCommands ?? asset.availableCommands
+      });
     }
     save(gatewayId);
     if (starting) {
@@ -220,30 +255,49 @@ export async function startCoreLink({ coreUrl, apiKey, path, assets, retryRegist
     return controller.signal;
   }
   for (const [identity, asset] of assets.entries()) watch(identity, asset.assetId);
-  async function registerAsset(linkIdentity: string, description: unknown, version: unknown, signal: AbortSignal) {
+  async function registerAsset(linkIdentity: string, registration: unknown, version: unknown, signal: AbortSignal) {
     if (version !== protocolVersion) {
       return [`Asset Protocol version mismatch: expected ${protocolVersion}, received ${typeof version === 'string' ? version : '(missing)'}`];
     }
-    const reasons = validate('assetDescription', description);
+    if (!isAssetRegistration(registration)) return validationErrors(isAssetRegistration);
+    const { description, availableCommands } = registration;
+    const reasons = commandAvailabilityErrors(description, registration);
     if (reasons.length) return reasons;
     const gatewayId = await readyRun();
     if (registeredRun() !== gatewayId) throw new Error('Core run changed');
     const known = assets.get(linkIdentity);
     if (known && !isDeepStrictEqual(known.description, description)) throw new Error('Asset description changed');
-    if (known && cached.has(linkIdentity)) return;
-    let assetId: string;
+    if (known && cached.has(linkIdentity)) {
+      // A returning Asset can use its last Task state while Core is offline.
+      void reportAvailability(linkIdentity, known, { availableCommands })
+        .then(reasons => { if (reasons.length) throw new Error(reasons.join(', ')); })
+        .catch(error => console.error('Could not report Asset Command availability', linkIdentity, error));
+      return;
+    }
+    let asset: AssetBinding;
     try {
-      assetId = known ? await register('/registrations', { assetId: known.assetId }, 'assetId', gatewayId)
-        : await createAsset(gatewayId, linkIdentity, description);
+      if (known) {
+        await register('/registrations', { assetId: known.assetId }, 'assetId', gatewayId);
+        const current = assets.get(linkIdentity);
+        if (registeredRun() !== gatewayId || !current) throw new Error('Core run changed');
+        asset = current;
+      } else {
+        asset = await createAsset(gatewayId, linkIdentity, registration);
+        finishRegistration(gatewayId, linkIdentity, asset);
+      }
+      if (known || !isDeepStrictEqual(asset.availableCommands, availableCommands)) {
+        const reasons = await reportAvailability(linkIdentity, asset, { availableCommands });
+        if (reasons.length) return reasons;
+      }
     } catch (error) {
       if (!(error instanceof UnknownGateway)) throw error;
       await recoverRun(gatewayId);
       throw new Error('Core run changed');
     }
     if (registeredRun() !== gatewayId) throw new Error('Core run changed');
-    const watchSignal = watch(linkIdentity, assetId);
+    const watchSignal = watch(linkIdentity, asset.assetId);
     if (!cached.has(linkIdentity)) {
-      await once(stateAvailable, assetId, { signal: AbortSignal.any([signal, watchSignal]) });
+      await once(stateAvailable, asset.assetId, { signal: AbortSignal.any([signal, watchSignal]) });
     }
   }
   function boundAssetId(identity: string) {
@@ -284,6 +338,13 @@ export async function startCoreLink({ coreUrl, apiKey, path, assets, retryRegist
         body = report;
       } else if (frameKind === 'report') {
         const { kind, payload } = record;
+        if (kind === 'commandAvailability') {
+          if (!isCommandAvailability(payload)) return validationErrors(isCommandAvailability);
+          const asset = assets.get(identity);
+          if (!asset) return ['Unknown Asset'];
+          const reasons = commandAvailabilityErrors(asset.description, payload);
+          return reasons.length ? reasons : reportAvailability(identity, asset, payload);
+        }
         if (kind !== 'position' && kind !== 'battery' && kind !== 'setting' && kind !== 'camera') return ['Unsupported report kind'];
         const reasons = validate(kind, payload);
         if (reasons.length) return reasons;

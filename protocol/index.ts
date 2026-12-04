@@ -20,12 +20,14 @@ import { Ajv, type ValidateFunction } from 'ajv';
 import command from './definitions/tasks/command.json' with { type: 'json' };
 import assetDescription from './definitions/asset/asset-description.json' with { type: 'json' };
 import registration from './definitions/asset/registration.json' with { type: 'json' };
+import commandAvailability from './definitions/asset/command-availability.json' with { type: 'json' };
 import taskQueue from './definitions/tasks/task-queue.json' with { type: 'json' };
 import taskStateReport from './definitions/tasks/task-state-report.json' with { type: 'json' };
 import task from './definitions/tasks/task.json' with { type: 'json' };
 import cancel from './definitions/tasks/cancel.json' with { type: 'json' };
 
 const ajv = new Ajv({ allErrors: true });
+ajv.addSchema([command, setting]);
 ajv.addFormat("utc-milliseconds", value => {
   const time = Date.parse(value);
   return Number.isFinite(time) && new Date(time).toISOString() === value;
@@ -70,6 +72,19 @@ export function isObservationArea(value: unknown): value is ObservationArea {
 export type CameraReport = { bearing: number; elevation: number; fovX: number; fovY: number };
 export const isCameraReport = ajv.compile<CameraReport>(camera);
 
+export const commandOrder = Object.freeze(command.definitions.name.enum);
+export type AssetDescription = { type: string; commands: string[]; reports: string[]; settings: string[] };
+export type CommandAvailability = { availableCommands: string[] };
+export type AssetRegistration = { description: AssetDescription } & CommandAvailability;
+const isAssetDescription = ajv.compile<AssetDescription>(assetDescription);
+export const isCommandAvailability = ajv.compile<CommandAvailability>(commandAvailability);
+export const isAssetRegistration = ajv.compile<AssetRegistration>(registration);
+
+export function commandAvailabilityErrors(description: AssetDescription, { availableCommands }: CommandAvailability): string[] {
+  return availableCommands.filter(name => !description.commands.includes(name))
+    .map(name => `Available Command ${name} is not in the Asset description`);
+}
+
 const validators = {
   camera: isCameraReport,
   openRun: ajv.compile(openRun),
@@ -88,12 +103,13 @@ const validators = {
   battery: ajv.compile(battery),
   position: ajv.compile(position),
   command: ajv.compile(command),
-  assetDescription: ajv.compile(assetDescription),
+  assetDescription: isAssetDescription,
+  commandAvailability: isCommandAvailability,
   taskQueue: ajv.compile(taskQueue),
   taskStateReport: ajv.compile(taskStateReport),
   task: ajv.compile(task),
   cancel: ajv.compile(cancel),
-  registration: ajv.compile(registration),
+  registration: isAssetRegistration,
 };
 
 export function validate(kind: keyof typeof validators, record: unknown): string[] {

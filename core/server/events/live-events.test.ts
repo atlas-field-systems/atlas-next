@@ -19,7 +19,7 @@ test('a program resumes after its last event and then follows live registrations
     }
   }
   async function register() {
-    const response = await gateway.register({ description });
+    const response = await gateway.register({ description, availableCommands: [] });
     assert.equal(response.status, 201);
     return response.body;
   }
@@ -40,7 +40,7 @@ test('a program resumes after its last event and then follows live registrations
 
 test('another run rejects a saved cursor even at the same position', async t => {
   const first = await startTestCore(t);
-  const registration = { description: { type: 'quadcopter', reports: [], commands: [], settings: [] } };
+  const registration = { description: { type: 'quadcopter', reports: [], commands: [], settings: [] }, availableCommands: [] };
   const firstGateway = await first.registerGateway();
   await firstGateway.register(registration);
   const [{ cursor }] = await first.events(() => true);
@@ -94,7 +94,7 @@ test('a stalled reader disconnects while a peer keeps up, then replays every mis
   stalledPicture.socket.pause();
   const pictureClosed = once(stalledPicture.socket, 'close');
   const peer = await core.liveEvents(t);
-  const registration = await gateway.register({ description: { type: 'quadcopter', reports: ['observation'], commands: [], settings: [] } });
+  const registration = await gateway.register({ description: { type: 'quadcopter', reports: ['observation'], commands: [], settings: [] }, availableCommands: [] });
   assert.ok(isRecord(registration.body));
   const path = '/assets/' + registration.body.assetId + '/reports/observation';
   const first = await slow.next();
@@ -171,7 +171,7 @@ test('a browser redeems a session ticket for replay and live events until revoca
   t.mock.timers.reset();
   const mismatched = new WebSocket(await ticketUrl(), { ca: core.cert, headers: { 'atlas-protocol-version': 'old' } });
   await assert.rejects(once(mismatched, 'open'), /409/);
-  const registration = { description: { type: 'quadcopter', reports: [], commands: [], settings: [] } };
+  const registration = { description: { type: 'quadcopter', reports: [], commands: [], settings: [] }, availableCommands: [] };
   const gateway = await core.registerGateway();
   const missed = await gateway.register(registration);
   const url = await ticketUrl();
@@ -219,7 +219,7 @@ test('a gateway timeout publishes every derived picture change without another w
   const core = await startTestCore(t, undefined, [], 500);
   const gateway = await core.registerGateway();
   const { body: asset } = await gateway.register({
-    description: { type: 'quadcopter', reports: [], commands: ['land'], settings: [] }
+    description: { type: 'quadcopter', reports: [], commands: ['land'], settings: [] }, availableCommands: ['land']
   });
   assert.ok(isRecord(asset) && typeof asset.assetId === 'string');
   await gateway.send('/assets/' + asset.assetId + '/reports/contact', { inContact: true });

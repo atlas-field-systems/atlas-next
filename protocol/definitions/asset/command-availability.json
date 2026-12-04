@@ -1,0 +1,14 @@
+{
+  "$id": "urn:atlas:command-availability",
+  "description": "The Commands the Asset would accept as the next Task added to its queue right now (D332). Every name must be one of the Asset description's Commands. Sent at registration, on change, and on Fieldlink reconnect (D321, D334).",
+  "type": "object",
+  "required": ["availableCommands"],
+  "additionalProperties": false,
+  "properties": {
+    "availableCommands": {
+      "type": "array",
+      "items": { "$ref": "urn:atlas:command#/definitions/name" },
+      "uniqueItems": true
+    }
+  }
+}

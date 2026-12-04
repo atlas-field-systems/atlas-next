@@ -24,14 +24,17 @@ async def pause_cancel(run):
                 name="pause setting reaches requested value",
             )
 
+        takeoff = await task(operator, asset, {"name": "takeoff"})
+        await expect_state(operator, takeoff, "done")
         moving = await task(
             operator, asset, {"name": "move-to", "latitude": 0.0004, "longitude": 0}
         )
         await expect_state(operator, moving, "running")
         await pause(True)
         position = reports(await operator.picture())["position"]
-        held = await task(operator, asset, {"name": "takeoff"})
-        cancelled = await task(operator, asset, {"name": "land"})
+        held = await task(operator, asset, {"name": "land"})
+        await expect_state(operator, held, "queued")
+        cancelled = await task(operator, asset, {"name": "takeoff"})
         await expect_state(operator, cancelled, "queued")
         await operator.request(cancelled + "/cancel", {})
         await expect_state(operator, cancelled, "cancelled")
