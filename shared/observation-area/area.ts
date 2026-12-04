@@ -127,6 +127,33 @@ async function narrowToAltitudeBand(
   return extractGridPolygons(active, minX, minY, dx, dy, projection);
 }
 
+type AreaMeasurement = Extract<ObservationMeasurement, { type: 'area' }>;
+
+export function computeCornerArea(corners: AreaMeasurement['corners']): ObservationArea | undefined;
+export function computeCornerArea(corners: AreaMeasurement['corners'], altitudeBand: AreaMeasurement['altitudeBand'],
+  lookupHeights: HeightLookup): ObservationArea | undefined | Promise<ObservationArea | undefined>;
+export function computeCornerArea(corners: AreaMeasurement['corners'], altitudeBand?: AreaMeasurement['altitudeBand'],
+  lookupHeights?: HeightLookup) {
+  const origin = corners[0];
+  const projection = localProjection(origin.latitude, origin.longitude);
+  const ring = closeRing(corners.map(corner => projection.toLocal(corner.latitude, corner.longitude)));
+  if (ring.length < 4 || Math.abs(signedArea(ring)) <= 1e-12) return undefined;
+  const ccw = signedArea(ring) < 0 ? [...ring].reverse() : ring;
+  if (!altitudeBand || !lookupHeights) {
+    return polygonsToGeoJson([[ccw]], projection);
+  }
+  const low = Math.min(altitudeBand.bottom, altitudeBand.top);
+  const high = Math.max(altitudeBand.bottom, altitudeBand.top);
+  return narrowToAltitudeBand(
+    ccw,
+    (x, y) => pointInRing(x, y, ccw),
+    low,
+    high,
+    projection,
+    lookupHeights
+  );
+}
+
 export async function computeObservationArea(
   measurement: ObservationMeasurement,
   lookupHeights: HeightLookup
@@ -157,26 +184,5 @@ export async function computeObservationArea(
     );
   }
 
-  if (measurement.type === 'area') {
-    const origin = measurement.corners[0];
-    const projection = localProjection(origin.latitude, origin.longitude);
-    const ring = closeRing(measurement.corners.map(corner => projection.toLocal(corner.latitude, corner.longitude)));
-    if (ring.length < 4 || Math.abs(signedArea(ring)) <= 1e-12) return undefined;
-    const ccw = signedArea(ring) < 0 ? [...ring].reverse() : ring;
-    if (!measurement.altitudeBand) {
-      return polygonsToGeoJson([[ccw]], projection);
-    }
-    const low = Math.min(measurement.altitudeBand.bottom, measurement.altitudeBand.top);
-    const high = Math.max(measurement.altitudeBand.bottom, measurement.altitudeBand.top);
-    return narrowToAltitudeBand(
-      ccw,
-      (x, y) => pointInRing(x, y, ccw),
-      low,
-      high,
-      projection,
-      lookupHeights
-    );
-  }
-
-  return undefined;
+  return computeCornerArea(measurement.corners, measurement.altitudeBand, lookupHeights);
 }

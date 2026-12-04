@@ -1,3 +1,4 @@
+import { readCorners, writeCorners } from './area-corners.ts';
 import { readPosition, writePosition, readReading, writeReading } from './bounds.ts';
 import type { ObservationIndexFields, ObservationMeasurement } from '@atlas/protocol';
 import { Reader, Writer } from './bits.ts';
@@ -16,11 +17,7 @@ const shapes = ['point', 'bearing', 'bearing-range', 'range', 'area'] as const;
 type Area = Extract<ObservationMeasurement, { type: 'area' }>;
 
 function writeArea(writer: Writer, area: Area) {
-  writeVarint(writer, area.corners.length);
-  for (const corner of area.corners) {
-    writeNumber(writer, corner.latitude);
-    writeNumber(writer, corner.longitude);
-  }
+  writeCorners(writer, area.corners);
   writer.uint(Number(area.altitudeBand !== undefined), 1);
   if (area.altitudeBand) {
     writeNumber(writer, area.altitudeBand.bottom);
@@ -29,10 +26,7 @@ function writeArea(writer: Writer, area: Area) {
 }
 
 function readArea(reader: Reader): Area {
-  const length = readVarint(reader, Number.MAX_SAFE_INTEGER);
-  const corners: Area['corners'] = [];
-  for (let i = 0; i < length; i++) corners.push({ latitude: readNumber(reader), longitude: readNumber(reader) });
-  const area: Area = { type: 'area', corners };
+  const area: Area = { type: 'area', corners: readCorners(reader) };
   if (reader.uint(1)) area.altitudeBand = { bottom: readNumber(reader), top: readNumber(reader) };
   return area;
 }

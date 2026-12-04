@@ -17,12 +17,33 @@ function roundTrip(measurement: ObservationMeasurement) {
 }
 
 // Coordinates and error readings from #110, bf9b3638, fieldlink-codec-d312/corpus.ts.
-test('area corners and altitude band round-trip exactly', () => {
+test('area corners on the microdegree grid and altitude band round-trip exactly', () => {
   const area: ObservationMeasurement = { type: 'area', corners: [
     { latitude: 42.65301, longitude: -73.75702 }, { latitude: 42.65344, longitude: -73.75581 },
     { latitude: 42.65262, longitude: -73.75533 }, { latitude: 42.65219, longitude: -73.75659 }],
     altitudeBand: { bottom: -0, top: Math.PI } };
   assert.deepEqual(roundTrip(area), area);
+});
+
+test('an area fits one 51-byte payload with each corner within 8 cm of its original position in order', () => {
+  const area = { type: 'area' as const, corners: [
+    { latitude: 45.00100049, longitude: -75.00200049 }, { latitude: 45.00001051, longitude: -75.00225048 },
+    { latitude: 44.99992951, longitude: -74.99899951 }, { latitude: 45.00094051, longitude: -74.99911949 },
+  ] };
+  const bytes = encode({ kind: 'observation', payload: { observedAt: '2026-11-29T22:41:09.502Z',
+    detectedKind: 'unknown', sensor: 'camera', measurement: area } });
+  assert.ok(bytes.length <= 51, `encoded area uses ${bytes.length} bytes`);
+  const altitudeBand = { bottom: -0, top: Math.PI };
+  const back = roundTrip({ ...area, altitudeBand });
+  assert.equal(back.type, 'area');
+  assert.deepEqual(back.altitudeBand, altitudeBand);
+  assert.equal(back.corners.length, area.corners.length);
+  assert.notDeepEqual(back.corners, area.corners);
+  back.corners.forEach((corner, i) => {
+    const original = area.corners[i];
+    // 112 km per degree upper-bounds both WGS84 axes.
+    assert.ok(Math.hypot(corner.latitude - original.latitude, corner.longitude - original.longitude) * 112000 <= 0.08);
+  });
 });
 
 test('a rounded point and rotated ellipse still contain the original footprint', () => {
@@ -65,4 +86,19 @@ test('observer and bearing-range readings keep the original intervals inside the
   const precise = { type: 'range' as const, observer: { ...observer, horizontalError: { type: 'circle' as const, radius: 0 },
     altitude: { value: -0, error: 0 } }, range: { value: Number.MAX_VALUE, error: Number.MIN_VALUE } };
   assert.deepEqual(roundTrip(precise), precise);
+});
+
+test('a thin triangle that rounds flat retains its exact corners and altitude band', () => {
+  const area = { type: 'area' as const, corners: [
+    { latitude: -0, longitude: 0 }, { latitude: 0.00000021, longitude: 0.001 }, { latitude: 0, longitude: 0.002 },
+  ], altitudeBand: { bottom: 14.218, top: 31.715 } };
+  assert.deepEqual(roundTrip(area), area);
+});
+
+test('two corners that round together retain the exact record even when the remaining triangle has area', () => {
+  const area = { type: 'area' as const, corners: [
+    { latitude: 0, longitude: 0 }, { latitude: 0.0000002, longitude: 0.0000001 },
+    { latitude: 0.001, longitude: 0 }, { latitude: 0.001, longitude: 0.001 },
+  ] };
+  assert.deepEqual(roundTrip(area), area);
 });
