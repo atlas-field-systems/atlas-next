@@ -10,7 +10,7 @@ const examples: [number, FieldlinkRecord][] = [
   [5, { kind: 'commandAvailability', payload: { availableCommands: ['move-to', 'land'] } }],
   [7, { kind: 'task', payload: { taskId: 'T999999999999999', assetId: 'A42', state: 'queued',
     command: { name: 'move-to', latitude: 42.65412834019283, longitude: -73.75398102938475, altitude: -0 } } }],
-  [7, { kind: 'task', payload: { taskId: 'T87', assetId: 'A42', state: 'failed', command: { name: 'return-home' },
+  [11, { kind: 'task', payload: { taskId: 'T87', assetId: 'A42', state: 'failed', command: { name: 'return-home' },
     reason: 'battery below return threshold' } }],
   [8, { kind: 'registration', payload: { description: { type: 'quadcopter', reports: ['camera', 'battery', 'camera'],
     commands: ['return-home', 'takeoff', 'land', 'move-to'], settings: ['pause', 'pause'] }, availableCommands: ['takeoff', 'land'] } }],

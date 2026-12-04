@@ -46,7 +46,7 @@ test('refuses reserved headers, malformed IDs, invalid literal text and incomple
   // Header 1, T1, failed, no reason, zero padding.
   assert.throws(() => decode(Uint8Array.of(0x10, 0x18)));
   for (const packet of [
-    [0xa0], [0xf0], [0x10, 0x00], [0x0c], // reserved headers, T0, reserved number form
+    [0xd0], [0xf0], [0x10, 0x00], [0x0c], // reserved headers, T0, reserved number form
     [0x18, 0x10, 0x00], // overlong T1
     [0x1f, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x00],
     [0x10, 0x12, 0xff, 0xfe], // length exceeds remaining bytes

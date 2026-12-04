@@ -4,6 +4,7 @@ import { readPosition, writePosition, readReading, writeReading } from './bounds
 import type { ObservationIndexFields, ObservationMeasurement } from '@atlas/protocol';
 import { Reader, Writer } from './bits.ts';
 import { maxId, readEnum, readId, writeEnum, writeId } from './fields.ts';
+import { readStaticText } from './static-text.ts';
 import { readText, writeText } from './literal.ts';
 import { readVarint, writeVarint } from './integers.ts';
 import { readNumber, writeNumber } from './numbers.ts';
@@ -68,14 +69,16 @@ function readMeasurement(reader: Reader): ObservationMeasurement {
   return { type, observer, azimuth, ...elevation, range: readReading(reader, 'metres') };
 }
 
-export function writeObservation(writer: Writer, obs: Observation) {
+export function writeObservation(writer: Writer, obs: Observation, compact: boolean) {
   writeTimestamp(writer, obs.observedAt);
   writeEnum(writer, kinds, obs.detectedKind);
   writeEnum(writer, sensors, obs.sensor);
   writeMeasurement(writer, obs.measurement);
-  for (const key of optionFields) writer.uint(Number(obs[key] !== undefined), 1);
+  for (const key of optionFields) {
+    if (!compact || key !== 'description') writer.uint(Number(obs[key] !== undefined), 1);
+  }
   if (obs.confidence !== undefined) writeNumber(writer, obs.confidence);
-  if (obs.description !== undefined) writeText(writer, obs.description);
+  if (!compact && obs.description !== undefined) writeText(writer, obs.description);
   if (obs.objectId !== undefined) writeId(writer, obs.objectId);
   if (obs.threadId !== undefined) {
     const [maker, sequence] = obs.threadId.split('.');
@@ -85,10 +88,10 @@ export function writeObservation(writer: Writer, obs: Observation) {
   }
 }
 
-export function readObservation(reader: Reader): Observation {
+export function readObservation(reader: Reader, compact: boolean): Observation {
   const observedAt = readTimestamp(reader), detectedKind = readEnum(reader, kinds), sensor = readEnum(reader, sensors);
   const obs: Observation = { observedAt, detectedKind, sensor, measurement: readMeasurement(reader) };
-  const present = new Set(optionFields.filter(() => reader.uint(1)));
+  const present = new Set(optionFields.filter(key => (!compact || key !== 'description') && reader.uint(1)));
   if (present.has('confidence')) obs.confidence = readNumber(reader);
   if (present.has('description')) obs.description = readText(reader);
   if (present.has('objectId')) obs.objectId = readId(reader, 'O');
@@ -96,5 +99,6 @@ export function readObservation(reader: Reader): Observation {
     const maker = readId(reader, reader.uint(1) ? 'P' : 'A');
     obs.threadId = maker + '.' + readVarint(reader, maxId);
   }
+  if (compact) obs.description = readStaticText(reader);
   return obs;
 }
