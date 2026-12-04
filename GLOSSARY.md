@@ -64,6 +64,10 @@ _Avoid_: class, model, platform
 A defined kind of work that can be completed, such as move to. An Asset declares which Commands it supports. A Command is the definition of a Task.
 _Avoid_: action, capability, verb
 
+**Command availability**:
+The Commands an Asset would accept right now as the next Task added to its queue (D332). Always some of the Asset description's Commands. The Asset sends it at registration, whenever it changes, and whenever it reconnects to its gateway (D321, D334). Core shows it in the shared picture and rejects a Task whose Command is not available.
+_Avoid_: enabled commands, allowed actions
+
 **Task**:
 One use of a Command, sent to one Asset. Sending a Command makes a Task. The only unit of work. A Task holds its own state, such as in progress.
 _Avoid_: plan, mission, job

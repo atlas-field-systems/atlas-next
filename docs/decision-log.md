@@ -338,6 +338,10 @@ hold the durable results; this log points to them.
 | D328 | 2026-12-03 | What is the real per-packet overhead on the Fieldlink? | (Owner) Not decided yet; depends on the RF Fieldlink chosen later. Keep benchmarking +0, +8 and +14 B | #138 |
 | D329 | 2026-12-03 | What does an Asset do with a very long note that takes seconds to encode in the neural text profile? | (Owner) Not expected to be an issue in practice; include a local work-limit safety valve that falls back to plain text so an Asset never stalls | #139 |
 | D330 | 2026-12-03 | Which Asset hardware must pass the neural text profile checks, and is SmolLM2-360M fixed? | (Owner) Single-board companion computer (Raspberry Pi class), not the flight controller. Precomputing static prompt state (KV-cache) is encouraged, and the choice is not locked to SmolLM2-360M if a smaller, domain-tuned or static approach performs better on real Pi hardware and captured traffic | #139 |
+| D331 | 2026-12-04 | Approve the Protocol change for Command availability (D321, Q212)? | (Owner) Yes. Registration requires `availableCommands`, a `commandAvailability` report carries later changes, and Core checks each name against the Asset description. Protocol 0.0.3. Core and the gateway implement it in the same change | ADR-0014, #128 |
+| D332 | 2026-12-04 | What does an available Command mean (Q213)? | (Owner) One the Asset would accept as the next Task added to its queue. A landed drone with takeoff queued lists move-to | `GLOSSARY.md`, #128 |
+| D333 | 2026-12-04 | Which bit is which in the Fieldlink availability bitmask (D321, Q215)? | (Owner) Protocol's fixed Command order (move-to, return-home, takeoff, land). Bit N is the Nth Command. Changing the order changes the Protocol version | `protocol/`, #138 |
+| D334 | 2026-12-04 | When must an Asset send its Command availability besides registration and changes (D321)? | (Owner) Also every time it reconnects to its gateway. The gateway keeps the latest list and sends it when it registers the Asset again after a Core restart | `GLOSSARY.md`, #128 |
 
 ## Open questions
 
@@ -345,6 +349,3 @@ hold the durable results; this log points to them.
 | --- | --- | --- |
 | Q151 | Should larger CI runs use faster-than-real time (D153)? Needs a fake clock in Core and the gateway | Nothing yet |
 | Q166 | (Owner, future) Tracks: a typed entity, like Assets and geo features. What is a track, and are Observations still entities? Partly settled by D195 to D197 | Nothing yet |
-| Q212 | Approve the drafted Protocol change for Command availability (D321): registration requires `available`, and a `commandAvailability` record carries later changes? Proposed: yes, as drafted, with the Protocol version bump recorded by the owner | #128 |
-| Q213 | What does an available Command mean? Proposed: one the Asset would accept as the next Task added to its queue, so a landed drone with takeoff queued lists move-to. "Can run this instant" would make Core reject takeoff then move-to | #128 |
-| Q215 | Which bit is which in the Fieldlink availability bitmask (D321)? Proposed: Protocol's Command order (move-to, return-home, takeoff, land), fixed by the Protocol version, not the Asset description's order | #138 |
