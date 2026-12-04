@@ -34,7 +34,7 @@ function* savedEntries(value: unknown): Generator<[string, Record<string, unknow
   }
 }
 
-function savedRegistration({ description, availableCommands = [] }: Record<string, unknown>): AssetRegistration {
+function savedRegistration({ description, availableCommands }: Record<string, unknown>): AssetRegistration {
   const registration = { description, availableCommands };
   if (!isAssetRegistration(registration) || commandAvailabilityErrors(registration.description, registration).length) {
     throw new Error('Invalid saved Asset registration');
@@ -65,6 +65,7 @@ export async function startCoreLink({ coreUrl, apiKey, path, assets, retryRegist
     savedGatewayId = gatewayId;
   }
   function finishRegistration(gatewayId: string, identity: string, binding: AssetBinding) {
+    if (registeredRun() !== gatewayId) throw new Error('Core run changed');
     const bindings = new Map(assets.entries());
     const receipts = new Map(attempts);
     bindings.set(identity, binding);
@@ -119,18 +120,9 @@ export async function startCoreLink({ coreUrl, apiKey, path, assets, retryRegist
     // Persist the attempt before reserving the description or sending its key to Core.
     save(gatewayId, assets.entries(), new Map(attempts).set(identity, attempt).entries());
     attempts.set(identity, attempt);
-    const original = { description, availableCommands: attempt.availableCommands };
-    const assetId = await register('/registrations', original, 'assetId', gatewayId, attempt.key);
-    // A replayed receipt can refer to the list sent before the Asset reconnected.
-    if (!isDeepStrictEqual(availableCommands, original.availableCommands)) {
-      const reasons = await writeAvailability(assetId, { availableCommands }, gatewayId, crypto.randomUUID());
-      if (reasons.length) throw new Error(reasons.join(', '));
-    }
-    if (registeredRun() !== gatewayId) throw new Error('Core run changed');
-    finishRegistration(gatewayId, identity, {
-      assetId, description, availableCommands: assets.get(identity)?.availableCommands ?? availableCommands
-    });
-    return assetId;
+    const { key, ...original } = attempt;
+    const assetId = await register('/registrations', original, 'assetId', gatewayId, key);
+    return { assetId, ...original };
   }
   async function rejection(response: Response, kind: string): Promise<string[]> {
     if (response.ok) return [];
@@ -172,7 +164,17 @@ export async function startCoreLink({ coreUrl, apiKey, path, assets, retryRegist
     }
     for (const identity of attempts.keys()) {
       const asset = assets.get(identity);
-      if (asset) await createAsset(gatewayId, identity, asset);
+      if (!asset) continue;
+      const binding = await createAsset(gatewayId, identity, asset);
+      if (!isDeepStrictEqual(binding.availableCommands, asset.availableCommands)) {
+        // The outbox waits for recovery, so only recovery can write here.
+        const reasons = await writeAvailability(binding.assetId, { availableCommands: asset.availableCommands },
+          gatewayId, crypto.randomUUID());
+        if (reasons.length) throw new Error(reasons.join(', '));
+      }
+      finishRegistration(gatewayId, identity, {
+        ...binding, availableCommands: assets.get(identity)?.availableCommands ?? asset.availableCommands
+      });
     }
     save(gatewayId);
     if (starting) {
@@ -272,17 +274,20 @@ export async function startCoreLink({ coreUrl, apiKey, path, assets, retryRegist
         .catch(error => console.error('Could not report Asset Command availability', linkIdentity, error));
       return;
     }
-    let assetId: string;
+    let asset: AssetBinding;
     try {
       if (known) {
-        assetId = known.assetId;
-        await register('/registrations', { assetId }, 'assetId', gatewayId);
+        await register('/registrations', { assetId: known.assetId }, 'assetId', gatewayId);
         const current = assets.get(linkIdentity);
         if (registeredRun() !== gatewayId || !current) throw new Error('Core run changed');
-        const reasons = await reportAvailability(linkIdentity, current, { availableCommands });
-        if (reasons.length) return reasons;
+        asset = current;
       } else {
-        assetId = await createAsset(gatewayId, linkIdentity, registration);
+        asset = await createAsset(gatewayId, linkIdentity, registration);
+        finishRegistration(gatewayId, linkIdentity, asset);
+      }
+      if (known || !isDeepStrictEqual(asset.availableCommands, availableCommands)) {
+        const reasons = await reportAvailability(linkIdentity, asset, { availableCommands });
+        if (reasons.length) return reasons;
       }
     } catch (error) {
       if (!(error instanceof UnknownGateway)) throw error;
@@ -290,9 +295,9 @@ export async function startCoreLink({ coreUrl, apiKey, path, assets, retryRegist
       throw new Error('Core run changed');
     }
     if (registeredRun() !== gatewayId) throw new Error('Core run changed');
-    const watchSignal = watch(linkIdentity, assetId);
+    const watchSignal = watch(linkIdentity, asset.assetId);
     if (!cached.has(linkIdentity)) {
-      await once(stateAvailable, assetId, { signal: AbortSignal.any([signal, watchSignal]) });
+      await once(stateAvailable, asset.assetId, { signal: AbortSignal.any([signal, watchSignal]) });
     }
   }
   function boundAssetId(identity: string) {
