@@ -3,32 +3,42 @@ import test from 'node:test';
 import { commandOrder, validate } from '../../index.ts';
 
 test('A Task queue is a whole order, including an empty one', () => {
-  assert.deepEqual(validate('taskQueue', {"assetId": "a", "queue": ["second", "first"]}), []);
-  assert.deepEqual(validate('taskQueue', {"assetId": "a", "queue": []}), []);
-  assert.ok(validate('taskQueue', {"assetId": "a"}).length);
-  assert.ok(validate('taskQueue', {"assetId": "a", "queue": ["one", "one"]}).length);
+  assert.deepEqual(validate('taskQueue', {"assetId": "A1", "queue": ["T2", "T1"]}), []);
+  assert.deepEqual(validate('taskQueue', {"assetId": "A1", "queue": []}), []);
+  assert.ok(validate('taskQueue', {"assetId": "A1"}).length);
+  assert.ok(validate('taskQueue', {"assetId": "A1", "queue": ["T1", "T1"]}).length);
 });
 
 test('Asset reports its Task state and explains failure', () => {
-  assert.deepEqual(validate('taskStateReport', {"taskId": "t", "state": "failed", "reason": "unavailable"}), []);
-  assert.deepEqual(validate('taskStateReport', {"taskId": "t", "state": "running"}), []);
-  assert.ok(validate('taskStateReport', {"taskId": "t", "state": "failed"}).length);
-  assert.ok(validate('taskStateReport', {"taskId": "t", "state": "failed", "reason": " "}).length);
-  assert.ok(validate('taskStateReport', {"taskId": "t", "state": "pending"}).length);
-  assert.ok(validate('taskStateReport', {"taskId": "t", "state": "queued"}).length);
+  assert.deepEqual(validate('taskStateReport', {"taskId": "T1", "state": "failed", "reason": "unavailable"}), []);
+  assert.deepEqual(validate('taskStateReport', {"taskId": "T1", "state": "running"}), []);
+  assert.ok(validate('taskStateReport', {"taskId": "T1", "state": "failed"}).length);
+  assert.ok(validate('taskStateReport', {"taskId": "T1", "state": "failed", "reason": " "}).length);
+  assert.ok(validate('taskStateReport', {"taskId": "T1", "state": "pending"}).length);
+  assert.ok(validate('taskStateReport', {"taskId": "T1", "state": "queued"}).length);
 });
 
 test('Task identifies its Asset, Command and current state', () => {
-  assert.deepEqual(validate('task', {"taskId": "t", "assetId": "a", "command": {"name": "land"}, "state": "pending"}), []);
-  assert.deepEqual(validate('task', {"taskId": "t", "assetId": "a", "command": {"name": "land"}, "state": "queued"}), []);
-  assert.ok(validate('task', {"taskId": "t", "assetId": "a", "command": {"name": "move-to"}, "state": "pending"}).length);
-  assert.ok(validate('task', {"taskId": "t", "assetId": "a", "command": {"name": "land"}, "state": "failed"}).length);
+  assert.deepEqual(validate('task', {"taskId": "T1", "assetId": "A1", "command": {"name": "land"}, "state": "pending"}), []);
+  assert.deepEqual(validate('task', {"taskId": "T1", "assetId": "A1", "command": {"name": "land"}, "state": "queued"}), []);
+  assert.ok(validate('task', {"taskId": "T1", "assetId": "A1", "command": {"name": "move-to"}, "state": "pending"}).length);
+  assert.ok(validate('task', {"taskId": "T1", "assetId": "A1", "command": {"name": "land"}, "state": "failed"}).length);
 });
 
 test('Cancel identifies the Task to stop', () => {
-  assert.deepEqual(validate('cancel', {"taskId": "t"}), []);
+  assert.deepEqual(validate('cancel', {"taskId": "T1"}), []);
   assert.ok(validate('cancel', {}).length);
   assert.ok(validate('cancel', {"taskId": ""}).length);
+});
+
+test('Core-issued IDs are a kind letter and a counter from 1', () => {
+  const task = { taskId: 'T42', assetId: 'A1', command: { name: 'land' }, state: 'pending' };
+  assert.deepEqual(validate('task', task), []);
+  assert.deepEqual(validate('task', { ...task, taskId: 'T999999999999999' }), []);
+  for (const taskId of ['42', 't42', 'T0', 'T042', 'A42', 'T1000000000000000', '6f1c2a9e-4d1b-4a8e-9f0a-2b3c4d5e6f70']) {
+    assert.ok(validate('task', { ...task, taskId }).length, taskId);
+  }
+  assert.ok(validate('task', { ...task, assetId: 'T1' }).length);
 });
 
 test('move-to accepts an optional altitude in meters', () => {

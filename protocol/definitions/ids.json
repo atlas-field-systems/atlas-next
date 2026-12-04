@@ -1,0 +1,14 @@
+{
+  "$id": "urn:atlas:ids",
+  "description": "Short Core-issued IDs (D312, D322): a kind letter, then a counter that starts at 1 and never repeats (D318). Fifteen digits stay inside a safe JSON integer.",
+  "definitions": {
+    "assetId": { "type": "string", "pattern": "^A[1-9][0-9]{0,14}$" },
+    "taskId": { "type": "string", "pattern": "^T[1-9][0-9]{0,14}$" },
+    "objectId": { "type": "string", "pattern": "^O[1-9][0-9]{0,14}$" },
+    "threadId": {
+      "description": "The maker's short Asset ID, a dot, then the maker's own counter (D313), such as A7.12.",
+      "type": "string",
+      "pattern": "^A[1-9][0-9]{0,14}\\.[1-9][0-9]{0,14}$"
+    }
+  }
+}

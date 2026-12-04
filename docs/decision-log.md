@@ -349,3 +349,5 @@ hold the durable results; this log points to them.
 | --- | --- | --- |
 | Q151 | Should larger CI runs use faster-than-real time (D153)? Needs a fake clock in Core and the gateway | Nothing yet |
 | Q166 | (Owner, future) Tracks: a typed entity, like Assets and geo features. What is a track, and are Observations still entities? Partly settled by D195 to D197 | Nothing yet |
+| Q214 | Plugins also start Observation threads, but D313 forms thread IDs from a short Asset ID. Proposed: Core issues Plugins short IDs (`P3`) under the same counter rules, and thread IDs accept `P3.1` | #137 |
+| Q216 | Approve the drafted Protocol change for short IDs (D312, D313, D322): typed Task, Asset and Object IDs such as `T42`, and thread IDs such as `A7.12`? Proposed: yes, as drafted, with the Protocol version bump recorded by the owner | #137 |
