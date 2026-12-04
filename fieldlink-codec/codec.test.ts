@@ -12,16 +12,16 @@ test('integer and fractional battery status survive the radio format exactly', (
 });
 
 test('refuses partial, trailing, and Protocol-invalid battery records', () => {
-  const packet = encode({ kind: 'battery', payload: { percent: 100 } });
+  const packet = encode({ kind: 'battery', payload: { percent: Math.fround(0.91) } });
   assert.throws(() => decode(Uint8Array.of(...packet, 0)));
   for (let i = 0; i < packet.length; i++) assert.throws(() => decode(packet.slice(0, i)));
-  for (const bit of [1, 2, 4, 8]) {
+  for (const bit of [1, 2]) {
     const bad = packet.slice();
     bad[bad.length - 1] |= bit;
     assert.throws(() => decode(bad));
   }
-  // Header 0, binary64 128.0, four padding bits.
-  assert.throws(() => decode(Uint8Array.of(4, 6, 0, 0, 0, 0, 0, 0, 0)));
+  // Header 0, binary32 128.0, two padding bits.
+  assert.throws(() => decode(Uint8Array.of(5, 12, 0, 0, 0)));
   assert.throws(() => encode({ kind: 'battery', payload: { percent: Infinity } }));
 });
 
@@ -46,7 +46,7 @@ test('refuses reserved headers, malformed IDs, invalid literal text and incomple
   // Header 1, T1, failed, no reason, zero padding.
   assert.throws(() => decode(Uint8Array.of(0x10, 0x18)));
   for (const packet of [
-    [0x20], [0xf0], [0x10, 0x00], // reserved headers and T0
+    [0xa0], [0xf0], [0x10, 0x00], [0x0c], // reserved headers, T0, reserved number form
     [0x18, 0x10, 0x00], // overlong T1
     [0x1f, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x00],
     [0x10, 0x12, 0xff, 0xfe], // length exceeds remaining bytes
@@ -64,6 +64,14 @@ test('packet mutations either fail closed or produce a complete Protocol-valid r
     let record;
     try { record = decode(mutated); } catch { continue; }
     assert.deepEqual(validate(record.kind, record.payload), []);
+    assert.deepEqual(decode(encode(record)), record);
+  }
+});
+
+test('battery selects the shortest exact decimal, binary32 or binary64 form', () => {
+  for (const [percent, length] of [[76, 3], [76.4, 4], [Math.fround(0.91), 5], [Math.PI, 9]]) {
+    const record = { kind: 'battery' as const, payload: { percent } };
+    assert.equal(encode(record).length, length);
     assert.deepEqual(decode(encode(record)), record);
   }
 });
