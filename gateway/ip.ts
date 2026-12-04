@@ -1,13 +1,12 @@
 import type { AddressInfo } from 'node:net';
-import { receiveAssetFrames, type AssetFrameSink } from './asset-frames.ts';
-import type { AssetState } from './task-sync.ts';
+import { receiveAssetFrames, type AssetFrameSink, type AssetRegistrationResult, type AssetUpdate } from './asset-frames.ts';
 import { WebSocket, WebSocketServer } from 'ws';
 import { isObject } from './json.ts';
 
 export function startIp(host: string, port: number, secret: string, toleranceMs: number,
-  registerAsset: (identity: string, registration: unknown, version: unknown, signal: AbortSignal) => Promise<string[] | void>,
+  registerAsset: (identity: string, registration: unknown, version: unknown, signal: AbortSignal) => Promise<AssetRegistrationResult>,
   reportContact: (identity: string, inContact: boolean) => Promise<void>,
-  subscribe: (identity: string, deliver: (state: AssetState) => void, signal: AbortSignal) => void,
+  subscribe: (identity: string, deliver: (update: AssetUpdate) => void, signal: AbortSignal) => void,
   sink: (identity: string) => AssetFrameSink, listening: (address: AddressInfo) => void) {
   const server = new WebSocketServer({ host, port, maxPayload: 0 });
   server.on('listening', () => {
@@ -61,8 +60,8 @@ export function startIp(host: string, port: number, secret: string, toleranceMs:
         }
       }
       async function welcome(linkIdentity: string, registration: unknown, protocolVersion: unknown) {
-        const reasons = await registerAsset(linkIdentity, registration, protocolVersion, session.signal);
-        if (reasons?.length) return refuse(...reasons);
+        const registered = await registerAsset(linkIdentity, registration, protocolVersion, session.signal);
+        if ('reasons' in registered) return refuse(...registered.reasons);
         if (socket.readyState !== WebSocket.OPEN) return;
         clearTimeout(helloDeadline);
         socket.off('message', beforeWelcome);
@@ -94,8 +93,9 @@ export function startIp(host: string, port: number, secret: string, toleranceMs:
           contact(linkIdentity, false);
         });
         receiveAssetFrames(socket, sink(linkIdentity));
-        socket.send(JSON.stringify({ kind: 'welcome', record: {} }));
-        subscribe(linkIdentity, state => socket.send(JSON.stringify({ kind: 'state', record: state })), session.signal);
+        const send = (update: AssetUpdate) => socket.send(JSON.stringify(update));
+        send({ kind: 'welcome', record: registered });
+        subscribe(linkIdentity, send, session.signal);
       }
       void handshake().catch(error => {
         refuse(error instanceof Error ? error.message : 'Registration failed');

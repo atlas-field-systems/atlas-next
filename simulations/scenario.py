@@ -1,6 +1,7 @@
 import asyncio
 import json
 import os
+import re
 import shlex
 import ssl
 import subprocess
@@ -19,6 +20,11 @@ from websockets.asyncio.client import connect
 
 ROOT = Path(__file__).resolve().parents[1]
 VERSION = json.loads((ROOT / "protocol/package.json").read_text())["version"]
+ASSET_ID_PATTERN = re.compile(
+    json.loads((ROOT / "protocol/definitions/ids.json").read_text())["definitions"][
+        "assetId"
+    ]["pattern"]
+)
 
 
 def copy_core_logs(runs, destination: Path) -> None:
@@ -134,13 +140,7 @@ def picture(url: str, directory: Path):
         return json.load(response)
 
 
-def hello(version: str = VERSION, *, identity: str = "quad-1", secret: str = ""):
-    description = {
-        "type": "quadcopter",
-        "reports": ["position", "battery", "setting"],
-        "commands": [],
-        "settings": ["pause"],
-    }
+def protocol_validator(schema_id: str) -> Draft7Validator:
     schemas = [
         json.loads(file.read_text())
         for file in (ROOT / "protocol/definitions").rglob("*.json")
@@ -155,9 +155,17 @@ def hello(version: str = VERSION, *, identity: str = "quad-1", secret: str = "")
             if "$id" in schema
         ]
     )
-    Draft7Validator(
-        registry.contents("urn:atlas:asset-description"), registry=registry
-    ).validate(description)
+    return Draft7Validator(registry.contents(schema_id), registry=registry)
+
+
+def hello(version: str = VERSION, *, identity: str = "quad-1", secret: str = ""):
+    description = {
+        "type": "quadcopter",
+        "reports": ["position", "battery", "setting"],
+        "commands": [],
+        "settings": ["pause"],
+    }
+    protocol_validator("urn:atlas:asset-description").validate(description)
     return json.dumps(
         {
             "kind": "hello",
@@ -196,12 +204,19 @@ def connect_asset(link: str):
     return connect(link, max_size=None)
 
 
+def welcome_asset_id(frame: object) -> str:
+    if isinstance(frame, dict) and frame.get("kind") == "welcome":
+        record = frame.get("record")
+        asset_id = record.get("assetId") if isinstance(record, dict) else None
+        if isinstance(asset_id, str) and ASSET_ID_PATTERN.fullmatch(asset_id):
+            return asset_id
+    raise ValueError(f"Expected welcome with an Asset ID, received {frame!r}")
+
+
 async def handshake(socket, greeting: str):
     await socket.send(greeting)
     async with asyncio.timeout(10):
-        welcome = json.loads(await socket.recv())
-        if welcome != {"kind": "welcome", "record": {}}:
-            raise ValueError(f"Expected welcome, received {welcome!r}")
+        welcome_asset_id(json.loads(await socket.recv()))
         state = json.loads(await socket.recv())
         if state["kind"] != "state":
             raise ValueError(f"Expected state, received {state!r}")

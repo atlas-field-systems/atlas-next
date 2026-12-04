@@ -26,10 +26,10 @@ test('the shared picture keeps the newest observed time per maker and thread', {
   assert.ok(isRecord(plugin) && typeof plugin.pluginId === 'string');
   const { pluginId } = plugin;
 
-  const payload = { ...pointObservation, threadId: 'one' };
-  const assetReport = await gateway.send('/assets/' + assetId + '/reports/observation', payload);
+  const assetPayload = { ...pointObservation, threadId: assetId + '.1' };
+  const assetReport = await gateway.send('/assets/' + assetId + '/reports/observation', assetPayload);
   assert.ok(isRecord(assetReport.body) && typeof assetReport.body.observationId === 'string');
-  const fromAsset = { observationId: assetReport.body.observationId, assetId, payload };
+  const fromAsset = { observationId: assetReport.body.observationId, assetId, payload: assetPayload };
 
   async function report(payload: typeof pointObservation & { threadId?: string }) {
     const { status, body } = await core.client(undefined, { pluginId }).send('/plugins/observations', payload);
@@ -37,6 +37,7 @@ test('the shared picture keeps the newest observed time per maker and thread', {
     assert.ok(isRecord(body) && typeof body.observationId === 'string');
     return { observationId: body.observationId, pluginId, payload };
   }
+  const payload = { ...pointObservation, threadId: pluginId + '.1' };
   const first = await report(payload);
   const stream = await core.liveEvents(t, undefined, { stream: 'picture' });
   const initial = await stream.next();
@@ -50,7 +51,7 @@ test('the shared picture keeps the newest observed time per maker and thread', {
   assert.deepEqual(winFrame.removed, { observations: [first.observationId] });
   const older = await report(payload);
   const tied = await report(winner.payload);
-  const otherThread = await report({ ...payload, threadId: 'two' });
+  const otherThread = await report({ ...payload, threadId: pluginId + '.2' });
   const unthreaded = [await report(pointObservation), await report(pointObservation)];
   // Reading through a later write also checks that the older and tied writes emitted no change.
   for (const record of [otherThread, ...unthreaded]) {

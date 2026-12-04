@@ -10,6 +10,14 @@ machine's reachable hostname and the service name core at cert.pem and key.pem b
 The bootstrap program credential is in bootstrap.key. Core updates rebuild
 the checked-out source and start a fresh Run. Accounts and logs persist.
 
+Keep `data/id-counters.sqlite` in place when restoring Core databases. For a
+restore onto a new host, copy the latest counter file with Core stopped. If the
+latest file is unavailable, set `idCounterFloors` in `data/settings.json`
+before starting Core. Set each affected counter to at least its highest ever
+issued number. For example, `"idCounterFloors": { "A": 120, "T": 630, "O": 45, "P": 7 }`
+starts a fresh installation at `A121`, `T631`, `O46`, and `P8`. Core keeps
+any higher counters already saved on that host.
+
 Use Core's Admin API to manage accounts after setup. Send `POST` requests to
 `/admin/accounts/create`, `/admin/accounts/remove`, or `/admin/accounts/role`.
 Send `GET /admin/api-keys` to list keys, `POST /admin/api-keys` to create
@@ -20,11 +28,15 @@ before starting the Plugin. The image receives ATLAS_CORE_URL, ATLAS_API_KEY
 and ATLAS_SETTINGS (JSON). Its trust certificate is mounted at /tls/cert.pem.
 Stop and start the selected service to apply its settings.
 
-Plugins register with `POST /plugins/registrations` and receive a `pluginId`.
+Plugins register with `POST /plugins/registrations` and receive a short
+`pluginId` such as `P3`.
 Send it as `Atlas-Plugin-Id` on Observation requests and on Object uploads
 to record the Plugin as the maker. Keep the API key for authorization. To
 keep the same ID when updating the registration within a Run, send the ID
 with the registration request. Register again without the old ID in a new Run.
+To start an Observation thread, append a dot and a locally saved counter to
+the current Plugin ID, such as `P3.1`. Save the increment before using the ID
+and reuse the full thread ID for later samples in that thread.
 
 For a throwaway run, select **Set Core mode for next start**, enter `open`,
 then stop and start Core. The menu shows **OPEN** while every caller has
@@ -148,3 +160,8 @@ the gateway its Assets, their Tasks, and their Task queues. On each connection,
 a frame with `type: "picture"` contains the whole filtered picture, including
 requested Asset settings. Later frames have `type: "pictureChange"` and carry
 changed and removed records.
+
+On the IP Fieldlink, the gateway sends `{"kind":"welcome","record":{"assetId":"A7"}}`
+at registration. A connected Asset gets another `welcome` with its new Asset ID
+when Core starts a new Run. Use the current ID when starting Observation threads.
+Keep the original thread ID when continuing an existing thread.

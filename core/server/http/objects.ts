@@ -1,6 +1,7 @@
 import { fingerprint } from '../admin/api-keys.ts';
 import type { Context, Route } from './routing.ts';
-import { randomUUID } from 'node:crypto';
+import { isObjectId } from '@atlas/protocol';
+import type { IssueId } from '../ids.ts';
 import { renameSync, mkdirSync, unlinkSync } from 'node:fs';
 import { open } from 'node:fs/promises';
 import type { ServerResponse } from 'node:http';
@@ -19,7 +20,7 @@ interface ObjectRecord {
 type IdentifyPlugin = (header: string | string[] | undefined) => string | undefined;
 
 async function handleObject({ req, res, apiKey, gatewayId, requireKey, append, reply, diagnostic }: Context,
-  dir: string, objects: Map<string, ObjectRecord>, identifyPlugin: IdentifyPlugin) {
+  dir: string, objects: Map<string, ObjectRecord>, identifyPlugin: IdentifyPlugin, issueId: IssueId) {
   // Classify the same raw path as the dispatcher before interpreting the query.
   const target = req.url ?? '/';
   const [pathname] = target.split('?', 1);
@@ -29,7 +30,7 @@ async function handleObject({ req, res, apiKey, gatewayId, requireKey, append, r
     if (!name) return reply(400, undefined);
     const pluginId = identifyPlugin(req.headers['atlas-plugin-id']);
     mkdirSync(dir, { recursive: true });
-    const objectId = randomUUID();
+    const objectId = issueId('O');
     const path = join(dir, objectId);
     const temporary = path + '.upload';
     const file = await open(temporary, 'wx');
@@ -54,8 +55,8 @@ async function handleObject({ req, res, apiKey, gatewayId, requireKey, append, r
     }
     return reply(201, { objectId });
   }
-  const match = /^\/objects\/([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})(\/file)?$/.exec(pathname);
-  if (!match) return reply(404, {});
+  const match = /^\/objects\/([^/]+)(\/file)?$/.exec(pathname);
+  if (!match || !isObjectId(match[1])) return reply(404, {});
   const path = join(dir, match[1]);
   try {
     if (req.method === 'DELETE' && !match[2]) {
@@ -90,7 +91,7 @@ interface ObjectRoutes {
   disconnect(id: string): void;
 }
 
-export function objectRoutes(dataDir: string, identifyPlugin: IdentifyPlugin): ObjectRoutes {
+export function objectRoutes(dataDir: string, identifyPlugin: IdentifyPlugin, issueId: IssueId): ObjectRoutes {
   const dir = join(dataDir, 'objects');
   const objects = new Map<string, ObjectRecord>();
   // Open uploads and downloads, so revoking a key cuts both off at once.
@@ -113,7 +114,7 @@ export function objectRoutes(dataDir: string, identifyPlugin: IdentifyPlugin): O
   async function transfer(context: Context) {
     const { res, apiKey } = context;
     transfers.set(res, fingerprint(apiKey));
-    try { await handleObject(context, dir, objects, identifyPlugin); }
+    try { await handleObject(context, dir, objects, identifyPlugin, issueId); }
     finally { transfers.delete(res); }
   }
   return { routes, objects, recheck(active) {

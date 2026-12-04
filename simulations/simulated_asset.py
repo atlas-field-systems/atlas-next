@@ -2,16 +2,19 @@ import asyncio
 import inspect
 import json
 import math
+import os
+import sqlite3
 from collections.abc import Awaitable, Callable
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, closing
 from dataclasses import dataclass
+from pathlib import Path
 from uuid import uuid4
 
 from websockets.asyncio.client import ClientConnection
 from websockets.exceptions import ConnectionClosed
 
 from asset_types import TYPES, AssetType
-from scenario import VERSION, connect_asset
+from scenario import VERSION, connect_asset, welcome_asset_id
 
 
 @dataclass
@@ -53,6 +56,7 @@ class SimulatedAsset:
         self.kind = kind
         self.link = link
         self.greeting = greeting
+        self.asset_id: str | None = None
         self.socket: ClientConnection | None = None
         self.last_availability: tuple[str, ...] | None = None
         self.write_lock = asyncio.Lock()
@@ -150,6 +154,29 @@ class SimulatedAsset:
     async def observe(self, record: dict):
         await self.send("observation", record)
 
+    def new_observation_thread(self) -> str:
+        if self.asset_id is None:
+            raise ValueError("Register the Asset before starting an Observation thread")
+        state = Path(os.getenv("XDG_STATE_HOME") or Path.home() / ".local/state")
+        directory = Path(
+            os.getenv("ATLAS_SIM_ASSET_STATE_DIR") or state / "atlas/simulated-assets"
+        )
+        directory.mkdir(parents=True, exist_ok=True)
+        with closing(sqlite3.connect(directory / "threads.sqlite")) as db, db:
+            db.execute("PRAGMA synchronous = EXTRA")
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS counters (identity TEXT PRIMARY KEY, last INTEGER NOT NULL)"
+            )
+            rows = db.execute(
+                """INSERT INTO counters VALUES (?, 1)
+                   ON CONFLICT(identity) DO UPDATE SET last = last + 1
+                   WHERE last < 999999999999999 RETURNING last""",
+                (self.greeting["linkIdentity"],),
+            ).fetchall()
+            if not rows:
+                raise ValueError("Observation thread counter exhausted")
+        return f"{self.asset_id}.{rows[0][0]}"
+
     async def disconnect(self):
         socket = self.socket
         if socket is not None:
@@ -164,9 +191,7 @@ class SimulatedAsset:
             availability = self.available_commands()
             greeting = {**self.greeting, "availableCommands": availability}
             await socket.send(json.dumps({"kind": "hello", "record": greeting}))
-            welcome = json.loads(await socket.recv())
-            if welcome["kind"] != "welcome":
-                raise ValueError(f"Gateway refused simulated Asset: {welcome!r}")
+            self.asset_id = welcome_asset_id(json.loads(await socket.recv()))
             self.last_availability = availability
             self.socket = socket
             await self.report_command_availability()
@@ -454,6 +479,8 @@ class SimulatedAsset:
                     stored = self.uploads.get(record["ref"])
                     if stored is not None and not stored.done():
                         stored.set_result(record["objectId"])
+                elif frame["kind"] == "welcome":
+                    self.asset_id = welcome_asset_id(frame)
                 elif frame["kind"] == "state":
                     await self.apply(frame["record"])
                 elif frame["kind"] == "error" and frame["record"]["reasons"] in (

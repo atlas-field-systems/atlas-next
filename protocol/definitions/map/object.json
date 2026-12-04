@@ -14,8 +14,7 @@
       "const": "object"
     },
     "objectId": {
-      "type": "string",
-      "minLength": 1
+      "$ref": "urn:atlas:ids#/definitions/objectId"
     },
     "timestamp": {
       "type": "string",

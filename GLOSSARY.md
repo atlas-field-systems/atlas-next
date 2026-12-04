@@ -50,7 +50,7 @@ An Asset joining a run. Core gives the Asset ID in reply, to the gateway, which 
 _Avoid_: enrollment, pairing, provisioning
 
 **Asset ID**:
-The ID Core gives an Asset at registration. It is valid for one run only, and kept if the Asset drops out and returns within the run.
+The ID Core gives an Asset at registration. It is valid for one run only, and kept if the Asset drops out and returns within the run. A short typed ID such as `A7` that Core never issues twice (D318, D335). The gateway passes it to the Asset in its `welcome` (D337).
 
 **Asset description**:
 What an Asset says it is at registration: its Asset type, the reports it sends, and the Commands and Asset settings it supports. Fixed for the run.
@@ -96,7 +96,7 @@ The part a gateway runs to manage one kind of link to Assets (for example a Mesh
 _Avoid_: driver, transport, adapter
 
 **Link identity**:
-What a Fieldlink uses to recognize an Asset on its link, such as a Meshtastic node ID, or the name an IP Asset sends when it connects. Only the gateway maps it to an Asset ID. Core never sees it, and Fieldlinks never see Asset IDs.
+What a Fieldlink uses to recognize an Asset on its link, such as a Meshtastic node ID, or the name an IP Asset sends when it connects. Only the gateway maps it to an Asset ID. Core never sees link identities.
 _Avoid_: radio identity, node ID, address
 
 **Simulated Asset**:
@@ -118,6 +118,9 @@ _Avoid_: GCS, dashboard, frontend
 **Plugin**:
 A program that connects to Core like a gateway does and offers actions. It may create Tasks.
 _Avoid_: extension, add-on, integration
+
+**Plugin ID**:
+The short ID Core gives a Plugin at registration, such as `P3`. It is valid for one Run, and Core never issues it twice (D318, D336).
 
 **Operational layer**:
 The whole-Atlas scale: the Command Interface, Core, gateways and Plugins, and the IP links between them. It holds the shared picture across every gateway.
@@ -169,7 +172,7 @@ In a Bearing + range or Range only Observation, the straight-line distance in me
 _Avoid_: ground range, distance (alone)
 
 **Observation thread**:
-The Observations one Asset or Plugin labels with the same thread ID during a Run. Each maker has its own threads, even when two makers use the same ID. Each Observation records one moment.
+The Observations one Asset or Plugin labels with the same thread ID during a Run. A thread ID is the maker's short ID when the thread started, a dot, and a number the maker counts up itself, such as `A7.12` or `P3.1` (D313, D336). Each Observation records one moment.
 _Avoid_: sensor track, track (alone)
 
 **Track**:
