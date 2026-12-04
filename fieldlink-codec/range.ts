@@ -1,9 +1,15 @@
-// Inclusive 32-bit arithmetic interval. Model totals stay below 2^15,
-// so all products fit exactly in JavaScript's 53-bit integer precision.
+// Inclusive 32-bit arithmetic interval, shared by both fixed text profiles.
 import { Writer } from './bits.ts';
 
 const half = 2 ** 31;
 const quarter = half / 2;
+
+// The static table fits the fast path. Neural totals can make a 56-bit numerator.
+function quotient(left: number, right: number, divisor: number, subtract = 0) {
+  const product = left * right;
+  if (Number.isSafeInteger(product)) return Math.floor((product - subtract) / divisor);
+  return Number((BigInt(left) * BigInt(right) - BigInt(subtract)) / BigInt(divisor));
+}
 
 abstract class Range {
   protected low = 0;
@@ -13,8 +19,8 @@ abstract class Range {
 
   narrow(start: number, end: number, total: number) {
     const width = this.high - this.low + 1;
-    this.high = this.low + Math.floor(width * end / total) - 1;
-    this.low += Math.floor(width * start / total);
+    this.high = this.low + quotient(width, end, total) - 1;
+    this.low += quotient(width, start, total);
 
     for (;;) {
       let base: number;
@@ -46,6 +52,11 @@ export class RangeEncoder extends Range {
     else this.emit(Number(base === half));
   }
 
+  finishBits() {
+    const bytes = this.finish();
+    return Array.from(bytes, b => b.toString(2).padStart(8, '0')).join('').slice(0, this.writer.bitLength);
+  }
+
   finish() {
     this.pending++;
     this.emit(Number(this.low >= quarter));
@@ -68,7 +79,7 @@ export class RangeDecoder extends Range {
     const position = this.position++;
     if (position < this.bytes.length * 8) return (this.bytes[Math.floor(position / 8)] >> (7 - position % 8)) & 1;
     // Termination allows zero lookahead for the code register only.
-    if (position >= this.bytes.length * 8 + 32) throw new Error('Truncated static text');
+    if (position >= this.bytes.length * 8 + 32) throw new Error('Truncated arithmetic stream');
     return 0;
   }
 
@@ -77,6 +88,6 @@ export class RangeDecoder extends Range {
   }
 
   point(total: number) {
-    return Math.floor(((this.code - this.low + 1) * total - 1) / (this.high - this.low + 1));
+    return quotient(this.code - this.low + 1, total, this.high - this.low + 1, 1);
   }
 }

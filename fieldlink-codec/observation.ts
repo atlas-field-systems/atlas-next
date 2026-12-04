@@ -4,7 +4,6 @@ import { readPosition, writePosition, readReading, writeReading } from './bounds
 import type { ObservationIndexFields, ObservationMeasurement } from '@atlas/protocol';
 import { Reader, Writer } from './bits.ts';
 import { maxId, readEnum, readId, writeEnum, writeId } from './fields.ts';
-import { readStaticText } from './static-text.ts';
 import { readText, writeText } from './literal.ts';
 import { readVarint, writeVarint } from './integers.ts';
 import { readNumber, writeNumber } from './numbers.ts';
@@ -99,6 +98,5 @@ export function readObservation(reader: Reader, compact: boolean): Observation {
     const maker = readId(reader, reader.uint(1) ? 'P' : 'A');
     obs.threadId = maker + '.' + readVarint(reader, maxId);
   }
-  if (compact) obs.description = readStaticText(reader);
   return obs;
 }

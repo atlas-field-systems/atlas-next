@@ -1,6 +1,8 @@
 import { commandAvailabilityErrors, validate, type AssetDescription, type AssetRegistration, type CameraReport, type CommandAvailability } from '@atlas/protocol';
 import { Reader, Writer } from './bits.ts';
-import { checkLiteralChoice, tryStaticText } from './static-text.ts';
+import { checkLiteralChoice, lowerTierSize, readStaticText, tryStaticText } from './static-text.ts';
+import { loadNeuralProfile, type NeuralProfile } from './neural/profile.ts';
+import { readNeuralText, writeNeuralText } from './neural/framing.ts';
 import { readNumber, writeNumber } from './numbers.ts';
 import { readObservation, writeObservation, type Observation } from './observation.ts';
 import { readAvailability, readRegistration, settingName, writeAvailability, writeRegistration } from './registration.ts';
@@ -106,32 +108,63 @@ function noteOf(record: FieldlinkRecord) {
   if (record.kind === 'task' || record.kind === 'taskStateReport') return record.payload.reason;
 }
 
-export function encode(record: FieldlinkRecord, description?: AssetDescription): Uint8Array {
-  if (!Object.hasOwn(codecs, record.kind)) throw new Error('Unknown Fieldlink kind');
-  validated(record, description);
-  const note = noteOf(record), header = codecs[record.kind].compactHeader;
-  if (note !== undefined && header !== undefined) {
-    const writer = writeRecord(record, header);
-    if (tryStaticText(writer, note)) return writer.finish();
-  }
-  return writeRecord(record).finish();
-}
-
 function readRecord<K extends Kind>(kind: K, reader: Reader, compact: boolean): RecordOf<K> {
   return { kind, payload: codecs[kind].read(reader, compact) };
 }
 
-export function decode(bytes: Uint8Array, description?: AssetDescription): FieldlinkRecord {
-  const reader = new Reader(bytes);
-  const header = reader.uint(4);
-  const kind = kinds.get(header);
-  if (!kind) throw new Error('Unknown Fieldlink header');
-  const compact = header === codecs[kind].compactHeader;
-  const record = readRecord(kind, reader, compact);
-  const bits = reader.bitsRead;
-  reader.finish();
-  const note = noteOf(record);
-  if (!compact && note !== undefined) checkLiteralChoice(note, bits);
-  return validated(record, description);
+const neuralThreshold = 74;
+
+function createCodec(profile?: NeuralProfile) {
+  let neuralEncodeCalls = 0;
+  function encode(record: FieldlinkRecord, description?: AssetDescription): Uint8Array {
+    if (!Object.hasOwn(codecs, record.kind)) throw new Error('Unknown Fieldlink kind');
+    validated(record, description);
+    const note = noteOf(record), header = codecs[record.kind].compactHeader;
+    if (note === undefined || header === undefined) return writeRecord(record).finish();
+
+    const writer = writeRecord(record, header);
+    const lower = tryStaticText(writer, note) ? writer.finish() : writeRecord(record).finish();
+    if (!profile || lower.length <= neuralThreshold) return lower;
+    neuralEncodeCalls++;
+    const code = profile.tryEncode(note);
+    if (!code) return lower;
+    const neural = writeRecord(record, header);
+    writeNeuralText(neural, code);
+    return neural.bitLength <= (lower.length - 1) * 8 ? neural.finish() : lower;
+  }
+
+  function decode(bytes: Uint8Array, description?: AssetDescription): FieldlinkRecord {
+    const reader = new Reader(bytes);
+    const header = reader.uint(4);
+    const kind = kinds.get(header);
+    if (!kind) throw new Error('Unknown Fieldlink header');
+    const compact = header === codecs[kind].compactHeader;
+    const record = readRecord(kind, reader, compact);
+    if (compact) {
+      const metadata = reader.bitsRead;
+      let text;
+      if (reader.uint(1)) {
+        if (!profile) throw new Error('Fieldlink frame requires the neural profile');
+        text = profile.decodeCompact(readNeuralText(reader));
+        const lower = lowerTierSize(metadata, text);
+        if (lower <= neuralThreshold || bytes.length >= lower) throw new Error('Noncanonical neural tier choice');
+      } else text = readStaticText(reader);
+      if (record.kind === 'observation') record.payload.description = text;
+      else if (record.kind === 'task' || record.kind === 'taskStateReport') record.payload.reason = text;
+    } else {
+      const note = noteOf(record);
+      if (note !== undefined) checkLiteralChoice(note, reader.bitsRead);
+    }
+    reader.finish();
+    return validated(record, description);
+  }
+
+  return { encode, decode, get neuralEncodeCalls() { return neuralEncodeCalls; } };
+}
+
+export const { encode, decode } = createCodec();
+
+export function loadNeuralCodec(modelDirectory: string) {
+  return createCodec(loadNeuralProfile(modelDirectory));
 }
 export { encodeTimestamp, decodeTimestamp } from './timestamp.ts';

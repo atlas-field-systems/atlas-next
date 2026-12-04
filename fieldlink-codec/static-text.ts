@@ -19,16 +19,27 @@ function literalBits(raw: number) {
   return 1 + 8 * (varintSize(raw) + raw); // Presence bit, byte count, text.
 }
 
-function staticWins(metadataBits: number, raw: number, coded: number) {
+function sizes(metadataBits: number, raw: number, coded: number) {
   const extra = raw >= extendedCount ? varintSize(raw - extendedCount) : 0;
   const compactBits = 1 + countBits + 8 * (extra + coded);
-  return Math.ceil((metadataBits + compactBits) / 8) < Math.ceil((metadataBits + literalBits(raw)) / 8);
+  return { compact: Math.ceil((metadataBits + compactBits) / 8), literal: Math.ceil((metadataBits + literalBits(raw)) / 8) };
+}
+
+function staticWins(metadataBits: number, raw: number, coded: number) {
+  const { compact, literal } = sizes(metadataBits, raw, coded);
+  return compact < literal;
+}
+
+export function lowerTierSize(metadataBits: number, text: string) {
+  const raw = textBytes(text);
+  const { compact, literal } = sizes(metadataBits, raw.length, compress(raw).length);
+  return Math.min(compact, literal);
 }
 
 export function tryStaticText(writer: Writer, text: string) {
   const raw = textBytes(text), coded = compress(raw);
   if (!staticWins(writer.bitLength, raw.length, coded.length)) return false;
-  writer.uint(0, 1); // Tier bit 1 is reserved for neural text under the same kind header.
+  writer.uint(0, 1);
   writer.uint(Math.min(raw.length, extendedCount), countBits);
   if (raw.length >= extendedCount) writeVarint(writer, raw.length - extendedCount);
   for (const byte of coded) writer.uint(byte, 8);
@@ -43,8 +54,7 @@ export function checkLiteralChoice(text: string, recordBits: number) {
 }
 
 export function readStaticText(reader: Reader) {
-  const metadataBits = reader.bitsRead;
-  if (reader.uint(1)) throw new Error('Unknown text tier');
+  const metadataBits = reader.bitsRead - 1; // The caller consumed the tier bit.
   let length = reader.uint(countBits);
   if (length === extendedCount) length += readVarint(reader, Number.MAX_SAFE_INTEGER - extendedCount);
   const coded = Uint8Array.from({ length: Math.floor(reader.remaining / 8) }, () => reader.uint(8));
