@@ -42,9 +42,6 @@ export class Observations {
 
   async record(maker: Maker, payload: unknown, reauthorize: () => void) {
     if (!isObservation(payload)) return { status: 400, body: { reasons: validationErrors(isObservation) } };
-    if (payload.threadId !== undefined && !payload.threadId.startsWith((maker.assetId ?? maker.pluginId) + '.')) {
-      return { status: 400, body: { reasons: ['Observation thread ID must start with its maker ID'] } };
-    }
 
     // Compute the derived ground area once on ingest (D307) before appending the raw event.
     const computed = await computeObservationArea(payload.measurement, this.lookupHeights);

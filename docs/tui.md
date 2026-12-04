@@ -164,3 +164,4 @@ changed and removed records.
 On the IP Fieldlink, the gateway sends `{"kind":"welcome","record":{"assetId":"A7"}}`
 at registration. A connected Asset gets another `welcome` with its new Asset ID
 when Core starts a new Run. Use the current ID when starting Observation threads.
+Keep the original thread ID when continuing an existing thread.
