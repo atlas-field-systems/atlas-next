@@ -2,6 +2,7 @@ import { STATUS_CODES } from 'node:http';
 import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http';
 import type { GatewayContact, GatewayId } from '../assets/contact.ts';
 import { versionMismatch } from './version.ts';
+import { IdCounterExhausted } from '../ids.ts';
 
 type Reply = (status: number, body: unknown) => void;
 
@@ -145,6 +146,7 @@ export function dispatch(routes: Route[], authenticate: (header?: string) => str
       }
       reply(404, {});
     } catch (error) {
+      if (error instanceof IdCounterExhausted) return reply(409, { error: error.message });
       if (error instanceof MissingGatewayId) return reply(403, { error: 'Atlas-Gateway-Id required' });
       if (error instanceof RevokedKey) {
         if (res.headersSent) { res.destroy(); return; }

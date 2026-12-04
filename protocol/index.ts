@@ -29,6 +29,8 @@ import cancel from './definitions/tasks/cancel.json' with { type: 'json' };
 
 const ajv = new Ajv({ allErrors: true });
 ajv.addSchema([command, setting, ids]);
+export const isAssetId = ajv.compile<string>({ $ref: 'urn:atlas:ids#/definitions/assetId' });
+export const isObjectId = ajv.compile<string>({ $ref: 'urn:atlas:ids#/definitions/objectId' });
 ajv.addFormat("utc-milliseconds", value => {
   const time = Date.parse(value);
   return Number.isFinite(time) && new Date(time).toISOString() === value;

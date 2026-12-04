@@ -1,7 +1,7 @@
 import type { Assets } from '../assets/assets.ts';
 import type { GatewayId } from '../assets/contact.ts';
 import { readRoutes, type Context, type Route } from '../http/routing.ts';
-import { randomUUID } from 'node:crypto';
+import type { IssueId } from '../ids.ts';
 import { validate } from '@atlas/protocol';
 import { isWaiting, readProgress, transitionTask, type Task } from './task-lifecycle.ts';
 
@@ -29,10 +29,12 @@ export class Tasks {
   private append: (...events: object[]) => void;
 
   private readonly assets: Assets;
+  private readonly issueId: IssueId;
 
-  constructor(append: (...events: object[]) => void, assets: Assets) {
+  constructor(append: (...events: object[]) => void, assets: Assets, issueId: IssueId) {
     this.assets = assets;
     this.append = append;
+    this.issueId = issueId;
   }
 
   private queueOf(assetId: string): Queue {
@@ -176,7 +178,7 @@ export class Tasks {
     if (!this.assets.isAvailable(body.assetId, command.name)) {
       return reply(400, { error: 'Command is currently unavailable for this Asset' });
     }
-    const task: Task = { taskId: randomUUID(), assetId: body.assetId, command, state: 'pending' };
+    const task: Task = { taskId: this.issueId('T'), assetId: body.assetId, command, state: 'pending' };
     this.commit(task.assetId, [task], { wanted: [...this.queueOf(task.assetId).wanted, task.taskId] });
     reply(201, listing(task).task);
   }
