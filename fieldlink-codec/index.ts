@@ -6,21 +6,72 @@ import { readAvailability, readRegistration, settingName, writeAvailability, wri
 import { validateQueue, readQueue, writeQueue } from './task-queue.ts';
 import { readTask, readTaskState, writeTask, writeTaskState, type Task, type TaskState } from './tasks.ts';
 
+type Payloads = {
+  battery: { percent: number };
+  taskStateReport: TaskState;
+  position: { latitude: number; longitude: number; altitude: number; heading: number };
+  camera: CameraReport;
+  setting: { name: typeof settingName; value: boolean };
+  commandAvailability: CommandAvailability;
+  taskQueue: { queue: string[] };
+  task: Task;
+  registration: AssetRegistration;
+  observation: Observation;
+};
+type Kind = keyof Payloads;
+type RecordOf<K extends Kind> = { [P in K]: { kind: P; payload: Payloads[P] } }[K];
+
+export type FieldlinkRecord = RecordOf<Kind>;
+
+type Codec<K extends Kind> = {
+  header: number;
+  write(writer: Writer, payload: Payloads[K]): void;
+  read(reader: Reader): Payloads[K];
+};
+
 // Four-bit joint record/text codes. A missing reason shares the literal code.
-const header = { battery: 0, taskStateReport: 1, position: 2, camera: 3, setting: 4,
-  commandAvailability: 5, taskQueue: 6, task: 7, registration: 8, observation: 9 } as const;
-type Position = { latitude: number; longitude: number; altitude: number; heading: number };
-export type FieldlinkRecord =
-  | { kind: 'battery'; payload: { percent: number } }
-  | { kind: 'taskStateReport'; payload: TaskState }
-  | { kind: 'position'; payload: Position }
-  | { kind: 'camera'; payload: CameraReport }
-  | { kind: 'setting'; payload: { name: typeof settingName; value: boolean } }
-  | { kind: 'commandAvailability'; payload: CommandAvailability }
-  | { kind: 'taskQueue'; payload: { queue: string[] } }
-  | { kind: 'task'; payload: Task }
-  | { kind: 'observation'; payload: Observation }
-  | { kind: 'registration'; payload: AssetRegistration };
+const codecs: { [K in Kind]: Codec<K> } = {
+  battery: { header: 0, write: (writer, payload) => writeNumber(writer, payload.percent), read: reader => ({ percent: readNumber(reader) }) },
+  taskStateReport: { header: 1, write: writeTaskState, read: readTaskState },
+  position: {
+    header: 2,
+    write(writer, payload) {
+      for (const key of ['latitude', 'longitude', 'altitude', 'heading'] as const) writeNumber(writer, payload[key]);
+    },
+    read: reader => ({
+      latitude: readNumber(reader), longitude: readNumber(reader), altitude: readNumber(reader), heading: readNumber(reader),
+    }),
+  },
+  camera: {
+    header: 3,
+    write(writer, payload) {
+      for (const key of ['bearing', 'elevation', 'fovX', 'fovY'] as const) writeNumber(writer, payload[key]);
+    },
+    read: reader => ({
+      bearing: readNumber(reader), elevation: readNumber(reader), fovX: readNumber(reader), fovY: readNumber(reader),
+    }),
+  },
+  setting: {
+    header: 4,
+    write: (writer, payload) => writer.uint(Number(payload.value), 1),
+    read: reader => ({ name: settingName, value: !!reader.uint(1) }),
+  },
+  commandAvailability: {
+    header: 5,
+    write: (writer, payload) => writeAvailability(writer, payload.availableCommands),
+    read: reader => ({ availableCommands: readAvailability(reader) }),
+  },
+  taskQueue: {
+    header: 6,
+    write: (writer, payload) => writeQueue(writer, payload.queue),
+    read: reader => ({ queue: readQueue(reader) }),
+  },
+  task: { header: 7, write: writeTask, read: readTask },
+  registration: { header: 8, write: writeRegistration, read: readRegistration },
+  observation: { header: 9, write: writeObservation, read: readObservation },
+};
+const kinds = new Map<number, Kind>();
+for (const kind of Object.keys(codecs) as Kind[]) kinds.set(codecs[kind].header, kind);
 
 function validated(record: FieldlinkRecord, description?: AssetDescription): FieldlinkRecord {
   if (record.kind === 'taskQueue') {
@@ -36,49 +87,29 @@ function validated(record: FieldlinkRecord, description?: AssetDescription): Fie
   return record;
 }
 
+function writeRecord<K extends Kind>(writer: Writer, record: RecordOf<K>) {
+  const codec = codecs[record.kind];
+  writer.uint(codec.header, 4);
+  codec.write(writer, record.payload);
+}
+
 export function encode(record: FieldlinkRecord, description?: AssetDescription): Uint8Array {
-  if (!Object.hasOwn(header, record.kind)) throw new Error('Unknown Fieldlink kind');
+  if (!Object.hasOwn(codecs, record.kind)) throw new Error('Unknown Fieldlink kind');
   validated(record, description);
   const writer = new Writer();
-  writer.uint(header[record.kind], 4);
-  switch (record.kind) {
-    case 'battery': writeNumber(writer, record.payload.percent); break;
-    case 'taskStateReport': writeTaskState(writer, record.payload); break;
-    case 'position':
-      for (const key of ['latitude', 'longitude', 'altitude', 'heading'] as const) writeNumber(writer, record.payload[key]);
-      break;
-    case 'camera':
-      for (const key of ['bearing', 'elevation', 'fovX', 'fovY'] as const) writeNumber(writer, record.payload[key]);
-      break;
-    case 'setting': writer.uint(Number(record.payload.value), 1); break;
-    case 'commandAvailability': writeAvailability(writer, record.payload.availableCommands); break;
-    case 'taskQueue': writeQueue(writer, record.payload.queue); break;
-    case 'task': writeTask(writer, record.payload); break;
-    case 'observation': writeObservation(writer, record.payload); break;
-    case 'registration': writeRegistration(writer, record.payload); break;
-  }
+  writeRecord(writer, record);
   return writer.finish();
+}
+
+function readRecord<K extends Kind>(kind: K, reader: Reader): RecordOf<K> {
+  return { kind, payload: codecs[kind].read(reader) };
 }
 
 export function decode(bytes: Uint8Array, description?: AssetDescription): FieldlinkRecord {
   const reader = new Reader(bytes);
-  let record: FieldlinkRecord;
-  switch (reader.uint(4)) {
-    case header.battery: record = { kind: 'battery', payload: { percent: readNumber(reader) } }; break;
-    case header.taskStateReport: record = { kind: 'taskStateReport', payload: readTaskState(reader) }; break;
-    case header.position: record = { kind: 'position', payload: { latitude: readNumber(reader), longitude: readNumber(reader),
-      altitude: readNumber(reader), heading: readNumber(reader) } }; break;
-    case header.camera: record = { kind: 'camera', payload: { bearing: readNumber(reader), elevation: readNumber(reader),
-      fovX: readNumber(reader), fovY: readNumber(reader) } }; break;
-    case header.setting: record = { kind: 'setting', payload: { name: settingName, value: !!reader.uint(1) } }; break;
-    case header.commandAvailability:
-      record = { kind: 'commandAvailability', payload: { availableCommands: readAvailability(reader) } }; break;
-    case header.taskQueue: record = { kind: 'taskQueue', payload: { queue: readQueue(reader) } }; break;
-    case header.task: record = { kind: 'task', payload: readTask(reader) }; break;
-    case header.observation: record = { kind: 'observation', payload: readObservation(reader) }; break;
-    case header.registration: record = { kind: 'registration', payload: readRegistration(reader) }; break;
-    default: throw new Error('Unknown Fieldlink header');
-  }
+  const kind = kinds.get(reader.uint(4));
+  if (!kind) throw new Error('Unknown Fieldlink header');
+  const record = readRecord(kind, reader);
   reader.finish();
   return validated(record, description);
 }

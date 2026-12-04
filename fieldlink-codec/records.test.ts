@@ -67,3 +67,15 @@ test('standalone availability checks the supplied Asset description in both dire
   const supported = { ...description, commands: ['land'] };
   assert.deepEqual(decode(encode(record, supported), supported), record);
 });
+
+test('Position packs four signed zeros into seven bytes', () => {
+  const record = { kind: 'position' as const, payload: { latitude: -0, longitude: 0, altitude: -0, heading: 0 } };
+  const bytes = encode(record);
+  assert.equal(bytes.length, 7);
+  assert.deepEqual(decode(bytes), record);
+});
+
+test('refuses a battery zero encoded with a redundant magnitude bit or as binary32', () => {
+  assert.throws(() => decode(Uint8Array.of(0, 0, 128)));
+  assert.throws(() => decode(Uint8Array.of(4, 0, 0, 0, 0)));
+});

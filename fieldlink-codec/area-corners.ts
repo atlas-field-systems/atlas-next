@@ -1,7 +1,8 @@
+import { wrapLongitude } from '../shared/observation-area/area-geometry.ts';
 import { isObservationArea, type ObservationMeasurement } from '@atlas/protocol';
 import { computeCornerArea } from '../shared/observation-area/area.ts';
 import { Reader, Writer } from './bits.ts';
-import { readVarint, writeVarint, zigzag, unzigzag } from './literal.ts';
+import { readVarint, writeVarint, zigzag, unzigzag } from './integers.ts';
 import { readNumber, writeNumber } from './numbers.ts';
 
 type Corners = Extract<ObservationMeasurement, { type: 'area' }>['corners'];
@@ -9,14 +10,24 @@ type Corners = Extract<ObservationMeasurement, { type: 'area' }>['corners'];
 // Half a microdegree on each axis moves a corner by at most 7.92 cm on WGS84.
 const scale = 1_000_000;
 
-// Use the same longitude band as Core's projection. Integer microdegrees allow
-// exact orientation tests even at the ends of the coordinate range.
-function roundedRingCrosses(corners: Corners) {
-  const halfTurn = 180 * scale;
+// Binary64 coordinates are integer multiples of 2^-1074. Test edge orientation
+// without losing the sign of a nearly collinear determinant.
+const coordinateBits = new DataView(new ArrayBuffer(8));
+
+function exactUnits(value: number) {
+  const fractionMask = (1n << 52n) - 1n;
+  coordinateBits.setFloat64(0, Math.abs(value));
+  const raw = coordinateBits.getBigUint64(0);
+  const exponent = raw >> 52n, fraction = raw & fractionMask;
+  const magnitude = exponent ? ((1n << 52n) + fraction) << (exponent - 1n) : fraction;
+  return value < 0 ? -magnitude : magnitude;
+}
+
+function ringCrosses(corners: Corners, onGrid: boolean) {
   const points = corners.map(({ latitude, longitude }) => {
-    const delta = longitude - corners[0].longitude;
-    const wrapped = (delta + 3 * halfTurn) % (2 * halfTurn) - halfTurn;
-    return { x: BigInt(wrapped === -halfTurn && delta > 0 ? halfTurn : wrapped), y: BigInt(latitude) };
+    const delta = wrapLongitude(longitude - corners[0].longitude);
+    return onGrid ? { x: BigInt(Math.round(delta * scale)), y: BigInt(Math.round(latitude * scale)) } :
+      { x: exactUnits(delta), y: exactUnits(latitude) };
   });
   type Point = typeof points[number];
   function side(a: Point, b: Point, p: Point) {
@@ -38,22 +49,47 @@ function roundedRingCrosses(corners: Corners) {
   return false;
 }
 
+// FastTwoSum splits the exact degree offset into two doubles. The residual
+// recovers any low bits lost subtracting coordinates of very different sizes.
+function writeExactOffset(writer: Writer, origin: number, value: number) {
+  const high = value - origin;
+  const low = Math.abs(value) >= Math.abs(origin) ? -origin - (high - value) : value - (high + origin);
+  writeNumber(writer, high);
+  writer.uint(Number(low !== 0), 1);
+  if (low !== 0) writeNumber(writer, low);
+  if (value === 0) writer.uint(Number(Object.is(value, -0)), 1);
+}
+
+function readExactOffset(reader: Reader, origin: number) {
+  const high = readNumber(reader);
+  const units = exactUnits(origin) + exactUnits(high) + (reader.uint(1) ? exactUnits(readNumber(reader)) : 0n);
+  if (!units) return reader.uint(1) ? -0 : 0;
+  const magnitude = units < 0n ? -units : units;
+  const shift = Math.max(0, magnitude.toString(2).length - 53);
+  const value = Number(magnitude >> BigInt(shift)) * 2 ** (shift - 1074);
+  if (!Number.isFinite(value) || exactUnits(value) !== magnitude) throw new Error('Inexact corner coordinate');
+  return units < 0n ? -value : value;
+}
+
 export function writeCorners(writer: Writer, corners: Corners) {
   const rounded = corners.map(({ latitude, longitude }) => ({
     latitude: Math.round(latitude * scale), longitude: Math.round(longitude * scale),
   }));
   const decoded = rounded.map(({ latitude, longitude }) => ({ latitude: latitude / scale, longitude: longitude / scale }));
   const unique = new Set(rounded.map(({ latitude, longitude }) => latitude + ',' + longitude));
-  const shapeCollapsed = !isObservationArea(computeCornerArea(decoded)) && isObservationArea(computeCornerArea(corners));
-  if (unique.size !== rounded.length || shapeCollapsed || roundedRingCrosses(rounded)) {
+  const invalidArea = !isObservationArea(computeCornerArea(decoded));
+  const shapeBroke = invalidArea || (ringCrosses(decoded, true) && !ringCrosses(corners, false));
+  if (unique.size !== rounded.length || (shapeBroke && isObservationArea(computeCornerArea(corners)))) {
     writeVarint(writer, corners.length);
-    for (const corner of corners) {
-      writeNumber(writer, corner.latitude);
-      writeNumber(writer, corner.longitude);
+    const origin = corners[0];
+    writeNumber(writer, origin.latitude);
+    writeNumber(writer, origin.longitude);
+    for (const corner of corners.slice(1)) {
+      writeExactOffset(writer, origin.latitude, corner.latitude);
+      writeExactOffset(writer, origin.longitude, corner.longitude);
     }
     return;
   }
-  // Zero cannot be an exact corner count. Existing exact records remain readable.
   writeVarint(writer, 0);
   writeVarint(writer, corners.length);
   const origin = rounded[0];
@@ -76,7 +112,12 @@ export function readCorners(reader: Reader): Corners {
   const exactCount = readVarint(reader, Number.MAX_SAFE_INTEGER);
   const corners: Corners = [];
   if (exactCount) {
-    for (let i = 0; i < exactCount; i++) corners.push({ latitude: readNumber(reader), longitude: readNumber(reader) });
+    if (exactCount < 3) throw new Error('Too few Fieldlink area corners');
+    const origin = { latitude: readNumber(reader), longitude: readNumber(reader) };
+    corners.push(origin);
+    for (let i = 1; i < exactCount; i++) corners.push({
+      latitude: readExactOffset(reader, origin.latitude), longitude: readExactOffset(reader, origin.longitude),
+    });
     return corners;
   }
   const count = readVarint(reader, Number.MAX_SAFE_INTEGER);
