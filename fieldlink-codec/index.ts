@@ -3,11 +3,12 @@ import { Reader, Writer } from './bits.ts';
 import { readNumber, writeNumber } from './numbers.ts';
 import { readObservation, writeObservation, type Observation } from './observation.ts';
 import { readAvailability, readRegistration, writeAvailability, writeRegistration } from './registration.ts';
+import { readQueue, writeQueue } from './task-queue.ts';
 import { readTask, readTaskState, writeTask, writeTaskState, type Task, type TaskState } from './tasks.ts';
 
 // Four-bit joint record/text codes. A missing reason shares the literal code.
 const header = { battery: 0, taskStateReport: 1, position: 2, camera: 3, setting: 4,
-  commandAvailability: 5, task: 7, registration: 8, observation: 9 } as const;
+  commandAvailability: 5, taskQueue: 6, task: 7, registration: 8, observation: 9 } as const;
 type Position = { latitude: number; longitude: number; altitude: number; heading: number };
 export type FieldlinkRecord =
   | { kind: 'battery'; payload: { percent: number } }
@@ -16,12 +17,18 @@ export type FieldlinkRecord =
   | { kind: 'camera'; payload: CameraReport }
   | { kind: 'setting'; payload: { name: 'pause'; value: boolean } }
   | { kind: 'commandAvailability'; payload: CommandAvailability }
+  | { kind: 'taskQueue'; payload: { queue: string[] } }
   | { kind: 'task'; payload: Task }
   | { kind: 'observation'; payload: Observation }
   | { kind: 'registration'; payload: AssetRegistration };
 
 function validated(record: FieldlinkRecord): FieldlinkRecord {
-  const errors = validate(record.kind, record.payload);
+  if (record.kind === 'taskQueue' && Object.hasOwn(record.payload, 'assetId')) {
+    throw new Error('A Fieldlink Task queue cannot carry an Asset ID');
+  }
+  // Only the gateway supplies assetId. Supply one locally to validate the Fieldlink queue.
+  const payload = record.kind === 'taskQueue' ? { assetId: 'A1', ...record.payload } : record.payload;
+  const errors = validate(record.kind, payload);
   if (errors.length) throw new Error(errors.join(', '));
   return record;
 }
@@ -42,6 +49,7 @@ export function encode(record: FieldlinkRecord): Uint8Array {
       break;
     case 'setting': writer.uint(Number(record.payload.value), 1); break;
     case 'commandAvailability': writeAvailability(writer, record.payload.availableCommands); break;
+    case 'taskQueue': writeQueue(writer, record.payload.queue); break;
     case 'task': writeTask(writer, record.payload); break;
     case 'observation': writeObservation(writer, record.payload); break;
     case 'registration': writeRegistration(writer, record.payload); break;
@@ -62,6 +70,7 @@ export function decode(bytes: Uint8Array): FieldlinkRecord {
     case header.setting: record = { kind: 'setting', payload: { name: 'pause', value: !!reader.uint(1) } }; break;
     case header.commandAvailability:
       record = { kind: 'commandAvailability', payload: { availableCommands: readAvailability(reader) } }; break;
+    case header.taskQueue: record = { kind: 'taskQueue', payload: { queue: readQueue(reader) } }; break;
     case header.task: record = { kind: 'task', payload: readTask(reader) }; break;
     case header.observation: record = { kind: 'observation', payload: readObservation(reader) }; break;
     case header.registration: record = { kind: 'registration', payload: readRegistration(reader) }; break;
