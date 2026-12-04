@@ -53,6 +53,7 @@ test('An Asset registers with the Commands it can run right now', () => {
   for (const change of [{ commands: ['hold'] }, { settings: ['speed'] }]) {
     assert.ok(validate('registration', { description: { ...description, ...change }, availableCommands: [] }).length);
   }
+  assert.ok(validate('setting', { name: 'speed', value: 1 }).length);
 });
 
 test('An availability report names only Protocol Commands, once each', () => {
