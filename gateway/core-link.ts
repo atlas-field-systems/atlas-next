@@ -147,9 +147,7 @@ export async function startCoreLink({ coreUrl, apiKey, path, assets, retryRegist
   async function writeAvailability(assetId: string, payload: CommandAvailability, run: string, key: string) {
     return rejection(await post('/assets/' + assetId + '/reports/commandAvailability', payload, run, key), 'report');
   }
-  async function reportAvailability(identity: string, asset: AssetBinding, payload: CommandAvailability) {
-    const reasons = commandAvailabilityErrors(asset.description, payload);
-    if (reasons.length) return reasons;
+  function reportAvailability(identity: string, asset: AssetBinding, payload: CommandAvailability) {
     if (!isDeepStrictEqual(asset.availableCommands, payload.availableCommands)) {
       const gatewayId = registeredRun() ?? savedGatewayId;
       if (!gatewayId) throw new Error('Unknown gateway');
@@ -267,13 +265,18 @@ export async function startCoreLink({ coreUrl, apiKey, path, assets, retryRegist
     if (registeredRun() !== gatewayId) throw new Error('Core run changed');
     const known = assets.get(linkIdentity);
     if (known && !isDeepStrictEqual(known.description, description)) throw new Error('Asset description changed');
+    if (known && cached.has(linkIdentity)) {
+      // A returning Asset can use its last Task state while Core is offline.
+      void reportAvailability(linkIdentity, known, { availableCommands })
+        .then(reasons => { if (reasons.length) throw new Error(reasons.join(', ')); })
+        .catch(error => console.error('Could not report Asset Command availability', linkIdentity, error));
+      return;
+    }
     let assetId: string;
     try {
       if (known) {
         assetId = known.assetId;
-        if (!cached.has(linkIdentity)) {
-          await register('/registrations', { assetId }, 'assetId', gatewayId);
-        }
+        await register('/registrations', { assetId }, 'assetId', gatewayId);
         const current = assets.get(linkIdentity);
         if (registeredRun() !== gatewayId || !current) throw new Error('Core run changed');
         const reasons = await reportAvailability(linkIdentity, current, { availableCommands });
@@ -333,7 +336,9 @@ export async function startCoreLink({ coreUrl, apiKey, path, assets, retryRegist
         if (kind === 'commandAvailability') {
           if (!isCommandAvailability(payload)) return validationErrors(isCommandAvailability);
           const asset = assets.get(identity);
-          return asset ? reportAvailability(identity, asset, payload) : ['Unknown Asset'];
+          if (!asset) return ['Unknown Asset'];
+          const reasons = commandAvailabilityErrors(asset.description, payload);
+          return reasons.length ? reasons : reportAvailability(identity, asset, payload);
         }
         if (kind !== 'position' && kind !== 'battery' && kind !== 'setting' && kind !== 'camera') return ['Unsupported report kind'];
         const reasons = validate(kind, payload);
