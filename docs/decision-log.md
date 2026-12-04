@@ -355,6 +355,8 @@ hold the durable results; this log points to them.
 | D345 | 2026-12-04 | Which static text table does the #139 text profile use? | (Owner) The 1.55 MB static table from the tail compression research on #147 (largest record 324 B to 116 B). | #139, #148 |
 | D346 | 2026-12-04 | At what size does the #139 text profile try the neural tier? | (Owner) When the static result exceeds 74 B. Research on #147: 12 of 477 notes needed it and the largest record became 74 B, two packets at +14 B overhead | #139, #149 |
 | D347 | 2026-12-04 | What text is the 1.55 MB static text table (D345) trained on? | (Owner) The NLTK Brown Corpus: an order-5 byte model trained on its first 6,200,000 bytes, keeping contexts seen at least 10 times | #139, #148 |
+| D348 | 2026-12-04 | What runs the #139 neural tier's integer inference inside `@atlas/fieldlink-codec`? | (Owner) Pure TypeScript for now, so both ends share one portable bundle. A C++ or Rust rewrite may come later | #139, #149 |
+| D349 | 2026-12-04 | How do the neural tier's model weights reach machines and CI? | (Owner) A script fetches a pinned upstream revision, packs the frozen integer weights and checks their SHA-256. CI caches the packed model and runs the neural tests every time. Local runs skip neural tests when the model is absent | #139, #149 |
 
 ## Open questions
 
