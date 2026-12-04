@@ -50,7 +50,7 @@ An Asset joining a run. Core gives the Asset ID in reply, to the gateway, which 
 _Avoid_: enrollment, pairing, provisioning
 
 **Asset ID**:
-The ID Core gives an Asset at registration. It is valid for one run only, and kept if the Asset drops out and returns within the run.
+The ID Core gives an Asset at registration. It is valid for one run only, and kept if the Asset drops out and returns within the run. A short typed ID such as `A7` that Core never issues twice (D318, D335). The gateway passes it to the Asset in its `welcome` (D337).
 
 **Asset description**:
 What an Asset says it is at registration: its Asset type, the reports it sends, and the Commands and Asset settings it supports. Fixed for the run.
@@ -169,7 +169,7 @@ In a Bearing + range or Range only Observation, the straight-line distance in me
 _Avoid_: ground range, distance (alone)
 
 **Observation thread**:
-The Observations one Asset or Plugin labels with the same thread ID during a Run. Each maker has its own threads, even when two makers use the same ID. Each Observation records one moment.
+The Observations one Asset or Plugin labels with the same thread ID during a Run. A thread ID is the maker's short ID, a dot, and a number the maker counts up itself, such as `A7.12` or `P3.1` (D313, D336). Each Observation records one moment.
 _Avoid_: sensor track, track (alone)
 
 **Track**:
