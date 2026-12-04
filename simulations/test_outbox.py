@@ -45,7 +45,13 @@ def test_outage_replays_asset_frames_and_contact_in_order(tmp_path):
                 port = relay.sockets[0].getsockname()[1]
                 async with gateway(tmp_path, f"https://127.0.0.1:{port}") as link:
                     async with connect(link) as original, connect(link) as socket:
-                        await original.send(hello())
+                        greeting = json.loads(hello())
+                        greeting["record"]["description"]["commands"] = [
+                            "takeoff",
+                            "land",
+                        ]
+                        greeting["record"]["availableCommands"] = ["takeoff"]
+                        await original.send(json.dumps(greeting))
                         assert json.loads(await original.recv())["kind"] == "welcome"
                         cached_state = json.loads(await original.recv())
                         assert cached_state["kind"] == "state"
@@ -59,7 +65,8 @@ def test_outage_replays_asset_frames_and_contact_in_order(tmp_path):
                         for client in clients:
                             client.close()
                         # The returning Asset gets its state before the Core link recovers.
-                        await socket.send(hello())
+                        greeting["record"]["availableCommands"] = ["land"]
+                        await socket.send(json.dumps(greeting))
                         assert json.loads(await socket.recv())["kind"] == "welcome"
                         assert json.loads(await socket.recv()) == cached_state
                         for percent in (35, 34):
@@ -113,10 +120,15 @@ def test_outage_replays_asset_frames_and_contact_in_order(tmp_path):
                     ) as events:
                         records = []
                         contacts = []
+                        availability = []
                         async for data in events:
                             event = json.loads(data)
                             if event.get("kind") == "battery":
                                 records.append(event["payload"]["percent"])
+                            if event.get("kind") == "commandAvailability":
+                                availability.append(
+                                    event["payload"]["availableCommands"]
+                                )
                             if event.get("kind") == "contact":
                                 contacts.append(event["payload"]["inContact"])
                                 if records and not contacts[-1]:
@@ -125,5 +137,6 @@ def test_outage_replays_asset_frames_and_contact_in_order(tmp_path):
                             raise AssertionError("Missing disconnect report")
                         assert records == [35, 34]
                         assert contacts[-2:] == [True, False]
+                        assert availability == [["land"]]
 
     asyncio.run(asyncio.wait_for(scenario(), 30))
