@@ -83,6 +83,7 @@ test('a partial append preserves committed lines and the next registration succe
   assert.equal(next.status, 201);
   const asset = next.body;
   assert.ok(isRecord(asset));
+  assert.equal(asset.assetId, 'A3');
   assert.equal((await core.events(event => event.assetId === asset.assetId)).filter(event => event.type === 'registration').length, 2);
 });
 

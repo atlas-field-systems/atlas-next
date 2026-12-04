@@ -21,7 +21,7 @@ test('Core serves terrain-narrowed Observation areas beside raw payloads and omi
     observedAt: '2026-12-01T10:00:00.000Z',
     detectedKind: 'vehicle',
     sensor: 'camera',
-    threadId: 't1',
+    threadId: assetId + '.1',
     measurement: {
       type: 'point',
       latitude: 1 / 48,
@@ -44,7 +44,7 @@ test('Core serves terrain-narrowed Observation areas beside raw payloads and omi
   const highPoint = {
     ...matchingPoint,
     observedAt: '2026-12-01T10:01:00.000Z',
-    threadId: 't2',
+    threadId: assetId + '.2',
     measurement: {
       ...matchingPoint.measurement,
       altitude: { value: 500, error: 10 },
@@ -87,7 +87,7 @@ test('Core serves terrain-narrowed Observation areas beside raw payloads and omi
   assert.ok(minLat >= -0.005, `expected southern low-elevation half to be clipped, got minLat=${minLat}`);
 
   // History and /picture include area where present.
-  const history = (await core.commandInterface.send('/observations/history?' + new URLSearchParams({ assetId, threadId: 't1' }))).body;
+  const history = (await core.commandInterface.send('/observations/history?' + new URLSearchParams({ assetId, threadId: matchingPoint.threadId }))).body;
   assert.ok(Array.isArray(history) && history.length === 1 && isRecord(history[0]) && isObservationArea(history[0].area));
 
   // Raw event log never stores derived area (D305).

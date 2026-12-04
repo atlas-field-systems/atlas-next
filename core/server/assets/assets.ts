@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import type { IssueId } from '../ids.ts';
 import type { GatewayContact, GatewayId } from './contact.ts';
 import { readRoutes, type Context, type Route } from '../http/routing.ts';
 import { versionMismatch } from '../http/version.ts';
@@ -23,11 +23,13 @@ export class Assets {
   private readonly contact: GatewayContact;
   private readonly observations: Observations;
   private readonly append: Context['append'];
+  private readonly issueId: IssueId;
 
-  constructor(contact: GatewayContact, observations: Observations, append: Context['append']) {
+  constructor(contact: GatewayContact, observations: Observations, append: Context['append'], issueId: IssueId) {
     this.contact = contact;
     this.observations = observations;
     this.append = append;
+    this.issueId = issueId;
   }
 
   gatewayFor(assetId: string) {
@@ -92,7 +94,7 @@ export class Assets {
     if (!isAssetRegistration(registration)) return reply(400, { reasons: validationErrors(isAssetRegistration) });
     const reasons = commandAvailabilityErrors(registration.description, registration);
     if (reasons.length) return reply(400, { reasons });
-    const assetId = randomUUID();
+    const assetId = this.issueId('A');
     this.append({ type: 'registration', assetId, ...registration, gatewayId });
     this.assets.set(assetId, { gatewayId, reportedContact: null, asset: { assetId, ...registration, reports: {} } });
     reply(201, { assetId });
