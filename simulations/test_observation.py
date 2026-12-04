@@ -14,6 +14,7 @@ from scenario import hello, run
 from scenarios.observation_forms import observation_forms
 from scenarios.observation_thread import observation_thread
 from scenarios.photograph import photograph
+from simulated_asset import simulated_asset
 
 
 @pytest.mark.scenario(photograph.__name__)
@@ -85,6 +86,18 @@ def test_ip_gateway_preserves_all_five_measurements():
 @pytest.mark.scenario(observation_thread.__name__)
 def test_thread_picture_and_history():
     asyncio.run(execute(observation_thread, {}))
+
+
+def test_simulated_maker_counter_survives_reboot_and_counts_out_of_contact():
+    async def exercise(url, link, directory):
+        async with simulated_asset(link, asset_type="sensor") as sensor:
+            assert sensor.new_observation_thread() == "A1.1"
+            await sensor.disconnect()
+            assert sensor.new_observation_thread() == "A1.2"
+        async with simulated_asset(link, asset_type="sensor") as rebooted:
+            assert rebooted.new_observation_thread() == "A1.3"
+
+    asyncio.run(run(exercise))
 
 
 def test_invalid_observation_returns_each_reason():

@@ -96,7 +96,7 @@ The part a gateway runs to manage one kind of link to Assets (for example a Mesh
 _Avoid_: driver, transport, adapter
 
 **Link identity**:
-What a Fieldlink uses to recognize an Asset on its link, such as a Meshtastic node ID, or the name an IP Asset sends when it connects. Only the gateway maps it to an Asset ID. Core never sees it, and Fieldlinks never see Asset IDs.
+What a Fieldlink uses to recognize an Asset on its link, such as a Meshtastic node ID, or the name an IP Asset sends when it connects. Only the gateway maps it to an Asset ID. Core never sees link identities.
 _Avoid_: radio identity, node ID, address
 
 **Simulated Asset**:

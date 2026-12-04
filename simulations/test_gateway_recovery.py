@@ -257,7 +257,7 @@ globalThis.fetch = async (url, init) => {
         {
             "kind": "taskState",
             "record": {
-                "taskId": "12521f57-3c8c-4c77-a53a-34ca0db6d087",
+                "taskId": "T999",
                 "state": "done",
             },
         },
@@ -289,12 +289,19 @@ globalThis.fetch = (input, options) => {
                 link = await clients.enter_async_context(gateway(tmp_path, url))
                 socket = await clients.enter_async_context(connect(link))
                 await socket.send(hello())
-                assert json.loads(await socket.recv())["kind"] == "welcome"
+                assert json.loads(await socket.recv()) == {
+                    "kind": "welcome",
+                    "record": {"assetId": "A1"},
+                }
                 assert json.loads(await socket.recv())["kind"] == "state"
             # The event socket keeps reconnecting to the closed port.
             async with process("simulations/open-core.mjs", tmp_path) as port:
                 destination.write_text(str(port))
                 await socket.send(json.dumps(stale_frame))
+                assert json.loads(await socket.recv()) == {
+                    "kind": "welcome",
+                    "record": {"assetId": "A2"},
+                }
                 while (frame := json.loads(await socket.recv()))["kind"] == "state":
                     pass
                 assert frame["record"]["reasons"] == ["Core run changed"]

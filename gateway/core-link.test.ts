@@ -29,8 +29,8 @@ test('Core link delivers requested settings without a Fieldlink', { timeout: 100
   const asset = assets.get('sensor-1');
   assert.ok(asset);
   const updated = Promise.withResolvers<unknown[]>();
-  link.subscribe('sensor-1', state => {
-    if (state.settings.length) updated.resolve(state.settings);
+  link.subscribe('sensor-1', frame => {
+    if (frame.kind === 'state' && frame.record.settings.length) updated.resolve(frame.record.settings);
   }, signal);
   const setting = { name: 'pause', value: true };
   assert.equal((await core.commandInterface.send('/assets/' + asset.assetId + '/settings', setting)).status, 202);

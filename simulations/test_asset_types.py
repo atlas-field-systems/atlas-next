@@ -148,7 +148,7 @@ def test_single_unrelated_registration_is_not_attributed_to_socket():
     asyncio.run(execute(scenario, {}))
 
 
-@pytest.mark.parametrize("task_count", [0, 9000])
+@pytest.mark.parametrize("task_count", [0, 12_000])
 def test_matching_pause_in_first_state_of_fresh_run(task_count):
     from websockets.asyncio.server import serve
 
@@ -160,13 +160,13 @@ def test_matching_pause_in_first_state_of_fresh_run(task_count):
         tasks = [
             {
                 "task": {
-                    "taskId": str(uuid4()),
+                    "taskId": f"T{number}",
                     "command": {"name": "return-home"},
                     "state": "done",
                 },
                 "requests": {},
             }
-            for _ in range(task_count)
+            for number in range(1, task_count + 1)
         ]
         state = {"settings": [pause], "tasks": tasks, "wantedOrder": []}
         message = json.dumps({"kind": "state", "record": state})
@@ -175,7 +175,9 @@ def test_matching_pause_in_first_state_of_fresh_run(task_count):
 
         async def peer(socket):
             await socket.recv()  # hello
-            await socket.send(json.dumps({"kind": "welcome"}))
+            await socket.send(
+                json.dumps({"kind": "welcome", "record": {"assetId": "A1"}})
+            )
             connection.set_result(socket)
             await socket.wait_closed()
 

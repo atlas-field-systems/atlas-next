@@ -1,5 +1,9 @@
 import type { WebSocket } from 'ws';
 import { isObject } from './json.ts';
+import type { AssetState } from './task-sync.ts';
+
+export type AssetUpdate = { kind: 'welcome'; record: { assetId: string } } | { kind: 'state'; record: AssetState };
+export type AssetRegistrationResult = { assetId: string } | { reasons: string[] };
 
 export interface AssetFrameSink {
   report(kind: string, record: unknown): Promise<string[]>;

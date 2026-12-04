@@ -1,7 +1,6 @@
 import asyncio
 import subprocess
 import sys
-from uuid import uuid4
 
 import pytest
 
@@ -26,7 +25,7 @@ def test_pending_override_allows_pause_and_cancellation_after_stale_report():
             asset_id,
             asset,
         ):
-            await asset.send("taskState", {"taskId": str(uuid4()), "state": "done"})
+            await asset.send("taskState", {"taskId": "T999", "state": "done"})
             path = await task(run.operator, asset_id, {"name": "takeoff"})
             await expect_state(run.operator, path, "running")
             await asyncio.wait_for(entered.wait(), 2)

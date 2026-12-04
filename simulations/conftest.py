@@ -11,6 +11,11 @@ _unverified = pytest.StashKey[set[str]]()
 _completed = pytest.StashKey[set[str]]()
 
 
+@pytest.fixture(autouse=True)
+def isolated_simulated_asset_state(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("ATLAS_SIM_ASSET_STATE_DIR", str(tmp_path / "asset-state"))
+
+
 def _record_coverage(message: str) -> None:
     artifact_dir = os.getenv("ATLAS_TEST_ARTIFACT_DIR")
     if artifact_dir:
