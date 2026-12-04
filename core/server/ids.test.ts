@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { startTestCore } from './testing/harness.ts';
+import { createTestDirectory, startTestCore } from './testing/harness.ts';
 
 const registration = {
   description: { type: 'quadcopter', reports: [], commands: ['land'], settings: [] },
@@ -67,4 +67,13 @@ test('an Admin floor advances fresh counters and Core refuses to wrap a full cou
   const next = await startTestCore(t, first.dataDir);
   assert.equal((await (await next.registerGateway()).register(registration)).status, 409);
   assert.deepEqual(await next.client().send('/plugins/registrations', { actions: [] }), { status: 201, body: { pluginId: 'P152' } });
+});
+
+test('Core refuses to start with invalid ID counter floors', async t => {
+  const dataDir = await createTestDirectory('atlas-invalid-floors-');
+  const settings = join(dataDir, 'settings.json');
+  for (const floors of [null, [], { A: 1.5 }, { T: -1 }, { X: 1 }, { O: 1_000_000_000_000_000 }, { P: '1' }]) {
+    await writeFile(settings, JSON.stringify({ idCounterFloors: floors }));
+    await assert.rejects(startTestCore(t, dataDir), /idCounterFloors/, JSON.stringify(floors));
+  }
 });

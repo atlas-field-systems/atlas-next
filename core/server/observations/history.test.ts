@@ -30,9 +30,7 @@ test('history orders a maker’s thread by observed time and keeps arrival order
   const earlier = await record(assetId, threadId, '2026-01-01T00:00:00.000Z');
   const tied = await record(assetId, threadId, pointObservation.observedAt);
   const otherId = await register();
-  const reports = '/assets/' + otherId + '/reports/observation';
-  assert.equal((await gateway.send(reports, { ...pointObservation, threadId })).status, 400);
-  await record(otherId, otherId + '.1', pointObservation.observedAt);
+  await record(otherId, threadId, pointObservation.observedAt);
   await record(assetId, assetId + '.2', pointObservation.observedAt);
   const path = '/observations/history?' + new URLSearchParams({ assetId, threadId });
   const history = await core.commandInterface.send(path);
@@ -48,8 +46,8 @@ test('Plugin history uses the maker kind and rejects an ambiguous maker', async 
   const payload = { ...pointObservation, threadId: pluginId + '.1' };
   const another = await core.commandInterface.send('/plugins/registrations', { actions: [] });
   assert.ok(isRecord(another.body) && typeof another.body.pluginId === 'string');
-  const wrongMaker = core.client(core.apiKey, { pluginId: another.body.pluginId });
-  assert.equal((await wrongMaker.send('/plugins/observations', payload)).status, 400);
+  const otherMaker = core.client(core.apiKey, { pluginId: another.body.pluginId });
+  assert.equal((await otherMaker.send('/plugins/observations', payload)).status, 201);
   const receipt = await core.client(core.apiKey, { pluginId }).send('/plugins/observations', payload);
   assert.equal(receipt.status, 201);
   assert.ok(isRecord(receipt.body));

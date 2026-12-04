@@ -22,7 +22,7 @@ export interface Asset {
 
 export function assetName(asset: Asset) {
   const type = asset.description.type.replace('-', ' ');
-  return type[0].toUpperCase() + type.slice(1) + ' ' + asset.assetId.slice(0, 8);
+  return type[0].toUpperCase() + type.slice(1) + ' ' + asset.assetId;
 }
 
 function record(value: unknown): value is Record<string, unknown> {

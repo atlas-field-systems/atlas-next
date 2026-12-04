@@ -1,7 +1,10 @@
 import asyncio
 import json
+import subprocess
+import sys
 from contextlib import asynccontextmanager
 from dataclasses import replace
+from pathlib import Path
 from urllib.parse import urlsplit
 
 import pytest
@@ -94,8 +97,31 @@ def test_simulated_maker_counter_survives_reboot_and_counts_out_of_contact():
             assert sensor.new_observation_thread() == "A1.1"
             await sensor.disconnect()
             assert sensor.new_observation_thread() == "A1.2"
-        async with simulated_asset(link, asset_type="sensor") as rebooted:
-            assert rebooted.new_observation_thread() == "A1.3"
+        rebooted = await asyncio.to_thread(
+            subprocess.run,
+            [
+                sys.executable,
+                "-c",
+                """
+import asyncio
+import sys
+from simulated_asset import simulated_asset
+
+async def report_next_thread():
+    async with simulated_asset(sys.argv[1], asset_type="sensor") as sensor:
+        print(sensor.new_observation_thread())
+
+asyncio.run(report_next_thread())
+""",
+                link,
+            ],
+            cwd=Path(__file__).parent,
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        assert rebooted.returncode == 0, rebooted.stderr
+        assert rebooted.stdout.strip() == "A1.3"
 
     asyncio.run(run(exercise))
 

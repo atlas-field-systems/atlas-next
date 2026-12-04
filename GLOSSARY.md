@@ -119,6 +119,9 @@ _Avoid_: GCS, dashboard, frontend
 A program that connects to Core like a gateway does and offers actions. It may create Tasks.
 _Avoid_: extension, add-on, integration
 
+**Plugin ID**:
+The short ID Core gives a Plugin at registration, such as `P3`. It is valid for one Run, and Core never issues it twice (D318, D336).
+
 **Operational layer**:
 The whole-Atlas scale: the Command Interface, Core, gateways and Plugins, and the IP links between them. It holds the shared picture across every gateway.
 
@@ -169,7 +172,7 @@ In a Bearing + range or Range only Observation, the straight-line distance in me
 _Avoid_: ground range, distance (alone)
 
 **Observation thread**:
-The Observations one Asset or Plugin labels with the same thread ID during a Run. A thread ID is the maker's short ID, a dot, and a number the maker counts up itself, such as `A7.12` or `P3.1` (D313, D336). Each Observation records one moment.
+The Observations one Asset or Plugin labels with the same thread ID during a Run. A thread ID is the maker's short ID when the thread started, a dot, and a number the maker counts up itself, such as `A7.12` or `P3.1` (D313, D336). Each Observation records one moment.
 _Avoid_: sensor track, track (alone)
 
 **Track**:
