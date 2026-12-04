@@ -16,5 +16,6 @@ export function coreSettings(dataDir: string, configured?: number) {
     throw new RangeError('mapCacheBytes must be a nonnegative integer');
   }
   if (configured !== undefined) writeFileSync(path, JSON.stringify({ ...stored, gatewayContactTimeoutMs: timeout }) + '\n');
-  return { open, timeoutMs: timeout, mapCacheBytes };
+  const idCounterFloors = 'idCounterFloors' in stored ? stored.idCounterFloors : {};
+  return { open, timeoutMs: timeout, mapCacheBytes, idCounterFloors };
 }

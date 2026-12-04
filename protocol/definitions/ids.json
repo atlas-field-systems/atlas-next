@@ -1,0 +1,15 @@
+{
+  "$id": "urn:atlas:ids",
+  "description": "Short Core-issued IDs have a kind letter and a counter that starts at 1 and never repeats (D318, D335, D336). Each counter allows up to 15 digits (D335). Each pattern ends with (?!\\n)$ because Python's $ also matches before a final newline, and Python checks the same records (ADR-0020).",
+  "definitions": {
+    "assetId": { "type": "string", "pattern": "^A[1-9][0-9]{0,14}(?!\\n)$" },
+    "taskId": { "type": "string", "pattern": "^T[1-9][0-9]{0,14}(?!\\n)$" },
+    "objectId": { "type": "string", "pattern": "^O[1-9][0-9]{0,14}(?!\\n)$" },
+    "pluginId": { "type": "string", "pattern": "^P[1-9][0-9]{0,14}(?!\\n)$" },
+    "threadId": {
+      "description": "The Asset ID or Plugin ID when the maker started the thread, a dot, and the maker's own counter (D335, D336). Examples are A7.12 and P3.1.",
+      "type": "string",
+      "pattern": "^[AP][1-9][0-9]{0,14}\\.[1-9][0-9]{0,14}(?!\\n)$"
+    }
+  }
+}

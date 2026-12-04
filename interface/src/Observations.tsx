@@ -110,7 +110,7 @@ export function ObservationFeed({ rows, assets, hidden, toggle, preview, selecte
           <span className="observation-text"><b>{observationName(row)}</b>
           <small>{measurementParts(row.payload, coordinateFormat).map((part, index) =>
             <Fragment key={index}>{index > 0 && ' · '}<span className="reading">{part}</span></Fragment>)}</small>
-          <small>{asset ? assetName(asset) : row.assetId ? 'Asset ' + row.assetId.slice(0,8) : 'Plugin ' + row.pluginId?.slice(0,8)}
+          <small>{asset ? assetName(asset) : row.assetId ? 'Asset ' + row.assetId : 'Plugin ' + row.pluginId}
             {' · '}{row.payload.sensor}</small>
           {active && <small className="detail">Observed · {row.payload.observedAt.replace('T', ' ').replace('Z', ' UTC')}</small>}
           {active && 'observer' in measurement && <>

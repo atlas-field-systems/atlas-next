@@ -6,7 +6,7 @@ ASSETS = "sensor"
 
 
 async def report_thread(asset):
-    thread = "cloud bank/1"
+    thread = asset.new_observation_thread()
     samples = []
     for second, altitude, distance in [(1, 12, 400), (2, 15, 380), (3, 18, 365)]:
         asset.position = (42, -73, altitude)

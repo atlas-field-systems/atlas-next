@@ -4,8 +4,8 @@ import { coreFetch, outbox, unavailable, UnknownGateway } from './outbox.ts';
 import { taskSync, type AssetState } from './task-sync.ts';
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import type { AssetBinding, GatewayAssets } from './gateway-assets.ts';
-import type { AssetFrameSink } from './asset-frames.ts';
-import { commandAvailabilityErrors, isAssetRegistration, isCommandAvailability, protocolVersion, validate, validationErrors,
+import type { AssetFrameSink, AssetRegistrationResult, AssetUpdate } from './asset-frames.ts';
+import { commandAvailabilityErrors, isAssetId, isAssetRegistration, isCommandAvailability, isObjectId, protocolVersion, validate, validationErrors,
   type AssetRegistration, type CommandAvailability } from '@atlas/protocol';
 import { isObject, object } from './json.ts';
 
@@ -55,7 +55,7 @@ export async function startCoreLink({ coreUrl, apiKey, path, assets, retryRegist
       attempts.set(identity, { key: attempt.key, ...savedRegistration(attempt) });
     }
     for (const [identity, item] of savedEntries(stored.assets)) {
-      if (typeof item.assetId !== 'string') throw new Error('Invalid Asset ID');
+      if (!isAssetId(item.assetId)) throw new Error('Invalid Asset ID');
       assets.set(identity, { assetId: item.assetId, ...savedRegistration(item) });
     }
   }
@@ -72,8 +72,12 @@ export async function startCoreLink({ coreUrl, apiKey, path, assets, retryRegist
     receipts.delete(identity);
     // Save the Asset binding and clear the pending attempt in one write before updating memory.
     save(gatewayId, bindings.entries(), receipts.entries());
+    const previous = assets.get(identity);
     assets.set(identity, binding);
     attempts.delete(identity);
+    if (previous?.assetId !== binding.assetId) {
+      receivers.get(identity)?.({ kind: 'welcome', record: { assetId: binding.assetId } });
+    }
   }
   function headers(run: string | undefined, key?: string): Record<string, string> {
     return { 'content-type': 'application/json', 'atlas-protocol-version': protocolVersion,
@@ -95,12 +99,12 @@ export async function startCoreLink({ coreUrl, apiKey, path, assets, retryRegist
     if (!response.ok) throw new Error('Core registration failed: ' + response.status);
     const record = object(await response.json());
     const id: unknown = record[field];
-    if (typeof id !== 'string') throw new Error('Invalid Core registration');
+    if (typeof id !== 'string' || (field === 'assetId' && !isAssetId(id))) throw new Error('Invalid Core registration');
     return id;
   }
   const stateAvailable = new EventTarget();
   const cached = new Map<string, AssetState>();
-  const receivers = new Map<string, (value: AssetState) => void>();
+  const receivers = new Map<string, (update: AssetUpdate) => void>();
   const watches = new Map<string, AbortController>();
   function registeredRun() {
     return 'gatewayId' in run ? run.gatewayId : undefined;
@@ -249,20 +253,20 @@ export async function startCoreLink({ coreUrl, apiKey, path, assets, retryRegist
     stream.subscribe(assetId, next => {
       cached.set(identity, next);
       stateAvailable.dispatchEvent(new Event(assetId));
-      receivers.get(identity)?.(next);
+      receivers.get(identity)?.({ kind: 'state', record: next });
       event(identity + ' state synchronized');
     }, controller.signal);
     return controller.signal;
   }
   for (const [identity, asset] of assets.entries()) watch(identity, asset.assetId);
-  async function registerAsset(linkIdentity: string, registration: unknown, version: unknown, signal: AbortSignal) {
+  async function registerAsset(linkIdentity: string, registration: unknown, version: unknown, signal: AbortSignal): Promise<AssetRegistrationResult> {
     if (version !== protocolVersion) {
-      return [`Asset Protocol version mismatch: expected ${protocolVersion}, received ${typeof version === 'string' ? version : '(missing)'}`];
+      return { reasons: [`Asset Protocol version mismatch: expected ${protocolVersion}, received ${typeof version === 'string' ? version : '(missing)'}`] };
     }
-    if (!isAssetRegistration(registration)) return validationErrors(isAssetRegistration);
+    if (!isAssetRegistration(registration)) return { reasons: validationErrors(isAssetRegistration) };
     const { description, availableCommands } = registration;
     const reasons = commandAvailabilityErrors(description, registration);
-    if (reasons.length) return reasons;
+    if (reasons.length) return { reasons };
     const gatewayId = await readyRun();
     if (registeredRun() !== gatewayId) throw new Error('Core run changed');
     const known = assets.get(linkIdentity);
@@ -272,7 +276,7 @@ export async function startCoreLink({ coreUrl, apiKey, path, assets, retryRegist
       void reportAvailability(linkIdentity, known, { availableCommands })
         .then(reasons => { if (reasons.length) throw new Error(reasons.join(', ')); })
         .catch(error => console.error('Could not report Asset Command availability', linkIdentity, error));
-      return;
+      return { assetId: known.assetId };
     }
     let asset: AssetBinding;
     try {
@@ -287,7 +291,7 @@ export async function startCoreLink({ coreUrl, apiKey, path, assets, retryRegist
       }
       if (known || !isDeepStrictEqual(asset.availableCommands, availableCommands)) {
         const reasons = await reportAvailability(linkIdentity, asset, { availableCommands });
-        if (reasons.length) return reasons;
+        if (reasons.length) return { reasons };
       }
     } catch (error) {
       if (!(error instanceof UnknownGateway)) throw error;
@@ -299,6 +303,7 @@ export async function startCoreLink({ coreUrl, apiKey, path, assets, retryRegist
     if (!cached.has(linkIdentity)) {
       await once(stateAvailable, asset.assetId, { signal: AbortSignal.any([signal, watchSignal]) });
     }
+    return { assetId: asset.assetId };
   }
   function boundAssetId(identity: string) {
     const asset = assets.get(identity);
@@ -308,10 +313,10 @@ export async function startCoreLink({ coreUrl, apiKey, path, assets, retryRegist
   function contact(identity: string, inContact: boolean) {
     return enqueue((run, key) => reportContact(boundAssetId(identity), inContact, run, key));
   }
-  function subscribe(identity: string, deliver: (state: AssetState) => void, signal: AbortSignal) {
+  function subscribe(identity: string, deliver: (update: AssetUpdate) => void, signal: AbortSignal) {
     receivers.set(identity, deliver);
     const current = cached.get(identity);
-    if (current) deliver(current);
+    if (current) deliver({ kind: 'state', record: current });
     signal.addEventListener('abort', () => {
       if (receivers.get(identity) === deliver) receivers.delete(identity);
     }, { once: true });
@@ -372,7 +377,7 @@ export async function startCoreLink({ coreUrl, apiKey, path, assets, retryRegist
         });
         if (!response.ok) throw new Error('Core upload failed: ' + response.status);
         const { objectId } = object(await response.json());
-        if (typeof objectId !== 'string') throw new Error('Invalid Core Object ID');
+        if (!isObjectId(objectId)) throw new Error('Invalid Core Object ID');
         return objectId;
       });
     },

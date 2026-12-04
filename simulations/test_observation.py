@@ -1,7 +1,10 @@
 import asyncio
 import json
+import subprocess
+import sys
 from contextlib import asynccontextmanager
 from dataclasses import replace
+from pathlib import Path
 from urllib.parse import urlsplit
 
 import pytest
@@ -14,6 +17,7 @@ from scenario import hello, run
 from scenarios.observation_forms import observation_forms
 from scenarios.observation_thread import observation_thread
 from scenarios.photograph import photograph
+from simulated_asset import simulated_asset
 
 
 @pytest.mark.scenario(photograph.__name__)
@@ -85,6 +89,41 @@ def test_ip_gateway_preserves_all_five_measurements():
 @pytest.mark.scenario(observation_thread.__name__)
 def test_thread_picture_and_history():
     asyncio.run(execute(observation_thread, {}))
+
+
+def test_simulated_maker_counter_survives_reboot_and_counts_out_of_contact():
+    async def exercise(url, link, directory):
+        async with simulated_asset(link, asset_type="sensor") as sensor:
+            assert sensor.new_observation_thread() == "A1.1"
+            await sensor.disconnect()
+            assert sensor.new_observation_thread() == "A1.2"
+        rebooted = await asyncio.to_thread(
+            subprocess.run,
+            [
+                sys.executable,
+                "-c",
+                """
+import asyncio
+import sys
+from simulated_asset import simulated_asset
+
+async def report_next_thread():
+    async with simulated_asset(sys.argv[1], asset_type="sensor") as sensor:
+        print(sensor.new_observation_thread())
+
+asyncio.run(report_next_thread())
+""",
+                link,
+            ],
+            cwd=Path(__file__).parent,
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        assert rebooted.returncode == 0, rebooted.stderr
+        assert rebooted.stdout.strip() == "A1.3"
+
+    asyncio.run(run(exercise))
 
 
 def test_invalid_observation_returns_each_reason():

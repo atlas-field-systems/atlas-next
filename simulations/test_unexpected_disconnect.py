@@ -62,10 +62,11 @@ def test_simulated_asset_accepts_tasks_after_core_restarts(tmp_path):
                     url, ssl.create_default_context(cafile=tmp_path / "cert.pem")
                 )
                 link = await clients.enter_async_context(gateway(tmp_path, url))
-                await clients.enter_async_context(
+                rover = await clients.enter_async_context(
                     simulated_asset(link, asset_type="rover")
                 )
                 (original,) = (await operator.picture())["assets"]
+                assert rover.new_observation_thread() == original["assetId"] + ".1"
                 path = await task(
                     operator,
                     original["assetId"],
@@ -102,6 +103,7 @@ def test_simulated_asset_accepts_tasks_after_core_restarts(tmp_path):
                 )
                 await recovered
                 (fresh,) = (await operator.picture())["assets"]
+                assert rover.new_observation_thread() == fresh["assetId"] + ".2"
                 await pause(fresh["assetId"], False)
                 await operator.expect("rover resumes", paused(False), timeout=8)
                 assert fresh["assetId"] != original["assetId"]

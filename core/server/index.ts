@@ -19,6 +19,7 @@ import { Accounts, accountRoutes } from './admin/accounts.ts';
 import { GatewayContact } from './assets/contact.ts';
 import { ApiKeys, apiKeyRoutes, fingerprint } from './admin/api-keys.ts';
 import { staticInterface, trustedCors } from './http/interface.ts';
+import { openIdCounters } from './ids.ts';
 
 interface Config {
   gatewayContactTimeoutMs?: number;
@@ -33,7 +34,8 @@ interface Config {
 }
 
 export async function startCore(config: Config) {
-  const { open, timeoutMs, mapCacheBytes } = coreSettings(config.dataDir, config.gatewayContactTimeoutMs);
+  const { open, timeoutMs, mapCacheBytes, idCounterFloors } = coreSettings(config.dataDir, config.gatewayContactTimeoutMs);
+  const ids = openIdCounters(config.dataDir, idCounterFloors);
   const accounts = new Accounts(config.dataDir, open);
   const run = createRun(config.dataDir);
   const keys = new ApiKeys(config.dataDir, config.apiKeys);
@@ -52,11 +54,11 @@ export async function startCore(config: Config) {
     error => run.diagnostic('Could not record gateway contact timeout: ' + String(error)));
   const maps = mapData(config.dataDir, config.mapDataSources, run.diagnostic, mapCacheBytes, session => accounts.adminStatus(session));
   const observations = new Observations(append, maps.lookupHeights);
-  const assets = new Assets(contact, observations, append);
-  const tasks = new Tasks(append, assets);
+  const assets = new Assets(contact, observations, append, ids.issue);
+  const tasks = new Tasks(append, assets, ids.issue);
   const authenticate = (header?: string) => open ? 'open-run' : keys.authenticate(header);
-  const plugins = pluginRoutes(observations);
-  const objects = objectRoutes(run.directory, plugins.identify);
+  const plugins = pluginRoutes(observations, ids.issue);
+  const objects = objectRoutes(run.directory, plugins.identify, ids.issue);
   const features = geoFeatureRoutes(append);
   const readPicture = pictureReader(contact, assets, tasks, observations, features, objects);
   const routes: Route[] = [
@@ -85,6 +87,7 @@ export async function startCore(config: Config) {
     watcher?.close();
     accounts.close();
     keys.close();
+    ids.close();
     contact.close();
     maps.close();
     log.close();

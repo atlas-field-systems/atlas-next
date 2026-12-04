@@ -177,6 +177,24 @@ globalThis.fetch = async (url, init) => {
                     lambda picture: picture["assets"][0]["availableCommands"],
                     ["land"],
                 )
+                (asset,) = (await operator.picture())["assets"]
+                old_id = asset["assetId"]
+                observation = point_observation("Meadow", 42, -73, "camera")
+                observation["threadId"] = old_id + ".1"
+                observation["observedAt"] = "2026-12-04T00:00:00.000Z"
+
+                async def observe(record):
+                    await socket.send(
+                        json.dumps({"kind": "observation", "record": record})
+                    )
+
+                await observe(observation)
+                await expect_value(
+                    operator,
+                    "/picture",
+                    lambda picture: [row["payload"] for row in picture["observations"]],
+                    [observation],
+                )
 
                 async def battery(percent):
                     report = {"kind": "battery", "payload": {"percent": percent}}
@@ -209,11 +227,9 @@ globalThis.fetch = async (url, init) => {
             await expect_error("Core run changed")
             await expect_error("Core run changed")
 
-            observation = point_observation("Meadow", 42, -73, "camera")
+            queued = {**observation, "observedAt": "2026-12-05T00:00:00.000Z"}
             await battery(81)
-            await socket.send(
-                json.dumps({"kind": "observation", "record": observation})
-            )
+            await observe(queued)
             await battery("invalid")
             await expect_error("/percent must be number")
             (tmp_path / "registration.release").touch()
@@ -223,6 +239,15 @@ globalThis.fetch = async (url, init) => {
                 lambda picture: [a["inContact"] for a in picture["assets"]],
                 [True],
             )
+            (fresh,) = (await operator.picture())["assets"]
+            asset_id = fresh["assetId"]
+            assert asset_id != old_id
+            async with asyncio.timeout(5):
+                while (frame := json.loads(await socket.recv()))["kind"] == "state":
+                    pass
+            assert frame == {"kind": "welcome", "record": {"assetId": asset_id}}
+            continued = {**observation, "observedAt": "2026-12-06T00:00:00.000Z"}
+            await observe(continued)
             await battery(65)
 
             reports = []
@@ -238,13 +263,11 @@ globalThis.fetch = async (url, init) => {
                 await operator.next_event(
                     "final battery report in the new Run", events, through_final_battery
                 )
-            (fresh,) = (await operator.picture())["assets"]
-            asset_id = fresh["assetId"]
-            assert asset_id != old["assetId"]
             assert fresh["availableCommands"] == ["land"]
             assert reports == [
                 (asset_id, "battery", {"percent": 81}),
-                (asset_id, "observation", observation),
+                (asset_id, "observation", queued),
+                (asset_id, "observation", continued),
                 (asset_id, "battery", {"percent": 65}),
             ]
 
@@ -257,7 +280,7 @@ globalThis.fetch = async (url, init) => {
         {
             "kind": "taskState",
             "record": {
-                "taskId": "12521f57-3c8c-4c77-a53a-34ca0db6d087",
+                "taskId": "T999",
                 "state": "done",
             },
         },
@@ -289,12 +312,19 @@ globalThis.fetch = (input, options) => {
                 link = await clients.enter_async_context(gateway(tmp_path, url))
                 socket = await clients.enter_async_context(connect(link))
                 await socket.send(hello())
-                assert json.loads(await socket.recv())["kind"] == "welcome"
+                assert json.loads(await socket.recv()) == {
+                    "kind": "welcome",
+                    "record": {"assetId": "A1"},
+                }
                 assert json.loads(await socket.recv())["kind"] == "state"
             # The event socket keeps reconnecting to the closed port.
             async with process("simulations/open-core.mjs", tmp_path) as port:
                 destination.write_text(str(port))
                 await socket.send(json.dumps(stale_frame))
+                assert json.loads(await socket.recv()) == {
+                    "kind": "welcome",
+                    "record": {"assetId": "A2"},
+                }
                 while (frame := json.loads(await socket.recv()))["kind"] == "state":
                     pass
                 assert frame["record"]["reasons"] == ["Core run changed"]

@@ -22,7 +22,7 @@ test('Observation history loads and catches up while new samples arrive', { time
   const publish = async sample => {
     const response = await gateway.send('/assets/' + body.assetId + '/reports/observation', {
       ...pointObservation,
-      detectedKind: 'unknown', description: 'Live weather report', threadId: 'weather',
+      detectedKind: 'unknown', description: 'Live weather report', threadId: body.assetId + '.1',
       observedAt: `2026-11-29T12:00:0${sample}.000Z`
     });
     assert.equal(response.status, 201);

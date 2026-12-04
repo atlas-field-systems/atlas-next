@@ -8,8 +8,7 @@
   "additionalProperties": false,
   "properties": {
     "taskId": {
-      "type": "string",
-      "minLength": 1
+      "$ref": "urn:atlas:ids#/definitions/taskId"
     },
     "state": {
       "enum": [

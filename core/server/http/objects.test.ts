@@ -35,6 +35,7 @@ test('a connected program stores and reads an immutable binary Object', async t 
   const created = parseJson(uploaded.body);
   assert.ok(isRecord(created) && typeof created.objectId === 'string');
   const { objectId } = created;
+  assert.equal(objectId, 'O1');
   const path = '/objects/' + objectId;
   const refused = await callObject(core, 'PUT', path, Buffer.from('replacement'));
   assert.equal(refused.status, 405);

@@ -1,8 +1,8 @@
-import { randomUUID } from 'node:crypto';
+import type { IssueId } from '../ids.ts';
 import type { Route } from '../http/routing.ts';
 import type { Observations } from '../observations/observations.ts';
 
-export function pluginRoutes(observations: Observations) {
+export function pluginRoutes(observations: Observations, issueId: IssueId) {
   const plugins = new Set<string>();
   function identify(header: string | string[] | undefined) {
     if (typeof header === 'string' && plugins.has(header)) return header;
@@ -18,7 +18,7 @@ export function pluginRoutes(observations: Observations) {
             !Array.isArray(body.actions) || !body.actions.every(action => typeof action === 'string' && action.trim())) {
           return reply(400, { error: 'Expected an array of action names' });
         }
-        const pluginId = knownId ?? randomUUID();
+        const pluginId = knownId ?? issueId('P');
         append({ type: 'pluginRegistration', pluginId, actions: body.actions });
         plugins.add(pluginId);
         reply(201, { pluginId });
