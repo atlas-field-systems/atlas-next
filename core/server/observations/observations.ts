@@ -1,8 +1,7 @@
 import type { Route } from '../http/routing.ts';
 import { randomUUID } from 'node:crypto';
 import { isObservation, isObservationArea, validationErrors, type ObservationArea, type ObservationIndexFields } from '@atlas/protocol';
-import { computeObservationArea } from './area.ts';
-import type { HeightLookup } from './area-geometry.ts';
+import { computeObservationArea, type HeightLookup } from '../../../shared/observation-area/area.ts';
 
 type Maker = { assetId: string; pluginId?: never } | { pluginId: string; assetId?: never };
 type Observation = Readonly<Maker & { observationId: string; payload: ObservationIndexFields; area?: ObservationArea }>;
