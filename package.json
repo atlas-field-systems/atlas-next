@@ -3,6 +3,7 @@
   "private": true,
   "workspaces": [
     "protocol",
+    "fieldlink-codec",
     "core/server",
     "core/tui",
     "gateway",

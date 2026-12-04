@@ -1,0 +1,8 @@
+{
+  "name": "@atlas/fieldlink-codec",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "exports": "./index.ts",
+  "dependencies": { "@atlas/protocol": "0.0.4" }
+}

@@ -95,6 +95,9 @@ What Core gives a gateway at gateway registration. The gateway sends it on every
 The part a gateway runs to manage one kind of link to Assets (for example a Meshtastic radio, or IP): the hardware and the communication over it. Each Fieldlink defines whether it carries Objects.
 _Avoid_: driver, transport, adapter
 
+**Fieldlink codec**:
+The shared package that encodes and decodes individual records for low-bandwidth Fieldlinks.
+
 **Link identity**:
 What a Fieldlink uses to recognize an Asset on its link, such as a Meshtastic node ID, or the name an IP Asset sends when it connects. Only the gateway maps it to an Asset ID. Core never sees link identities.
 _Avoid_: radio identity, node ID, address
