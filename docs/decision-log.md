@@ -345,3 +345,6 @@ hold the durable results; this log points to them.
 | --- | --- | --- |
 | Q151 | Should larger CI runs use faster-than-real time (D153)? Needs a fake clock in Core and the gateway | Nothing yet |
 | Q166 | (Owner, future) Tracks: a typed entity, like Assets and geo features. What is a track, and are Observations still entities? Partly settled by D195 to D197 | Nothing yet |
+| Q212 | Approve the drafted Protocol change for Command availability (D321): registration requires `available`, and a `commandAvailability` record carries later changes? Proposed: yes, as drafted, with the Protocol version bump recorded by the owner | #128 |
+| Q213 | What does an available Command mean? Proposed: one the Asset would accept as the next Task added to its queue, so a landed drone with takeoff queued lists move-to. "Can run this instant" would make Core reject takeoff then move-to | #128 |
+| Q215 | Which bit is which in the Fieldlink availability bitmask (D321)? Proposed: Protocol's Command order (move-to, return-home, takeoff, land), fixed by the Protocol version, not the Asset description's order | #138 |
