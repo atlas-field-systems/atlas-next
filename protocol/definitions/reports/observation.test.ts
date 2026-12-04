@@ -37,7 +37,7 @@ test('accepts all five Observation measurements and their optional fields', () =
 
   assert.deepEqual(validate('observation', {
     ...shared, measurement: point, confidence: 0, description: 'First sighting',
-    objectId: 'photo-1', threadId: 'series-1',
+    objectId: 'O1', threadId: 'A7.12',
   }), []);
 });
 
@@ -88,10 +88,12 @@ test('refuses incomplete errors, malformed Areas and fields from other measureme
   }
 });
 
-test('thread IDs allow one to 128 Unicode code points', () => {
+test('thread IDs are the maker\'s short Asset ID and its own counter', () => {
   const record = { ...shared, measurement: point };
-  assert.deepEqual(validate('observation', { ...record, threadId: '🌐'.repeat(128) }), []);
-  for (const threadId of ['', '🌐'.repeat(129)]) {
-    assert.ok(validate('observation', { ...record, threadId }).length);
+  for (const threadId of ['A1.1', 'A7.12', 'A999999999999999.999999999999999']) {
+    assert.deepEqual(validate('observation', { ...record, threadId }), [], threadId);
+  }
+  for (const threadId of ['', 'series-1', 'A7', 'A7.', 'A7.0', 'A0.1', 'A07.1', 'T7.1', 'A7.12.1', 'A1000000000000000.1']) {
+    assert.ok(validate('observation', { ...record, threadId }).length, threadId);
   }
 });

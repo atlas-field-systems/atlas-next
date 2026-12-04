@@ -7,14 +7,12 @@
   "additionalProperties": false,
   "properties": {
     "assetId": {
-      "type": "string",
-      "minLength": 1
+      "$ref": "urn:atlas:ids#/definitions/assetId"
     },
     "queue": {
       "type": "array",
       "items": {
-        "type": "string",
-        "minLength": 1
+        "$ref": "urn:atlas:ids#/definitions/taskId"
       },
       "uniqueItems": true
     }

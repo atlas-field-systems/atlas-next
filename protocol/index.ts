@@ -21,13 +21,14 @@ import command from './definitions/tasks/command.json' with { type: 'json' };
 import assetDescription from './definitions/asset/asset-description.json' with { type: 'json' };
 import registration from './definitions/asset/registration.json' with { type: 'json' };
 import commandAvailability from './definitions/asset/command-availability.json' with { type: 'json' };
+import ids from './definitions/ids.json' with { type: 'json' };
 import taskQueue from './definitions/tasks/task-queue.json' with { type: 'json' };
 import taskStateReport from './definitions/tasks/task-state-report.json' with { type: 'json' };
 import task from './definitions/tasks/task.json' with { type: 'json' };
 import cancel from './definitions/tasks/cancel.json' with { type: 'json' };
 
 const ajv = new Ajv({ allErrors: true });
-ajv.addSchema([command, setting]);
+ajv.addSchema([command, setting, ids]);
 ajv.addFormat("utc-milliseconds", value => {
   const time = Date.parse(value);
   return Number.isFinite(time) && new Date(time).toISOString() === value;

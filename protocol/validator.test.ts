@@ -8,12 +8,12 @@ test('validates an Asset description and explains missing fields', () => {
 });
 
 test('Object records require attribution and a nonnegative byte count', () => {
-  const record = { type: 'object', objectId: 'id', addedBy: 'program', name: 'a.jpg',
+  const record = { type: 'object', objectId: 'O1', addedBy: 'program', name: 'a.jpg',
     size: 0, timestamp: '2026-01-01T00:00:00Z' };
   assert.deepEqual(validate('object', record), []);
   assert.ok(validate('object', { ...record, size: -1 }).length);
   assert.ok(validate('object', { ...record, addedBy: '' }).length);
-  assert.deepEqual(validate('objectDeleted', { type: 'objectDeleted', objectId: 'id',
+  assert.deepEqual(validate('objectDeleted', { type: 'objectDeleted', objectId: 'O1',
     timestamp: record.timestamp }), []);
 });
 
