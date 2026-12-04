@@ -13,6 +13,7 @@ async def reorder(run):
     frame = json.loads(hello())
     frame["record"].update(linkIdentity=str(uuid4()), secret=run.secret)
     frame["record"]["description"]["commands"] = ["land"]
+    frame["record"]["availableCommands"] = ["land"]
     async with connect_asset(run.gateway) as socket:
         await handshake(socket, json.dumps(frame))
         asset = await socket_asset_id(run.operator, before, socket)

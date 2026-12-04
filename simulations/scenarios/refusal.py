@@ -5,6 +5,8 @@ ASSETS = "quadcopter"
 
 async def refusal(run, reason="Scenario refused landing"):
     async with quad(run, {"land": reason}) as asset:
+        takeoff = await task(run.operator, asset, {"name": "takeoff"})
+        await expect_state(run.operator, takeoff, "done")
         path = await task(run.operator, asset, {"name": "land"})
         await expect_state(run.operator, path, "failed")
         await expect_value(

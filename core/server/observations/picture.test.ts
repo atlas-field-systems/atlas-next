@@ -19,7 +19,7 @@ function assertObservations(actual: unknown, expected: { observationId: string }
 test('the shared picture keeps the newest observed time per maker and thread', { timeout: 10000 }, async t => {
   const core = await startTestCore(t);
   const gateway = await core.registerGateway();
-  const asset = (await gateway.register({ description: { type: 'sensor', reports: ['observation'], commands: [], settings: [] } })).body;
+  const asset = (await gateway.register({ description: { type: 'sensor', reports: ['observation'], commands: [], settings: [] }, availableCommands: [] })).body;
   assert.ok(isRecord(asset) && typeof asset.assetId === 'string');
   const { assetId } = asset;
   const plugin = (await core.client().send('/plugins/registrations', { actions: [] })).body;

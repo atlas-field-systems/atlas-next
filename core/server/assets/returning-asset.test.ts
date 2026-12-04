@@ -6,7 +6,7 @@ test('a restarted gateway re-presents its Asset and keeps the queued Task', asyn
   const core = await startTestCore(t, undefined, ['replacement-key']);
   const gateway = await core.registerGateway();
   const description = { type: 'quadcopter', commands: ['land'], settings: [], reports: [] };
-  const { body } = await gateway.register({ description });
+  const { body } = await gateway.register({ description, availableCommands: ['land'] });
   assert.ok(body && typeof body === 'object' && 'assetId' in body && typeof body.assetId === 'string');
   const { assetId } = body;
   const radioId = 'radio-local-71';

@@ -2,11 +2,28 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { startTestCore, taskState } from '../testing/harness.ts';
 
+test('Core accepts a supported Command only while the Asset reports it available', async t => {
+  const core = await startTestCore(t);
+  const gateway = await core.registerGateway();
+  const description = { type: 'quadcopter', commands: ['land'], reports: [], settings: [] };
+  const registration = await gateway.register({ description, availableCommands: [] });
+  assert.equal(registration.status, 201);
+  assert.ok(registration.body && typeof registration.body === 'object' && 'assetId' in registration.body);
+  const { assetId } = registration.body;
+  const command = { name: 'land' };
+  const send = () => core.commandInterface.send('/tasks', { assetId, command });
+  assert.deepEqual(await send(), { status: 400, body: { error: 'Command is currently unavailable for this Asset' } });
+  assert.deepEqual((await core.commandInterface.send('/tasks')).body, []);
+  assert.equal((await core.commandInterface.send('/tasks', { assetId: 'unknown', command })).status, 404);
+  assert.equal((await gateway.send('/assets/' + assetId + '/reports/commandAvailability', { availableCommands: ['land'] })).status, 201);
+  assert.equal((await send()).status, 201);
+});
+
 test('Operator sends a supported Task and the gateway reports its progress', async t => {
   const core = await startTestCore(t);
   const gateway = await core.registerGateway();
   const operator = core.commandInterface;
-  const registered = await gateway.register({ description: { type: 'quadcopter', commands: ['land'], reports: [], settings: [] } });
+  const registered = await gateway.register({ description: { type: 'quadcopter', commands: ['land'], reports: [], settings: [] }, availableCommands: ['land'] });
   const registration = registered.body;
   assert.ok(registration && typeof registration === 'object' && 'assetId' in registration);
   const assetId = registration.assetId;
@@ -43,7 +60,7 @@ test('Asset refusal ends a pending Task and preserves its original reason', asyn
   const core = await startTestCore(t);
   const gateway = await core.registerGateway();
   const operator = core.commandInterface;
-  const { body: asset } = await gateway.register({ description: { type: 'quadcopter', commands: ['land'], reports: [], settings: [] } });
+  const { body: asset } = await gateway.register({ description: { type: 'quadcopter', commands: ['land'], reports: [], settings: [] }, availableCommands: ['land'] });
   assert.ok(asset && typeof asset === 'object' && 'assetId' in asset && typeof asset.assetId === 'string');
   const { assetId } = asset;
   const command = { name: 'land' };
@@ -73,7 +90,7 @@ test('Asset refusal ends a pending Task and preserves its original reason', asyn
 test('Asset progress may skip states and cannot go backward', async t => {
   const core = await startTestCore(t);
   const gateway = await core.registerGateway();
-  const { body: asset } = await gateway.register({ description: { type: 'quadcopter', commands: ['land'], reports: [], settings: [] } });
+  const { body: asset } = await gateway.register({ description: { type: 'quadcopter', commands: ['land'], reports: [], settings: [] }, availableCommands: ['land'] });
   assert.ok(asset && typeof asset === 'object' && 'assetId' in asset);
   const { assetId } = asset;
   for (const first of ['queued', 'running']) {

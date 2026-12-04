@@ -166,6 +166,7 @@ def hello(version: str = VERSION, *, identity: str = "quad-1", secret: str = "")
                 "linkIdentity": identity,
                 "secret": secret,
                 "description": description,
+                "availableCommands": [],
             },
         }
     )

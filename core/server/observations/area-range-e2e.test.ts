@@ -22,7 +22,7 @@ for (const terrain of [true, false]) {
     const core = await startTestCore(t, dataDir);
     const gateway = await core.registerGateway();
     const registration = await gateway.register({
-      description: { type: 'sensor', reports: ['observation'], commands: [], settings: [] },
+      description: { type: 'sensor', reports: ['observation'], commands: [], settings: [] }, availableCommands: [],
     });
     assert.ok(isRecord(registration.body) && typeof registration.body.assetId === 'string');
     const { assetId } = registration.body;

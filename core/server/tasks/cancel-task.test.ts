@@ -6,7 +6,7 @@ for (const state of ['pending', 'queued', 'running']) {
   test('Asset confirms cancellation of a ' + state + ' Task', { timeout: 5000 }, async t => {
     const core = await startTestCore(t);
     const gateway = await core.registerGateway();
-    const { body } = await gateway.register({ description: { type: 'quadcopter', commands: ['land'], reports: [], settings: [] } });
+    const { body } = await gateway.register({ description: { type: 'quadcopter', commands: ['land'], reports: [], settings: [] }, availableCommands: ['land'] });
     assert.ok(body && typeof body === 'object' && 'assetId' in body);
     const { assetId } = body;
     const operator = core.commandInterface;
@@ -37,7 +37,7 @@ test('A cancellation request follows Task progress until the Asset reports an ou
   const core = await startTestCore(t);
   const gateway = await core.registerGateway();
   const operator = core.commandInterface;
-  const { body: asset } = await gateway.register({ description: { type: 'quadcopter', commands: ['land'], reports: [], settings: [] } });
+  const { body: asset } = await gateway.register({ description: { type: 'quadcopter', commands: ['land'], reports: [], settings: [] }, availableCommands: ['land'] });
   assert.ok(asset && typeof asset === 'object' && 'assetId' in asset);
   const { assetId } = asset;
   const command = { name: 'land' };

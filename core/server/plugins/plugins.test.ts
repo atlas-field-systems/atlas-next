@@ -32,7 +32,7 @@ test('a Plugin creates a Task and its Object-linked Observation reaches the shar
   const actions = ['inspect-photo'];
   const pluginId = await registerPlugin(core, key, actions);
   const gateway = await core.registerGateway();
-  const asset = await gateway.register({ description: { type: 'quadcopter', commands: ['land'], reports: ['observation'], settings: [] } });
+  const asset = await gateway.register({ description: { type: 'quadcopter', commands: ['land'], reports: ['observation'], settings: [] }, availableCommands: ['land'] });
   assert.ok(isRecord(asset.body) && typeof asset.body.assetId === 'string');
   const { assetId } = asset.body;
   assert.equal((await plugin.send('/tasks', { assetId, command: { name: 'land' } })).status, 201);

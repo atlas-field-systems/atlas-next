@@ -16,7 +16,7 @@ test('polar Observations remain inspectable when the map cannot draw their guide
   });
   const gateway = await core.registerGateway();
   const registration = await gateway.register({
-    description: { type: 'sensor', commands: [], reports: ['observation'], settings: [] }
+    description: { type: 'sensor', commands: [], reports: ['observation'], settings: [] }, availableCommands: []
   });
   assert.equal(registration.status, 201);
   const path = '/assets/' + registration.body.assetId + '/reports/observation';
