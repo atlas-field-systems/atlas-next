@@ -137,8 +137,9 @@ export function computeCornerArea(corners: AreaMeasurement['corners'], altitudeB
   const origin = corners[0];
   const projection = localProjection(origin.latitude, origin.longitude);
   const ring = closeRing(corners.map(corner => projection.toLocal(corner.latitude, corner.longitude)));
-  if (ring.length < 4 || Math.abs(signedArea(ring)) <= 1e-12) return undefined;
-  const ccw = signedArea(ring) < 0 ? [...ring].reverse() : ring;
+  const area = signedArea(ring);
+  if (ring.length < 4 || Math.abs(area) <= 1e-12) return undefined;
+  const ccw = area < 0 ? [...ring].reverse() : ring;
   if (!altitudeBand || !lookupHeights) {
     return polygonsToGeoJson([[ccw]], projection);
   }

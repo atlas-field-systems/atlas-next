@@ -1,7 +1,7 @@
 import { commandOrder, type AssetRegistration } from '@atlas/protocol';
 import { Reader, Writer } from './bits.ts';
 import { readEnum, writeEnum } from './fields.ts';
-import { readVarint, writeVarint } from './literal.ts';
+import { readVarint, writeVarint } from './integers.ts';
 import descriptionSchema from '../protocol/definitions/asset/asset-description.json' with { type: 'json' };
 import settingSchema from '../protocol/definitions/asset/setting.json' with { type: 'json' };
 

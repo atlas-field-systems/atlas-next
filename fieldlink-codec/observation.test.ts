@@ -124,3 +124,57 @@ test('four exact corners survive when rounding crosses the opposite edge', () =>
   const area = { type: 'area' as const, corners };
   assert.deepEqual(roundTrip(area), area);
 });
+
+test('a polar ellipse contains its original east tip in Core coordinates', () => {
+  const latitude = 89.9746, radians = Math.PI / 180;
+  const ellipse = { type: 'ellipse' as const, semiMajor: 4800, semiMinor: 4600, orientation: 90.12 };
+  const back = roundTrip({ type: 'point', longitude: 0, latitude, horizontalError: ellipse });
+  assert.equal(back.type, 'point');
+  const expanded = back.horizontalError;
+  assert.equal(expanded.type, 'ellipse');
+  const before = ellipse.orientation * radians, after = expanded.orientation * radians;
+  const east = ellipse.semiMajor * Math.sin(before) * Math.cos(back.latitude * radians) / Math.cos(latitude * radians);
+  const north = ellipse.semiMajor * Math.cos(before) + (latitude - back.latitude) * 6371008.8 * radians;
+  assert.ok(Math.hypot((east * Math.sin(after) + north * Math.cos(after)) / expanded.semiMajor,
+    (east * Math.cos(after) - north * Math.sin(after)) / expanded.semiMinor) <= 1);
+});
+
+test('a sub-millimetre circle rounds within its own bound', () => {
+  const point = { type: 'point' as const, latitude: 42.123456789123, longitude: -74.234567891234,
+    horizontalError: { type: 'circle' as const, radius: 0.0002 } };
+  const back = roundTrip(point);
+  assert.equal(back.type, 'point');
+  assert.equal(back.horizontalError.type, 'circle');
+  assert.notEqual(back.latitude, point.latitude);
+  const shift = Math.hypot(point.latitude - back.latitude, point.longitude - back.longitude) * 112000;
+  assert.ok(shift + 0.0002 <= back.horizontalError.radius && back.horizontalError.radius <= 0.00024);
+});
+
+test('rounds a polygon whose exact edges already cross when the rounded polygon retains area', () => {
+  const corners = [[0, 0], [10, 3], [7, 1.49], [0, 4]].map(([x, y]) => ({
+    longitude: x / 1e6, latitude: y / 1e6,
+  }));
+  const back = roundTrip({ type: 'area', corners });
+  assert.equal(back.type, 'area');
+  assert.deepEqual(back.corners[2], { longitude: 7e-6, latitude: 1e-6 });
+});
+
+test('exact nearby corners fit one packet as offsets from the first corner', () => {
+  const base = 42.12345678912345;
+  const corners = Array.from({ length: 4 }, (_, i) => ({ latitude: base + (i % 2) * 2 ** -47,
+    longitude: -base + Math.floor(i / 2) * 2 ** -47 }));
+  const measurement = { type: 'area' as const, corners };
+  const record = { kind: 'observation' as const, payload: { measurement, detectedKind: 'unknown', sensor: 'camera',
+    observedAt: '2026-11-29T22:41:09.502Z' } };
+  const bytes = encode(record);
+  assert.deepEqual(decode(bytes), record);
+  assert.ok(bytes.length <= 51);
+});
+
+test('exact corner offsets preserve subnormals and signed zero far from the origin', () => {
+  const area = { type: 'area' as const, corners: [
+    { latitude: 89.125, longitude: 180 }, { latitude: Number.MIN_VALUE, longitude: -0 },
+    { latitude: -Number.MIN_VALUE, longitude: Number.MIN_VALUE }, { latitude: -89.125, longitude: -180 },
+  ] };
+  assert.deepEqual(roundTrip(area), area);
+});

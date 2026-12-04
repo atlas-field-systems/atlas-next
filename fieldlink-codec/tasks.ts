@@ -1,21 +1,15 @@
-import commandSchema from '../protocol/definitions/tasks/command.json' with { type: 'json' };
-import { commandOrder } from '@atlas/protocol';
+import { commandNames, destinationName, requiredDestination, optionalDestination, reportStates, additionalTaskStates } from './dist/schema-literals.ts';
 import { Reader, Writer } from './bits.ts';
 import { readEnum, readId, writeEnum, writeId } from './fields.ts';
 import { readText, writeText } from './literal.ts';
 import { readNumber, writeNumber } from './numbers.ts';
 
-const reportStates = ['running', 'done', 'failed', 'cancelled'] as const;
-const taskStates = [...reportStates, 'pending', 'queued'] as const;
+const taskStates = [...reportStates, ...additionalTaskStates] as const;
 type State<S extends string> = { state: S; reason?: string };
 export type TaskState = State<typeof reportStates[number]> & { taskId: string };
-const destination = commandSchema.oneOf.find(form => form.properties.name.$ref.endsWith('/withDestination'))!;
-type Parameter = Exclude<keyof typeof destination.properties, 'name'>;
-const required = new Set(destination.required);
-// Required numbers precede optional numbers, alphabetically within each group.
-const fields = Object.keys(destination.properties).filter((key): key is Parameter => key !== 'name').sort();
-const parameters = [...fields.filter(key => required.has(key)), ...fields.filter(key => !required.has(key))];
-type Command = { name: string } & Partial<Record<Parameter, number>>;
+type Command = { name: Exclude<typeof commandNames[number], typeof destinationName> } |
+  ({ name: typeof destinationName } & Record<typeof requiredDestination[number], number> &
+    Partial<Record<typeof optionalDestination[number], number>>);
 export type Task = State<typeof taskStates[number]> & { taskId: string; assetId: string; command: Command };
 
 function writeState(writer: Writer, states: readonly string[], payload: State<string>) {
@@ -42,11 +36,12 @@ export function writeTask(writer: Writer, task: Task) {
   writeId(writer, task.taskId);
   writeId(writer, task.assetId);
   const command = task.command;
-  writeEnum(writer, commandOrder, command.name);
-  if (command.name === commandSchema.definitions.withDestination.const) {
-    for (const key of parameters) {
+  writeEnum(writer, commandNames, command.name);
+  if (command.name === destinationName) {
+    for (const key of requiredDestination) writeNumber(writer, command[key]);
+    for (const key of optionalDestination) {
       const value = command[key];
-      if (!required.has(key)) writer.uint(Number(value !== undefined), 1);
+      writer.uint(Number(value !== undefined), 1);
       if (value !== undefined) writeNumber(writer, value);
     }
   }
@@ -55,11 +50,11 @@ export function writeTask(writer: Writer, task: Task) {
 
 export function readTask(reader: Reader): Task {
   const taskId = readId(reader, 'T'), assetId = readId(reader, 'A');
-  const command: Command = { name: readEnum(reader, commandOrder) };
-  if (command.name === commandSchema.definitions.withDestination.const) {
-    for (const key of parameters) {
-      if (required.has(key) || reader.uint(1)) command[key] = readNumber(reader);
-    }
+  const name = readEnum(reader, commandNames);
+  const command: Command = name === destinationName ?
+    { name, latitude: readNumber(reader), longitude: readNumber(reader) } : { name };
+  if (command.name === destinationName) {
+    for (const key of optionalDestination) if (reader.uint(1)) command[key] = readNumber(reader);
   }
   return { taskId, assetId, command, ...readState(reader, taskStates) };
 }

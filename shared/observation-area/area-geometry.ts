@@ -18,8 +18,12 @@ export function clampLatitude(latitude: number): number {
   return Math.max(-90, Math.min(90, latitude));
 }
 
+export function longitudeScale(latitude: number) {
+  return Math.max(1e-6, Math.cos(latitude * DEG_TO_RAD));
+}
+
 export function localProjection(originLat: number, originLon: number) {
-  const cosLat = Math.max(1e-6, Math.cos(originLat * DEG_TO_RAD));
+  const cosLat = longitudeScale(originLat);
   return {
     toLocal(latitude: number, longitude: number): LocalPoint {
       const dLon = wrapLongitude(longitude - originLon);
