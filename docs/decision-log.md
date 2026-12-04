@@ -347,6 +347,9 @@ hold the durable results; this log points to them.
 | D337 | 2026-12-04 | How does the gateway pass the short Asset ID to the Asset (D325, Q217)? | (Owner) The `welcome` frame (D122) carries `assetId`. When a new Run registers an Asset that is still connected, the gateway sends that Asset another `welcome` with its new ID. Refines D117 | `GLOSSARY.md`, #137 |
 | D338 | 2026-12-04 | How is #138 (Fieldlink codec, deterministic core) sliced? | (Owner) Four tickets: package and tracer, numbers, areas, Task queues. Gateway and Asset wiring is not part of #138 | #138 |
 | D339 | 2026-12-04 | Does #138 wire the codec into the gateway and Assets? | (Owner) No. Ship the codec package only. Wiring waits for a later spec once a real low-bandwidth Fieldlink exists (D328); the only Fieldlink today is IP, which ADR-0018 keeps uncompressed | #138 |
+| D340 | 2026-12-04 | The codec's 4-bit header (R21) has 16 codes, but Protocol now has 17 kinds with `commandAvailability` (D331). How does it fit? | (Owner) `contact`, `command`, `cancel` and `assetDescription` get no header code: none crosses the Asset link as a standalone record | #138 |
+| D341 | 2026-12-04 | Where does Core's area calculation live so the shared codec can run it (D319)? | (Owner) Move it and its helpers and tests to `shared/observation-area/`; Core imports it from there. The codec never depends on Core | #138 |
+| D342 | 2026-12-04 | For areas with an altitude band, what does the encoder's area check (D319) use for terrain? | (Owner) No terrain. The encoder runs the calculation without heights, so it checks only that the rounded corners still form a valid shape whenever the exact corners do | #138 |
 
 ## Open questions
 
