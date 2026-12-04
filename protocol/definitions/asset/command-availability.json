@@ -1,0 +1,14 @@
+{
+  "$id": "urn:atlas:command-availability",
+  "description": "The Commands the Asset would accept as the next Task added to its queue right now (D321). Every name must be one of the Asset description's Commands. Sent at registration and again only when it changes.",
+  "type": "object",
+  "required": ["available"],
+  "additionalProperties": false,
+  "properties": {
+    "available": {
+      "type": "array",
+      "items": { "$ref": "urn:atlas:command#/definitions/name" },
+      "uniqueItems": true
+    }
+  }
+}

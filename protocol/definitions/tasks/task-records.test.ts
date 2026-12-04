@@ -4,9 +4,9 @@ import { validate } from '../../index.ts';
 
 test('registration accepts only Protocol Command and Asset setting names', () => {
   const description = { type: 'quadcopter', commands: ['move-to', 'return-home', 'takeoff', 'land'], settings: ['pause'], reports: [] };
-  assert.deepEqual(validate('registration', { description }), []);
+  assert.deepEqual(validate('registration', { description, available: ['takeoff'] }), []);
   for (const change of [{ commands: ['hold'] }, { settings: ['speed'] }]) {
-    assert.ok(validate('registration', { description: { ...description, ...change } }).length);
+    assert.ok(validate('registration', { description: { ...description, ...change }, available: [] }).length);
   }
   assert.ok(validate('setting', { name: 'speed', value: 1 }).length);
 });
@@ -53,4 +53,21 @@ test('Asset descriptions declare only Protocol report kinds', () => {
   assert.ok(validate('assetDescription', { ...description, reports: ['temperature'] }).length);
   // The gateway's Fieldlink judges contact for every Asset (D20), so an Asset never declares it.
   assert.ok(validate('assetDescription', { ...description, reports: ['contact'] }).length);
+});
+
+test('An Asset registers with the Commands it can run right now', () => {
+  const description = { type: 'quadcopter', commands: ['move-to', 'return-home', 'takeoff', 'land'], settings: [], reports: [] };
+  assert.deepEqual(validate('registration', { description, available: [] }), []);
+  assert.ok(validate('registration', { description }).length);
+  assert.ok(validate('registration', { description, available: ['hold'] }).length);
+  assert.ok(validate('registration', { description, available: ['land', 'land'] }).length);
+});
+
+test('An availability report names only Protocol Commands, once each', () => {
+  assert.deepEqual(validate('commandAvailability', { available: ['move-to', 'land'] }), []);
+  assert.deepEqual(validate('commandAvailability', { available: [] }), []);
+  assert.ok(validate('commandAvailability', {}).length);
+  assert.ok(validate('commandAvailability', { available: ['hold'] }).length);
+  assert.ok(validate('commandAvailability', { available: ['land', 'land'] }).length);
+  assert.ok(validate('commandAvailability', { available: ['land'], mask: 1 }).length);
 });

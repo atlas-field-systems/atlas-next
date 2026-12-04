@@ -20,6 +20,7 @@ import { Ajv, type ValidateFunction } from 'ajv';
 import command from './definitions/tasks/command.json' with { type: 'json' };
 import assetDescription from './definitions/asset/asset-description.json' with { type: 'json' };
 import registration from './definitions/asset/registration.json' with { type: 'json' };
+import commandAvailability from './definitions/asset/command-availability.json' with { type: 'json' };
 import taskQueue from './definitions/tasks/task-queue.json' with { type: 'json' };
 import taskStateReport from './definitions/tasks/task-state-report.json' with { type: 'json' };
 import task from './definitions/tasks/task.json' with { type: 'json' };
@@ -89,6 +90,7 @@ const validators = {
   position: ajv.compile(position),
   command: ajv.compile(command),
   assetDescription: ajv.compile(assetDescription),
+  commandAvailability: ajv.compile(commandAvailability),
   taskQueue: ajv.compile(taskQueue),
   taskStateReport: ajv.compile(taskStateReport),
   task: ajv.compile(task),
