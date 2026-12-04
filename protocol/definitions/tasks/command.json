@@ -1,13 +1,16 @@
 {
   "$id": "urn:atlas:command",
   "definitions": {
-    "withoutDestination": { "enum": ["return-home", "takeoff", "land"] },
     "withDestination": { "const": "move-to" },
-    "name": {
-      "oneOf": [
-        { "$ref": "#/definitions/withoutDestination" },
-        { "$ref": "#/definitions/withDestination" }
+    "withoutDestination": {
+      "allOf": [
+        { "$ref": "#/definitions/name" },
+        { "not": { "$ref": "#/definitions/withDestination" } }
       ]
+    },
+    "name": {
+      "description": "Fixed Command order for the Fieldlink availability bitmask (D333). Bit N corresponds to Command N, starting at zero.",
+      "enum": ["move-to", "return-home", "takeoff", "land"]
     }
   },
   "type": "object",

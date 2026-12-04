@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { validate } from '../../index.ts';
+import { commandOrder, validate } from '../../index.ts';
 
 test('registration accepts only Protocol Command and Asset setting names', () => {
   const description = { type: 'quadcopter', commands: ['move-to', 'return-home', 'takeoff', 'land'], settings: ['pause'], reports: [] };
@@ -70,4 +70,12 @@ test('An availability report names only Protocol Commands, once each', () => {
   assert.ok(validate('commandAvailability', { available: ['hold'] }).length);
   assert.ok(validate('commandAvailability', { available: ['land', 'land'] }).length);
   assert.ok(validate('commandAvailability', { available: ['land'], mask: 1 }).length);
+});
+
+test('Fieldlink bit positions cover the Protocol Commands in their fixed order', () => {
+  assert.deepEqual(commandOrder, ['move-to', 'return-home', 'takeoff', 'land']);
+  for (const name of commandOrder) {
+    const command = name === 'move-to' ? { name, latitude: 1, longitude: 2 } : { name };
+    assert.deepEqual(validate('command', command), []);
+  }
 });
