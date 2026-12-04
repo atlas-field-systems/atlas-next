@@ -83,6 +83,34 @@ def test_aircraft_reports_queue_availability_and_resends_it_on_reconnect():
     asyncio.run(execute(scenario, {}))
 
 
+def test_aircraft_keeps_queue_availability_as_takeoff_and_land_start():
+    async def scenario(run):
+        operator = run.operator
+        async with registered_asset(run, "quadcopter") as (asset_id, _):
+            takeoff = await task(operator, asset_id, {"name": "takeoff"})
+            await expect_state(operator, takeoff, "done")
+            land = await task(operator, asset_id, {"name": "land"})
+
+            reports = []
+
+            def through_landing(event):
+                if event.get("assetId") != asset_id:
+                    return False
+                if event.get("kind") == "commandAvailability":
+                    reports.append(event["payload"]["availableCommands"])
+                return (
+                    event.get("type") == "task"
+                    and event.get("taskId") == land.removeprefix("/tasks/")
+                    and event.get("state") == "done"
+                )
+
+            async with operator.events(after="0") as events:
+                await operator.next_event("landing completed", events, through_landing)
+            assert reports == [["move-to", "return-home", "land"], ["takeoff"]]
+
+    asyncio.run(execute(scenario, {}))
+
+
 def test_concurrent_registrations_identify_each_socket():
     async def scenario(run):
         before = await ids(run.operator)
