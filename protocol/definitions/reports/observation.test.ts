@@ -88,12 +88,13 @@ test('refuses incomplete errors, malformed Areas and fields from other measureme
   }
 });
 
-test('thread IDs are the maker\'s short Asset ID and its own counter', () => {
+test('thread IDs are the maker\'s short Asset or Plugin ID and its own counter', () => {
   const record = { ...shared, measurement: point };
-  for (const threadId of ['A1.1', 'A7.12', 'A999999999999999.999999999999999']) {
+  for (const threadId of ['A1.1', 'A7.12', 'P3.1', 'A999999999999999.999999999999999']) {
     assert.deepEqual(validate('observation', { ...record, threadId }), [], threadId);
   }
   for (const threadId of ['', 'series-1', 'A7', 'A7.', 'A7.0', 'A0.1', 'A07.1', 'T7.1', 'A7.12.1', 'A1000000000000000.1']) {
     assert.ok(validate('observation', { ...record, threadId }).length, threadId);
   }
+  assert.ok(validate('observation', { ...record, objectId: 'T1' }).length);
 });
