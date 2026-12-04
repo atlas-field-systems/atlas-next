@@ -352,6 +352,8 @@ hold the durable results; this log points to them.
 | D342 | 2026-12-04 | For areas with an altitude band, what does the encoder's area check (D319) use for terrain? | (Owner) No terrain. The encoder runs the calculation without heights, so it checks only that the rounded corners still form a valid shape whenever the exact corners do | #138 |
 | D343 | 2026-12-04 | How should the #139 text profile use the tail compression research on #147 (largest record 324 B to 116 B with a static table, 74 B with neural on 12 of 477 notes)? | (Owner) Merge #147 with literal text. #139 compresses text with a built-in static table first and runs the neural model only when the result is still over a size threshold. When the work limit (D329) hits, fall back to the static encoding, not plain text. Refines D329 | #139, #147 |
 | D344 | 2026-12-04 | Are the generated corpus and unmeasured Pi latency good enough to pick that direction? | (Owner) Yes. The corpus is representative enough, and long notes are rare, so slower worst-case encoding is acceptable. Pi and captured-traffic checks still run before adoption (D330) | #139 |
+| D345 | 2026-12-04 | Which static text table does the #139 text profile use? | (Owner) The 1.55 MB static table from the tail compression research on #147 (largest record 324 B to 116 B). Its training text and license still need confirming before it ships inside the codec | #139, #148 |
+| D346 | 2026-12-04 | At what size does the #139 text profile try the neural tier? | (Owner) When the static result exceeds 74 B. Research on #147: 12 of 477 notes needed it and the largest record became 74 B, two packets at +14 B overhead | #139, #149 |
 
 ## Open questions
 
