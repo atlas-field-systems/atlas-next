@@ -164,7 +164,10 @@ function createCodec(profile?: NeuralProfile) {
 
 export const { encode, decode } = createCodec();
 
-export function loadNeuralCodec(modelDirectory: string) {
-  return createCodec(loadNeuralProfile(modelDirectory));
+export function loadNeuralCodec(modelDirectory: string, { maxEncodeTokens = 64 }: { maxEncodeTokens?: number } = {}) {
+  if (!Number.isSafeInteger(maxEncodeTokens) || maxEncodeTokens < 0) {
+    throw new RangeError('maxEncodeTokens must be a nonnegative safe integer');
+  }
+  return createCodec(loadNeuralProfile(modelDirectory, maxEncodeTokens));
 }
 export { encodeTimestamp, decodeTimestamp } from './timestamp.ts';

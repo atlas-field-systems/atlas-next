@@ -38,13 +38,13 @@ function symbolAt(cdf: Int32Array, point: number) {
   return low;
 }
 
-export function loadNeuralProfile(directory: string): NeuralProfile {
+export function loadNeuralProfile(directory: string, maxEncodeTokens: number): NeuralProfile {
   const tokens = loadTokenizer(directory);
   const predictor = loadPredictor(directory, [0, ...tokens.encode(prompt)!]);
   return {
     tryEncode(text) {
       const ids = tokens.encode(text);
-      if (!ids) return undefined;
+      if (!ids || ids.length > maxEncodeTokens) return undefined;
       const state = predictor.startRecord(), coder = new RangeEncoder();
       for (let i = 0; i < ids.length; i++) {
         const cdf = state.cdf, token = ids[i];

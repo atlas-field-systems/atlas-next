@@ -4,7 +4,7 @@ import { loadNeuralProfile } from './profile.ts';
 import { modelDirectory, skipModel } from './model-test-path.ts';
 
 test('the fixed profile reproduces independent arithmetic bits and rejects a redundant ending', { skip: skipModel }, () => {
-  const profile = loadNeuralProfile(modelDirectory);
+  const profile = loadNeuralProfile(modelDirectory, 104);
   const text = 'battery below return threshold';
   const code = profile.tryEncode(text)!;
   assert.ok(code);
