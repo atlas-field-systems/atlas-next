@@ -357,6 +357,7 @@ hold the durable results; this log points to them.
 | D347 | 2026-12-04 | What text is the 1.55 MB static text table (D345) trained on? | (Owner) The NLTK Brown Corpus: an order-5 byte model trained on its first 6,200,000 bytes, keeping contexts seen at least 10 times | #139, #148 |
 | D348 | 2026-12-04 | What runs the #139 neural tier's integer inference inside `@atlas/fieldlink-codec`? | (Owner) Pure TypeScript for now, so both ends share one portable bundle. A C++ or Rust rewrite may come later | #139, #149 |
 | D349 | 2026-12-04 | How do the neural tier's model weights reach machines and CI? | (Owner) A script fetches a pinned upstream revision, packs the frozen integer weights and checks their SHA-256. CI caches the packed model and runs the neural tests every time. Local runs skip neural tests when the model is absent | #139, #149 |
+| D350 | 2026-12-05 | Which neural frame layout does the #139 text profile use? | (Owner) Headers 10 to 12 with a shared static/neural tier bit, and the neural arithmetic stream drops its final run of equal bits when that run is at most 16 bits (research on #147: 73 B variant). Largest corpus record 74 B. Headers 13 to 15 stay free. The full-stream frame would be 75 B with the tier bit, or would need headers 13 to 15 | #139, #149 |
 
 ## Open questions
 
