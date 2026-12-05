@@ -1,22 +1,13 @@
 import { Reader, Writer } from './bits.ts';
-import { readVarint, writeVarint } from './integers.ts';
-import { fromTextBytes, textBytes } from './literal.ts';
+import { readVarint, varintSize, writeVarint } from './integers.ts';
+import { fromTextBytes, literalTextBits, textBytes } from './literal.ts';
 import { compress, decompress } from './static-model.ts';
 
 const countBits = 6;
 const extendedCount = 2 ** countBits - 1;
 
-function varintSize(value: number) {
-  let size = 1;
-  while (value >= 128) {
-    value = Math.floor(value / 128);
-    size++;
-  }
-  return size;
-}
-
 function literalBits(raw: number) {
-  return 1 + 8 * (varintSize(raw) + raw); // Presence bit, byte count, text.
+  return 1 + literalTextBits(raw); // The record's presence bit, then the literal text.
 }
 
 function sizes(metadataBits: number, raw: number, coded: number) {

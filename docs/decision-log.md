@@ -362,6 +362,7 @@ hold the durable results; this log points to them.
 | D352 | 2026-12-05 | What default neural encoding work limit does the Fieldlink codec use (Q263)? | (Owner) 64 note tokens. Largest corpus record 99 B (3 packets at +14 B). A higher limit reaches 74 B but takes up to 45 s per note in TypeScript; revisit after the Rust rewrite (D354) | #150, #154 |
 | D353 | 2026-12-05 | Approve the Protocol change that limits which characters free text may hold (Q264)? | (Owner) Yes. Task reasons, Task state report reasons and Observation descriptions must be well-formed Unicode with no control characters except tab, newline and carriage return, and nothing from the unassigned planes 4 to 11 (U+40000 to U+BFFFF). Core and every validator reject the rest. The neural text model can represent everything that remains, so the codec needs no fallback or escape for these characters. Protocol 0.0.5 | ADR-0014, #149, #154 |
 | D354 | 2026-12-05 | When does the neural tier move off TypeScript (D348)? | (Owner) Rewrite its inference in Rust as its own ticket, right after #154 merges and before the Pi check (#151) | #155, #151 |
+| D355 | 2026-12-05 | When the neural work limit (D352) hits and plain text is smaller than the static encoding, which frame does the codec send (D343)? | (Owner) The smaller of the two, so a note never grows. D343's static fallback means "not neural", not "static even when larger". Review of #154 found a 90-character CJK note whose literal frame beats static | #150, #154 |
 
 ## Open questions
 

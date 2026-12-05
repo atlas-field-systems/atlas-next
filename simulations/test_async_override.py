@@ -86,3 +86,21 @@ def test_refusal_cli_rejects_blank_reason():
     assert "refusal: Refusal reason for 'land' must contain non-whitespace text" in (
         result.stderr
     )
+
+
+def test_refusal_cli_rejects_reason_outside_note_rule():
+    result = subprocess.run(
+        [
+            sys.executable,
+            ROOT / "simulations/runner.py",
+            "refusal",
+            "--reason",
+            "page\fbreak",
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=20,
+    )
+    assert result.returncode == 1
+    assert "follow the Protocol note rule" in result.stderr

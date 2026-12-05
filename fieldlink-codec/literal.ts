@@ -1,5 +1,5 @@
 import { Reader, Writer } from './bits.ts';
-import { readVarint, writeVarint } from './integers.ts';
+import { readVarint, varintSize, writeVarint } from './integers.ts';
 
 // Note text is well-formed Unicode (Protocol note rule, D353), so UTF-8 always round-trips.
 export function textBytes(text: string): Uint8Array {
@@ -8,6 +8,11 @@ export function textBytes(text: string): Uint8Array {
 
 export function fromTextBytes(bytes: Uint8Array): string {
   return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+}
+
+// The bits writeText spends on text of this many UTF-8 bytes.
+export function literalTextBits(byteLength: number) {
+  return 8 * (varintSize(byteLength) + byteLength);
 }
 
 export function writeText(writer: Writer, text: string) {

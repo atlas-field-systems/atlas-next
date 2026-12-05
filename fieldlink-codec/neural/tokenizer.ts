@@ -1,4 +1,5 @@
 import classes from './token-classes.json' with { type: 'json' };
+import { fromTextBytes } from '../literal.ts';
 import { verifiedFile } from './weights.ts';
 
 type TokenizerFile = {
@@ -79,7 +80,7 @@ export function loadTokenizer(directory: string) {
     decode(ids: number[]) {
       const raw: number[] = [];
       for (const id of ids) for (const symbol of spelling[id]) raw.push(bytes.get(symbol)!);
-      return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(Uint8Array.from(raw));
+      return fromTextBytes(Uint8Array.from(raw));
     },
   };
 }

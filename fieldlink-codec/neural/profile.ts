@@ -47,12 +47,13 @@ export function loadNeuralProfile(directory: string, maxEncodeTokens: number): N
         coder.narrow(cdf[token], cdf[token + 1], cdf[vocab]);
         if (i + 1 < ids.length) state.advance(token);
       }
-      return compactEnding({ tokenCount: ids.length, fullBits: ids.length ? coder.finishBits() : '' });
+      return compactEnding({ tokenCount: ids.length, fullBits: coder.finishBits() });
     },
     decodeCompact({ tokenCount, compactBits: bits }) {
       // Each other token has mass >= 1 and total mass is below 2^24. Bound expansion
       // by the transmitted arithmetic field before doing inference on an untrusted count.
-      if (!Number.isSafeInteger(tokenCount) || tokenCount < 0 || (tokenCount > 0 && !bits.length) ||
+      // Every note field requires text (Protocol), so a note has at least one token.
+      if (!Number.isSafeInteger(tokenCount) || tokenCount < 1 || !bits.length ||
           tokenCount > (bits.length + 16 + 32) * (Math.floor(2 ** 24 / (vocab - 1)) + 1)) {
         throw new Error('Invalid neural token count');
       }
@@ -70,7 +71,7 @@ export function loadNeuralProfile(directory: string, maxEncodeTokens: number): N
       }
       const text = tokens.decode(ids);
       const canonical = tokens.encode(text);
-      const mirrored = compactEnding({ tokenCount, fullBits: tokenCount ? mirror.finishBits() : '' });
+      const mirrored = compactEnding({ tokenCount, fullBits: mirror.finishBits() });
       if (mirrored.compactBits !== bits || canonical?.length !== tokenCount ||
           canonical.some((id, i) => id !== ids[i])) {
         throw new Error('Noncanonical neural text');
