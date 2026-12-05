@@ -370,6 +370,8 @@ hold the durable results; this log points to them.
 | D360 | 2026-12-05 | Does the TypeScript neural inference stay after the Rust rewrite? | (Owner) No. Keep it only until the Rust engine is proven bit-identical, then delete it in #155. No fallback | ADR-0028, #155 |
 | D361 | 2026-12-05 | Does #155 revisit the work limit (D352) and model loading (D351)? | (Owner) Yes, both are in scope, since the Rust engine changes their tradeoffs | #155 |
 | D362 | 2026-12-05 | Is the built WebAssembly file committed, or built on every machine? | (Owner) Committed, built with a pinned Rust version. CI rebuilds it and fails if it differs. Running checks or installing the codec never needs Rust | ADR-0028, #155 |
+| D363 | 2026-12-05 | Does the neural work limit (D352) rise after the Rust rewrite (Q265)? | (Owner) Yes, from 64 to 76 tokens once the Pi check (#151) confirms the latency is acceptable. Until then it stays 64. On x86 in Rust the 76-token tail note takes about 3.7 s to encode or decode, and its frame drops from 99 B to 74 B, one packet fewer | #151, #155 |
+| D364 | 2026-12-05 | Does model loading (D351) change with the Rust engine (Q266)? | (Owner) No. Keep `loadNeuralCodec(directory)`, loaded once per process. The package ships the WebAssembly module and callers choose the verified model directory. Loading took about 3 s on x86, down from 15 s | #155 |
 
 ## Open questions
 
@@ -377,5 +379,3 @@ hold the durable results; this log points to them.
 | --- | --- | --- |
 | Q151 | Should larger CI runs use faster-than-real time (D153)? Needs a fake clock in Core and the gateway | Nothing yet |
 | Q166 | (Owner, future) Tracks: a typed entity, like Assets and geo features. What is a track, and are Observations still entities? Partly settled by D195 to D197 | Nothing yet |
-| Q265 | (proposed) Raise the D352 default from 64 to 76 tokens after the Pi check confirms the latency is acceptable. The 76-token tail record takes 3.65 s to encode and 3.62 s to decode in Rust on x86. It drops from 99 B to 74 B, saving one packet at 14 B overhead | D352 update |
-| Q266 | (proposed) Keep D351's explicit `loadNeuralCodec(directory)` and load once per process. On x86, verifying and initializing the model took 2.93 s in Rust, down from 14.96 s in TypeScript. Both used about 473 MiB of process RSS after loading. The package supplies the WebAssembly module and callers still choose the verified model directory | Nothing yet |
