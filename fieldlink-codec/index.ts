@@ -118,7 +118,8 @@ function readRecord<K extends Kind>(kind: K, reader: Reader, compact: boolean): 
   return { kind, payload: codecs[kind].read(reader, compact) };
 }
 
-const neuralThreshold = 74;
+// Records still over this many bytes after the static and literal tiers try neural (D346, D356).
+export const neuralThreshold = 74;
 
 function createCodec(profile?: NeuralProfile) {
   let neuralThresholdCrossings = 0;
