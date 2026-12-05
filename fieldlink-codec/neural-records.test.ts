@@ -35,6 +35,19 @@ test('a zero work limit counts tail notes without running the model', { skip: sk
   assert.equal(codec.neuralThresholdCrossings, 8);
 });
 
+test('over the work limit, a literal smaller than static is sent unchanged (D355)', { skip: skipModel }, () => {
+  const codec = loadNeuralCodec(modelDirectory, { maxEncodeTokens: 1 });
+  const record = { kind: 'taskStateReport' as const, payload: {
+    taskId: 'T1', state: 'failed' as const, reason: '目'.repeat(90),
+  } };
+  const frame = codec.encode(record);
+  assert.ok(frame.length > 74);
+  assert.equal(frame[0] >> 4, 1, 'literal Task state report header');
+  assert.deepEqual(frame, encode(record));
+  assert.equal(codec.neuralEncodeCalls, 0);
+  assert.deepEqual(codec.decode(frame), record);
+});
+
 test('a long digit run falls back within the work of sending the lower tier', { skip: skipModel }, () => {
   const codec = loadNeuralCodec(modelDirectory, { maxEncodeTokens: 1 });
   const record = { kind: 'taskStateReport' as const, payload: {
