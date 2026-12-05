@@ -14,7 +14,7 @@ from websockets.asyncio.client import ClientConnection
 from websockets.exceptions import ConnectionClosed
 
 from asset_types import TYPES, AssetType
-from scenario import VERSION, connect_asset, welcome_asset_id
+from scenario import VERSION, connect_asset, protocol_validator, welcome_asset_id
 
 
 @dataclass
@@ -31,9 +31,14 @@ type CommandOverride = Callable[
 ]
 
 
-def _has_reason_text(reason: str) -> bool:
+NOTE_TEXT = protocol_validator("urn:atlas:text").evolve(
+    schema={"$ref": "urn:atlas:text#/definitions/note"}
+)
+
+
+def _is_reason(reason: str) -> bool:
     # The Gateway's JavaScript validator also treats U+FEFF as whitespace.
-    return bool(reason.replace("\ufeff", "").strip())
+    return bool(reason.replace("\ufeff", "").strip()) and NOTE_TEXT.is_valid(reason)
 
 
 class SimulatedAsset:
@@ -46,9 +51,10 @@ class SimulatedAsset:
         overrides: dict[str, CommandOverride],
     ):
         for command, reason in refuse.items():
-            if not _has_reason_text(reason):
+            if not _is_reason(reason):
                 raise ValueError(
                     f"Refusal reason for {command!r} must contain non-whitespace text"
+                    " and follow the Protocol note rule"
                 )
         self.overrides = overrides
         self.orbit_origin: tuple[float, float, float] | None = None
@@ -404,7 +410,7 @@ class SimulatedAsset:
                     await self.finish(self.active, "done")
                 else:
                     reason = str(error)
-                    if not _has_reason_text(reason):
+                    if not _is_reason(reason):
                         reason = type(error).__name__
                     await self.finish(self.active, "failed", reason=reason)
                 continue

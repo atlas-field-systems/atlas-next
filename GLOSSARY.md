@@ -98,6 +98,10 @@ _Avoid_: driver, transport, adapter
 **Fieldlink codec**:
 The shared package that encodes and decodes individual records for low-bandwidth Fieldlinks.
 
+**Note text**:
+Free text a person writes in a record: a Task's reason, a Task state report's reason or an Observation's description. It must be well-formed Unicode with no control characters except tab, newline and carriage return, and nothing from the unassigned planes 4 to 11 (D353). Protocol and the Fieldlink codec reject anything else.
+_Avoid_: comment, message
+
 **Link identity**:
 What a Fieldlink uses to recognize an Asset on its link, such as a Meshtastic node ID, or the name an IP Asset sends when it connects. Only the gateway maps it to an Asset ID. Core never sees link identities.
 _Avoid_: radio identity, node ID, address
