@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { parseArgs } from 'node:util';
-import { encode, loadNeuralCodec } from '@atlas/fieldlink-codec';
+import { encode, loadNeuralCodec, neuralThreshold } from '@atlas/fieldlink-codec';
 import { records, expectedRecords, literalSizes, modelDirectory, skipModel } from './fixtures.mjs';
 
 const { values } = parseArgs({ options: { 'all-tail-notes': { type: 'boolean' } } });
@@ -11,7 +11,7 @@ const notes = records.map(({ kind, payload }, i) => ({
 })).filter(row => row.text !== undefined);
 console.log(records.length + ' research records, 51-byte packets');
 console.log(notes.filter(row => row.size < row.literal).length + ' of ' + notes.length + ' notes shrink. ' +
-  notes.filter(row => row.size > 74).length + ' text-bearing records still exceed 74 bytes.');
+  notes.filter(row => row.size > neuralThreshold).length + ' text-bearing records still exceed ' + neuralThreshold + ' bytes.');
 
 function summarize(tier, lengths) {
   const sorted = lengths.toSorted((a, b) => a - b);

@@ -412,6 +412,8 @@ class SimulatedAsset:
                     reason = str(error)
                     if not _is_reason(reason):
                         reason = type(error).__name__
+                    if not _is_reason(reason):
+                        reason = "Command failed"
                     await self.finish(self.active, "failed", reason=reason)
                 continue
             moving = self.movement is not None and not self.paused
