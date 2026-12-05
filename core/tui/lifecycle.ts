@@ -2,8 +2,9 @@ import { get } from 'node:https';
 import { protocolVersion } from '@atlas/protocol';
 import { execFileSync } from 'node:child_process';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { existsSync, linkSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, linkSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { writeFileAtomic } from '../../shared/atomic-file.ts';
 import { ApiKeys, fingerprint } from '../server/admin/api-keys.ts';
 import { isRecord } from '../../shared/record.ts';
 
@@ -26,9 +27,7 @@ function writeTemp(path: string, value: unknown) {
 }
 
 function save(path: string, value: unknown) {
-  const temp = writeTemp(path, value);
-  try { renameSync(temp, path); }
-  finally { discardTemp(temp); }
+  writeFileAtomic(path, JSON.stringify(value), 0o600);
 }
 
 function bind(file: string, target: string, readOnly = false) {

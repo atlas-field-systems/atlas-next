@@ -2,7 +2,8 @@ import { fingerprint } from '../admin/api-keys.ts';
 import type { Context, Route } from './routing.ts';
 import { isObjectId } from '@atlas/protocol';
 import type { IssueId } from '../ids.ts';
-import { renameSync, mkdirSync, unlinkSync } from 'node:fs';
+import { mkdirSync, unlinkSync } from 'node:fs';
+import { renameDurable } from '../../../shared/atomic-file.ts';
 import { open } from 'node:fs/promises';
 import type { ServerResponse } from 'node:http';
 import { join } from 'node:path';
@@ -43,7 +44,7 @@ async function handleObject({ req, res, apiKey, gatewayId, requireKey, append, r
         size = (await file.stat()).size;
       } finally { await file.close(); }
       requireKey();
-      renameSync(temporary, path);
+      renameDurable(temporary, path);
       published = true;
       const record: ObjectRecord = { type: 'object', objectId, name, size, timestamp: new Date().toISOString(),
         addedBy: gatewayId ?? pluginId ?? fingerprint(apiKey) };
@@ -61,11 +62,11 @@ async function handleObject({ req, res, apiKey, gatewayId, requireKey, append, r
   try {
     if (req.method === 'DELETE' && !match[2]) {
       const removed = path + '.deleted';
-      renameSync(path, removed);
+      renameDurable(path, removed);
       try {
         append({ type: 'objectDeleted', objectId: match[1], timestamp: new Date().toISOString() });
       } catch (error) {
-        renameSync(removed, path);
+        renameDurable(removed, path);
         throw error;
       }
       objects.delete(match[1]);

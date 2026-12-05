@@ -3,5 +3,5 @@
     "target": "ES2024", "module": "NodeNext", "strict": true,
     "allowImportingTsExtensions": true, "resolveJsonModule": true, "noEmit": true
   },
-  "include": ["shared/observation-area", "core", "fieldlink-codec", "protocol", "gateway"]
+  "include": ["shared", "core", "fieldlink-codec", "protocol", "gateway"]
 }

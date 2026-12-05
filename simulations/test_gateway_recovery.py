@@ -44,7 +44,8 @@ def test_failed_registration_receipt_save_leaves_description_open(tmp_path):
             operator = Operator(
                 url, ssl.create_default_context(cafile=tmp_path / "cert.pem")
             )
-            blocked = tmp_path / "gateway.json.state.tmp"
+            blocked = tmp_path / "gateway.json.state"
+            blocked.unlink()
             blocked.mkdir()
             async with connect(link) as socket:
                 await socket.send(hello())

@@ -1,6 +1,7 @@
 import { createInterface } from 'node:readline';
 import { stripVTControlCharacters } from 'node:util';
-import { mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { publishFile } from '../shared/atomic-file.ts';
 import { dirname, join } from 'node:path';
 import { once } from 'node:events';
 import { spawn } from 'node:child_process';
@@ -25,7 +26,7 @@ async function editSettings(file: string) {
     await once(child, 'exit');
     if (child.exitCode !== 0) throw new Error('Editor exited without saving');
     readSettings(draft);
-    renameSync(draft, file);
+    publishFile(draft, file);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

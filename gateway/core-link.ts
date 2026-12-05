@@ -2,13 +2,14 @@ import { isDeepStrictEqual } from 'node:util';
 import { once } from 'node:events';
 import { coreFetch, outbox, unavailable, UnknownGateway } from './outbox.ts';
 import { taskSync, type AssetState } from './task-sync.ts';
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import type { AssetBinding, GatewayAssets } from './gateway-assets.ts';
 import type { AssetFrameSink, AssetRegistrationResult, AssetUpdate } from './asset-frames.ts';
 import { commandAvailabilityErrors, isAssetId, isAssetRegistration, isCommandAvailability, isObjectId, protocolVersion, validate, validationErrors,
   type AssetRegistration, type CommandAvailability } from '@atlas/protocol';
 import { isRecord } from '../shared/record.ts';
 import { object } from './json.ts';
+import { writeFileAtomic } from '../shared/atomic-file.ts';
 
 interface Options {
   coreUrl: string;
@@ -61,8 +62,7 @@ export async function startCoreLink({ coreUrl, apiKey, path, assets, retryRegist
     }
   }
   function save(gatewayId: string, bindings = assets.entries(), receipts = attempts.entries()) {
-    writeFileSync(path + '.tmp', JSON.stringify({ gatewayId, assets: [...bindings], attempts: [...receipts] }));
-    renameSync(path + '.tmp', path);
+    writeFileAtomic(path, JSON.stringify({ gatewayId, assets: [...bindings], attempts: [...receipts] }));
     savedGatewayId = gatewayId;
   }
   function finishRegistration(gatewayId: string, identity: string, binding: AssetBinding) {

@@ -19,9 +19,16 @@ export default tseslint.config({ ignores: ['simulations/.venv/**', 'fieldlink-co
         message: 'Use DEG_TO_RAD from shared/geodesy.ts instead of Math.PI / 180.' },
       { selector: 'BinaryExpression[operator="/"][left.value=180]:has(MemberExpression[object.name="Math"][property.name="PI"])',
         message: 'Use RAD_TO_DEG from shared/geodesy.ts instead of 180 / Math.PI.' }
-    ]
+    ],
+    'no-restricted-imports': ['error', ...['node:fs', 'fs'].map(name => ({
+      name, importNames: ['renameSync'],
+      message: 'Use writeFileAtomic, publishFile or renameDurable from shared/atomic-file.ts. A bare renameSync can lose the file after a crash.'
+    }))]
   }
 }, {
   files: ['shared/geodesy.ts'],
   rules: { 'no-restricted-syntax': 'off' }
+}, {
+  files: ['shared/atomic-file.ts'],
+  rules: { 'no-restricted-imports': 'off' }
 });
