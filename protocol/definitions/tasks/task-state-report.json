@@ -20,7 +20,8 @@
     },
     "reason": {
       "type": "string",
-      "pattern": "\\S"
+      "pattern": "\\S",
+      "allOf": [{ "$ref": "urn:atlas:text#/definitions/note" }]
     }
   },
   "if": {

@@ -49,7 +49,8 @@ export function loadTokenizer(directory: string) {
     if (symbols.length > maxTokens - ids.length) return false;
     for (const symbol of symbols) {
       const id = vocab.get(symbol);
-      if (id === undefined) return false; // Some UTF-8 lead bytes are absent from the frozen vocabulary.
+      // The Protocol note rule (D353) excludes every byte missing from the frozen vocabulary.
+      if (id === undefined) throw new Error('Text outside the Protocol note rule');
       ids.push(id);
     }
     return true;
@@ -59,7 +60,6 @@ export function loadTokenizer(directory: string) {
       // ByteLevel spells one symbol per UTF-8 byte. UTF-16 length is a cheap lower
       // bound on byte length, even for a single word that would need a large BPE merge.
       if (maxTokens === 0 || text.length > maxTokens * maxTokenBytes) return undefined;
-      if (!text.isWellFormed()) return undefined; // Lower tiers carry the existing UTF-16 escape.
       const ids: number[] = [];
       for (const part of text.split(specialPattern)) {
         const special = specials.get(part);

@@ -1,24 +1,13 @@
 import { Reader, Writer } from './bits.ts';
 import { readVarint, writeVarint } from './integers.ts';
 
+// Note text is well-formed Unicode (Protocol note rule, D353), so UTF-8 always round-trips.
 export function textBytes(text: string): Uint8Array {
-  if (text.isWellFormed()) return new TextEncoder().encode(text);
-  // Isolated surrogates are valid JSON string data but cannot round-trip through UTF-8.
-  const bytes = new Uint8Array(1 + text.length * 2);
-  bytes[0] = 255;
-  const units = new DataView(bytes.buffer);
-  for (let i = 0; i < text.length; i++) units.setUint16(1 + i * 2, text.charCodeAt(i));
-  return bytes;
+  return new TextEncoder().encode(text);
 }
 
 export function fromTextBytes(bytes: Uint8Array): string {
-  if (bytes[0] !== 255) return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
-  if (bytes.length % 2 === 0) throw new Error('Invalid UTF-16 length');
-  const units = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  let text = '';
-  for (let i = 1; i < bytes.length; i += 2) text += String.fromCharCode(units.getUint16(i));
-  if (text.isWellFormed()) throw new Error('Noncanonical UTF-16 literal');
-  return text;
+  return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
 }
 
 export function writeText(writer: Writer, text: string) {

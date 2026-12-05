@@ -358,6 +358,10 @@ hold the durable results; this log points to them.
 | D348 | 2026-12-04 | What runs the #139 neural tier's integer inference inside `@atlas/fieldlink-codec`? | (Owner) Pure TypeScript for now, so both ends share one portable bundle. A C++ or Rust rewrite may come later | #139, #149 |
 | D349 | 2026-12-04 | How do the neural tier's model weights reach machines and CI? | (Owner) A script fetches a pinned upstream revision, packs the frozen integer weights and checks their SHA-256. CI caches the packed model and runs the neural tests every time. Local runs skip neural tests when the model is absent | #139, #149 |
 | D350 | 2026-12-05 | Which neural frame layout does the #139 text profile use? | (Owner) Headers 10 to 12 with a shared static/neural tier bit, and the neural arithmetic stream drops its final run of equal bits when that run is at most 16 bits (research on #147: 73 B variant). Largest corpus record 74 B. Headers 13 to 15 stay free. The full-stream frame would be 75 B with the tier bit, or would need headers 13 to 15 | #139, #149 |
+| D351 | 2026-12-05 | How does a caller supply the neural weights (Q262)? | (Owner) `loadNeuralCodec(directory)` loads one verified model directory. Plain `encode` and `decode` stay static-only and report frames that need the model. Revisit when the Rust rewrite (D354) changes how the model loads | #149, #154 |
+| D352 | 2026-12-05 | What default neural encoding work limit does the Fieldlink codec use (Q263)? | (Owner) 64 note tokens. Largest corpus record 99 B (3 packets at +14 B). A higher limit reaches 74 B but takes up to 45 s per note in TypeScript; revisit after the Rust rewrite (D354) | #150, #154 |
+| D353 | 2026-12-05 | Approve the Protocol change that limits which characters free text may hold (Q264)? | (Owner) Yes. Task reasons, Task state report reasons and Observation descriptions must be well-formed Unicode with no control characters except tab, newline and carriage return, and nothing from the unassigned planes 4 to 11 (U+40000 to U+BFFFF). Core and every validator reject the rest. The neural text model can represent everything that remains, so the codec needs no fallback or escape for these characters. Protocol 0.0.5 | ADR-0014, #149, #154 |
+| D354 | 2026-12-05 | When does the neural tier move off TypeScript (D348)? | (Owner) Rewrite its inference in Rust as its own ticket, right after #154 merges and before the Pi check (#151) | #155, #151 |
 
 ## Open questions
 
@@ -365,6 +369,3 @@ hold the durable results; this log points to them.
 | --- | --- | --- |
 | Q151 | Should larger CI runs use faster-than-real time (D153)? Needs a fake clock in Core and the gateway | Nothing yet |
 | Q166 | (Owner, future) Tracks: a typed entity, like Assets and geo features. What is a track, and are Observations still entities? Partly settled by D195 to D197 | Nothing yet |
-| Q262 | How does a caller supply the neural weights? The proposed API loads one verified model directory with `loadNeuralCodec(directory)`. The existing entry points use the static tier and identify incoming frames that require the neural profile. | #149 API adoption |
-| Q263 | What default neural encoding work limit should the Fieldlink codec use? The proposed default is 64 note tokens. | #150 work limit adoption |
-| Q264 | How should the Fieldlink codec send a note the neural tokenizer cannot represent? The proposed fallback sends the smaller literal/static frame. | #149 text fallback adoption |

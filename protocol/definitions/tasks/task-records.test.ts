@@ -89,3 +89,16 @@ test('Fieldlink bit positions cover the Protocol Commands in their fixed order',
     assert.deepEqual(validate('command', command), []);
   }
 });
+
+test('Note text refuses characters outside the note rule', () => {
+  const note = (text: string) => [
+    validate('taskStateReport', { taskId: 'T1', state: 'failed', reason: text }),
+    validate('task', { taskId: 'T1', assetId: 'A1', command: { name: 'land' }, state: 'failed', reason: text }),
+  ];
+  for (const text of ['drain cover loose 🌲 é', 'two\tcolumns\nand\r\nlines', '\u{3FFFF}', '\u{C0000}']) {
+    assert.deepEqual(note(text), [[], []], JSON.stringify(text));
+  }
+  for (const text of ['drive\u0004cut out', 'page\fbreak', 'x\u0085', 'half \uD800', '\u{40000}', '\u{BFFFF}']) {
+    assert.ok(note(text).every(errors => errors.length), JSON.stringify(text));
+  }
+});

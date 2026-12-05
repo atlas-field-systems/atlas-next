@@ -31,7 +31,6 @@ test('Task state reports preserve short IDs and optional reasons', () => {
       { state: 'running' as const, taskId },
       { state: 'failed' as const, taskId, reason: 'obstacle in path, could not find a way around' },
       { state: 'done' as const, taskId, reason: '\uFEFF🌲 e\u0301' },
-      { state: 'cancelled' as const, taskId, reason: '\uD800x\uDC00' },
     ]) {
       const record = { kind: 'taskStateReport' as const, payload };
       assert.deepEqual(decode(encode(record)), record);
@@ -51,8 +50,20 @@ test('refuses reserved headers, malformed IDs, invalid literal text and incomple
     [0x1f, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x00],
     [0x10, 0x12, 0xff, 0xfe], // length exceeds remaining bytes
     [0x10, 0x12, 0x03, 0x00], // one invalid UTF-8 continuation byte
-    [0x10, 0x12, 0x05, 0xfe, 0x00], // UTF-16 marker and a partial code unit
+    [0x10, 0x12, 0x05, 0xfe, 0x00], // a byte that never appears in UTF-8
   ]) assert.throws(() => decode(Uint8Array.from(packet)));
+});
+
+test('refuses note text outside the Protocol note rule before encoding', () => {
+  for (const reason of ['\uD800x\uDC00', 'drive\u0004 cut out', 'page\fbreak', '\u{50000}']) {
+    assert.throws(() => encode({ kind: 'taskStateReport', payload: { taskId: 'T1', state: 'failed', reason } }));
+  }
+  // Swap the literal 'x' for U+0004 wherever its bits fall in the frame.
+  const frame = encode({ kind: 'taskStateReport', payload: { taskId: 'T1', state: 'failed', reason: 'x' } });
+  const bits = Array.from(frame, byte => byte.toString(2).padStart(8, '0')).join('');
+  assert.equal(bits.split('01111000').length, 2);
+  const swapped = bits.replace('01111000', '00000100').match(/.{8}/g)!.map(byte => parseInt(byte, 2));
+  assert.throws(() => decode(Uint8Array.from(swapped)), /pattern/);
 });
 
 test('packet mutations either fail closed or produce a complete Protocol-valid record', () => {

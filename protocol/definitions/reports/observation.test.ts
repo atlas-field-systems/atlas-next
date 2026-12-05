@@ -39,6 +39,7 @@ test('accepts all five Observation measurements and their optional fields', () =
     ...shared, measurement: point, confidence: 0, description: 'First sighting',
     objectId: 'O1', threadId: 'A7.12',
   }), []);
+  assert.ok(validate('observation', { ...shared, measurement: point, description: 'smoke\u0004' }).length);
 });
 
 test('requires observed time, a known detected kind and a known sensor', () => {

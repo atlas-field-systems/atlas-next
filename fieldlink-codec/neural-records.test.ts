@@ -70,16 +70,6 @@ test('all corpus records round-trip with independent neural tail frames and no g
   assert.equal(largestFrame, 74);
   assert.equal(codec.neuralThresholdCrossings, 8);
   assert.equal(codec.neuralEncodeCalls, 8);
-  for (const escape of ['\uD800', '\u{50000}']) {
-    const reason = 'The drive cut out near the end of the run. '.repeat(6) + escape;
-    const record = { kind: 'taskStateReport' as const, payload: { taskId: 'T1', state: 'failed' as const, reason } };
-    const lower = encode(record);
-    assert.ok(lower.length > 74);
-    assert.deepEqual(codec.encode(record), lower);
-    assert.deepEqual(codec.decode(lower), record);
-  }
-  assert.equal(codec.neuralThresholdCrossings, 10);
-  assert.equal(codec.neuralEncodeCalls, 8);
   // Canonical arithmetic for "battery below return threshold", but the static frame is below the gate.
   assert.throws(() => codec.decode(Buffer.from("a01a29a03554261aa25f18", 'hex')), /Noncanonical neural tier choice/);
   // The same arithmetic stream with its redundant suffix, and a count that cannot fit its field.
