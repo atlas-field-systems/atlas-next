@@ -11,7 +11,7 @@
     "dts-bundle-generator": "^9.5.1",
     "esbuild": "^0.28.2",
     "ajv": "^8.20.0",
-    "@atlas/protocol": "0.0.4"
+    "@atlas/protocol": "0.0.5"
   },
   "files": [
     "dist/index.js",

@@ -1,0 +1,11 @@
+{
+  "$id": "urn:atlas:text",
+  "description": "Rules for free text that people write, such as Task reasons and Observation descriptions (D353).",
+  "definitions": {
+    "note": {
+      "description": "Well-formed Unicode with no control characters except tab, newline and carriage return, and nothing from the unassigned planes 4 to 11 (U+40000 to U+BFFFF). The Fieldlink codec's neural text model cannot represent these characters. The planes are written as JSON escapes so JavaScript and Python regular expressions both see the characters themselves.",
+      "type": "string",
+      "pattern": "^[^\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF\ud8c0\udc00-\udabf\udfff]*$"
+    }
+  }
+}
