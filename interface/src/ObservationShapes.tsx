@@ -7,6 +7,7 @@ import { feedKey, type Observation } from './picture';
 import { observationColors as colors } from './observation-markers';
 import { terrainAltitude } from './geoid';
 import { destination, elevationGeometry } from './observation-geometry';
+import { DEG_TO_RAD, WEB_MERCATOR_CIRCUMFERENCE_M } from '../../shared/geodesy.ts';
 const sourceId = 'observations-areas';
 const elevationLayer = sourceId + '-elevation';
 const elevationDot = 'observation-elevation-dot';
@@ -38,7 +39,7 @@ export function bearingGuide(map: ViewportMap, measurement: Bearing, focused: bo
   const { observer, azimuth } = measurement;
   if (azimuth.error >= 180) return []; // A full turn gives no directional information.
   const origin: [number, number] = [observer.longitude, observer.latitude];
-  const metresPerPixel = 40_075_017 * Math.cos(observer.latitude * Math.PI / 180) / (512 * 2 ** map.getZoom());
+  const metresPerPixel = WEB_MERCATOR_CIRCUMFERENCE_M * Math.cos(observer.latitude * DEG_TO_RAD) / (512 * 2 ** map.getZoom());
   const shortGuide = Math.max(0.1, 128 * metresPerPixel);
   let length = shortGuide;
   if (focused) {
@@ -93,7 +94,7 @@ function elevationGuide(map: ViewportMap, row: Observation): FeatureCollection['
   if (Math.abs(observer.latitude) === 90) return [];
   const altitude = terrainAltitude({ ...observer, altitude: observer.altitude.value });
   if (altitude === undefined) return [];
-  const metresPerPixel = 40_075_017 * Math.cos(observer.latitude * Math.PI / 180) / (512 * 2 ** map.getZoom());
+  const metresPerPixel = WEB_MERCATOR_CIRCUMFERENCE_M * Math.cos(observer.latitude * DEG_TO_RAD) / (512 * 2 ** map.getZoom());
   const terrain = map.getTerrain();
   const sampleTerrain = terrain && map.isSourceLoaded(terrain.source);
   if (terrain && !sampleTerrain && measurement.type === 'bearing-range') return [];

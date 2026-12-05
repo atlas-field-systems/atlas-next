@@ -2,6 +2,7 @@ import { geographicDestination, type MapFeature } from '@ridgeline/map';
 import { areaCenter } from './observation-geometry';
 import { terrainAltitude } from './geoid';
 import { feedKey, observationName, type Observation, type ObservationType } from './picture';
+import { DEG_TO_RAD } from '../../shared/geodesy.ts';
 
 export const observationColors = {
   point: '#ecd097', bearing: '#e9be7b', 'bearing-range': '#8bdccf', range: '#c0b9ed', area: '#c5d995'
@@ -49,7 +50,7 @@ function observationAnchor(measurement: Measurement): Coordinates {
   const { observer, azimuth, elevation, range } = measurement;
   if (Math.abs(observer.latitude) === 90) return observer;
   // The marker represents the nominal reading. Core supplies the uncertainty area.
-  const inclination = (elevation?.value ?? 0) * Math.PI / 180;
+  const inclination = (elevation?.value ?? 0) * DEG_TO_RAD;
   const [longitude, latitude] = geographicDestination(
     [observer.longitude, observer.latitude], range.value * Math.cos(inclination), azimuth.value
   );

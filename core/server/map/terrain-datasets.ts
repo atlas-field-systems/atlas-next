@@ -7,9 +7,10 @@ import type { GeoTIFF, GeoTIFFImage } from 'geotiff';
 import type { TileCoordinate } from './tile-coordinate.ts';
 import { missingFile, withLocalGeoTiff } from './local-geotiff.ts';
 import {
-  equatorialCircumference, mapterhornWins, maxTerrainZoom, mercator, mercatorLatitude, terrainWebp, tileResolution, tileSize,
+  mapterhornWins, maxTerrainZoom, mercator, terrainWebp, tileResolution, tileSize,
   type composeTerrainTile, type Point, type TerrainSample
 } from './terrain.ts';
+import { WEB_MERCATOR_CIRCUMFERENCE_M, mercatorLatitude } from '../../../shared/geodesy.ts';
 
 type Grid = { index: number; width: number; height: number; dx: number; dy: number };
 type Dataset = {
@@ -20,7 +21,7 @@ type Dataset = {
 type CatalogEntry = { version: string; dataset: Dataset | undefined };
 
 const versionOf = (stat: Stats) => [stat.dev, stat.ino, stat.size, stat.mtimeMs, stat.ctimeMs].join('/');
-const halfWorld = equatorialCircumference / 2;
+const halfWorld = WEB_MERCATOR_CIRCUMFERENCE_M / 2;
 
 function gridFor(image: GeoTIFFImage, index: number, widthMetres: number, heightMetres: number): Grid {
   const width = image.getWidth();
@@ -154,7 +155,7 @@ export function terrainDatasets(directory: string, diagnostic: (message: string)
     const positions = points.flatMap((point, index) => {
       if (Math.abs(point.latitude) > mercatorLatitude) return [];
       const { x, y, scale } = mercator(point);
-      return [{ x: x * equatorialCircumference - halfWorld, y: halfWorld - y * equatorialCircumference, scale, index }];
+      return [{ x: x * WEB_MERCATOR_CIRCUMFERENCE_M - halfWorld, y: halfWorld - y * WEB_MERCATOR_CIRCUMFERENCE_M, scale, index }];
     });
     for (const dataset of await snapshot()) {
       const pending = positions.filter(point => !result[point.index] && covers(dataset, point.x, point.y));

@@ -4,7 +4,8 @@ import { readGeoidCorners, validateGeoidGrid } from '../../../shared/geoid-grid.
 import { geoidCell, sampleGeoid } from '../../../shared/map-geometry.ts';
 import type { Route } from '../http/routing.ts';
 import { withLocalGeoTiff } from './local-geotiff.ts';
-import { finestTerrainTiles, mapterhornWins, mercator, mercatorLatitude, terrariumHeight, tileResolution, tileSize, type Point, type ReadTerrainTile, type TerrainSample } from './terrain.ts';
+import { finestTerrainTiles, mapterhornWins, mercator, terrariumHeight, tileResolution, tileSize, type Point, type ReadTerrainTile, type TerrainSample } from './terrain.ts';
+import { mercatorLatitude } from '../../../shared/geodesy.ts';
 
 type Height = Point & { height: number; source: string; resolution: number };
 

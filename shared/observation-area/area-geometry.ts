@@ -1,13 +1,10 @@
 import type { ObservationArea, ObservationHorizontalError, ObservationLinearRing, ObservationPosition } from '@atlas/protocol';
+import { DEG_TO_RAD, MEAN_EARTH_RADIUS_M, RAD_TO_DEG } from '../geodesy.ts';
 
 export type HeightLookup = (points: readonly { latitude: number; longitude: number }[]) =>
   Promise<readonly ({ height: number } | undefined)[]>;
 
 export type LocalPoint = [number, number]; // [eastMetres, northMetres]
-
-export const EARTH_RADIUS_M = 6_371_008.8;
-export const DEG_TO_RAD = Math.PI / 180;
-export const RAD_TO_DEG = 180 / Math.PI;
 
 export function wrapLongitude(longitude: number): number {
   const wrapped = ((longitude + 180) % 360 + 360) % 360 - 180;
@@ -27,18 +24,18 @@ export function localProjection(originLat: number, originLon: number) {
   return {
     toLocal(latitude: number, longitude: number): LocalPoint {
       const dLon = wrapLongitude(longitude - originLon);
-      const east = dLon * DEG_TO_RAD * EARTH_RADIUS_M * cosLat;
-      const north = (latitude - originLat) * DEG_TO_RAD * EARTH_RADIUS_M;
+      const east = dLon * DEG_TO_RAD * MEAN_EARTH_RADIUS_M * cosLat;
+      const north = (latitude - originLat) * DEG_TO_RAD * MEAN_EARTH_RADIUS_M;
       return [east, north];
     },
     toUnwrappedWgs84([east, north]: LocalPoint): [number, number] {
-      const lat = clampLatitude(originLat + (north / EARTH_RADIUS_M) * RAD_TO_DEG);
-      const lon = originLon + (east / (EARTH_RADIUS_M * cosLat)) * RAD_TO_DEG;
+      const lat = clampLatitude(originLat + (north / MEAN_EARTH_RADIUS_M) * RAD_TO_DEG);
+      const lon = originLon + (east / (MEAN_EARTH_RADIUS_M * cosLat)) * RAD_TO_DEG;
       return [lon, lat];
     },
     toWgs84([east, north]: LocalPoint): ObservationPosition {
-      const lat = clampLatitude(originLat + (north / EARTH_RADIUS_M) * RAD_TO_DEG);
-      const lon = wrapLongitude(originLon + (east / (EARTH_RADIUS_M * cosLat)) * RAD_TO_DEG);
+      const lat = clampLatitude(originLat + (north / MEAN_EARTH_RADIUS_M) * RAD_TO_DEG);
+      const lon = wrapLongitude(originLon + (east / (MEAN_EARTH_RADIUS_M * cosLat)) * RAD_TO_DEG);
       return [lon, lat];
     }
   };

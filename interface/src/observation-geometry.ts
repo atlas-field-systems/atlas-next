@@ -3,6 +3,7 @@ import { LngLat } from 'maplibre-gl';
 import type { Feature, Point } from 'geojson';
 import type { ObservationArea, ObservationPosition } from '../../protocol/index';
 import type { Observation } from './picture';
+import { DEG_TO_RAD } from '../../shared/geodesy.ts';
 
 type Measurement = Observation['payload']['measurement'];
 type DirectionalMeasurement = Extract<Measurement, { type: 'bearing' | 'bearing-range' }>;
@@ -77,7 +78,7 @@ function sectorEndpoints(area: ObservationArea, origin: ObservationPosition, azi
       const distance = geographicDistance(origin, corner);
       if (!distance) continue;
       const angle = geographicBearing(origin, corner);
-      const side = sides[Math.sin((angle - azimuth) * Math.PI / 180) < 0 ? 0 : 1];
+      const side = sides[Math.sin((angle - azimuth) * DEG_TO_RAD) < 0 ? 0 : 1];
       const endpoint = { corner, distance, angle };
       if (!side.nearest || distance < side.nearest.distance) side.nearest = endpoint;
       if (!side.farthest || distance > side.farthest.distance) side.farthest = endpoint;
@@ -132,7 +133,7 @@ export function elevationGeometry(measurement: DirectionalMeasurement, {
   ]);
   const features: ElevationFeature[] = [];
   for (const angle of angles) {
-    const radians = angle * Math.PI / 180;
+    const radians = angle * DEG_TO_RAD;
     const horizontal = Math.cos(radians), vertical = Math.sin(radians);
     let previous = 0;
     for (let index = 0; index <= 16; index++) {

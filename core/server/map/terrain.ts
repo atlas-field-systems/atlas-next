@@ -1,5 +1,6 @@
 import sharp from 'sharp';
 import { tileAtZoom, type TileCoordinate } from './tile-coordinate.ts';
+import { DEG_TO_RAD, WEB_MERCATOR_CIRCUMFERENCE_M } from '../../../shared/geodesy.ts';
 
 export type Point = { latitude: number; longitude: number };
 export type TerrainSample = { orthometricHeight: number; resolution: number; source: string };
@@ -7,13 +8,11 @@ export type ReadTerrainTile = (tile: TileCoordinate) => Promise<Uint8Array | und
 
 export const tileSize = 512;
 export const maxTerrainZoom = 24;
-export const mercatorLatitude = Math.atan(Math.sinh(Math.PI)) * 180 / Math.PI;
-export const equatorialCircumference = 2 * Math.PI * 6378137;
 
-export const tileResolution = (zoom: number) => equatorialCircumference / (2 ** zoom * tileSize);
+export const tileResolution = (zoom: number) => WEB_MERCATOR_CIRCUMFERENCE_M / (2 ** zoom * tileSize);
 
 export function mercator({ latitude, longitude }: Point) {
-  const radians = latitude * Math.PI / 180;
+  const radians = latitude * DEG_TO_RAD;
   return {
     x: ((longitude + 180) / 360) % 1,
     y: Math.max(0, Math.min(1, (1 - Math.asinh(Math.tan(radians)) / Math.PI) / 2)),

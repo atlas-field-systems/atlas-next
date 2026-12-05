@@ -8,12 +8,12 @@ import {
   type HeightLookup,
   type LocalPoint,
 } from './area-geometry.ts';
+import { DEG_TO_RAD } from '../geodesy.ts';
 
 const MAX_DISTANCE = 50_000;
 const NEAR_DISTANCE = 5_000;
 const NEAR_SPACING = 25;
 const FAR_SPACING = 35;
-const RADIANS = Math.PI / 180;
 const MIN_WIDTH = 0.01;
 
 // Step spacing stays at most 35 m out to 50 km so narrow ridges cannot slip
@@ -66,9 +66,9 @@ function groundSpan(samples: readonly Sample[], { observer, elevation }: Bearing
   const { value, error } = observer.altitude;
   const low = elevation ? Math.max(-90, elevation.value - elevation.error) : 0;
   const high = elevation ? Math.min(90, elevation.value + elevation.error) : 0;
-  const near = elevation ? trace(samples, value - error, Math.tan(low * RADIANS)).hit : 0;
+  const near = elevation ? trace(samples, value - error, Math.tan(low * DEG_TO_RAD)).hit : 0;
   if (near === undefined || near === MAX_DISTANCE) return undefined;
-  const far = trace(samples, value + error, Math.tan(high * RADIANS));
+  const far = trace(samples, value + error, Math.tan(high * DEG_TO_RAD));
   // A skyward edge may miss the ground while shallower rays still hit visible terrain.
   const end = far.hit ?? (high > 0 ? far.lastVisible : MAX_DISTANCE);
   return { near, far: Math.min(MAX_DISTANCE, Math.max(near + MIN_WIDTH, end)) };
@@ -125,7 +125,7 @@ export async function bearingArea(measurement: Bearing, lookupHeights: HeightLoo
   const error = Math.min(180, Math.max(1e-6, azimuth.error));
   const steps = 2 * Math.ceil(error / 2);
   const directions = Array.from({ length: steps + 1 }, (_, index) => {
-    const azimuthRad = (azimuth.value + error * (2 * index / steps - 1)) * RADIANS;
+    const azimuthRad = (azimuth.value + error * (2 * index / steps - 1)) * DEG_TO_RAD;
     return [Math.sin(azimuthRad), Math.cos(azimuthRad)] as const;
   });
   const origins = observerOrigins(observer.horizontalError);

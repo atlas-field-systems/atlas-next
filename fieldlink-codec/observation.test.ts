@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { encode, decode, type FieldlinkRecord } from '@atlas/fieldlink-codec';
 import type { ObservationMeasurement } from '@atlas/protocol';
+import { DEG_TO_RAD } from '../shared/geodesy.ts';
 
 function roundTrip(measurement: ObservationMeasurement) {
   const payload = { observedAt: '2026-11-29T22:41:09.502Z', detectedKind: 'unknown', sensor: 'camera',
@@ -53,20 +54,19 @@ test('a rounded point and rotated ellipse still contain the original footprint',
   assert.equal(back.type, 'point');
   const expanded = back.horizontalError;
   assert.equal(expanded.type, 'ellipse');
-  const radians = Math.PI / 180;
   const angle = Math.abs(ellipse.orientation - expanded.orientation);
   assert.ok(Math.min(angle, 360 - angle) <= 0.125);
   for (const axis of ['semiMajor', 'semiMinor'] as const) {
     assert.ok(ellipse[axis] <= expanded[axis] && expanded[axis] <= ellipse[axis] * 1.2);
   }
   // Express points on the original perimeter in the decoded ellipse's frame.
-  const metresPerDegree = 6371008.8 * radians;
-  const east = (point.longitude - back.longitude) * metresPerDegree * Math.cos(back.latitude * radians);
+  const metresPerDegree = 6371008.8 * DEG_TO_RAD;
+  const east = (point.longitude - back.longitude) * metresPerDegree * Math.cos(back.latitude * DEG_TO_RAD);
   const north = (point.latitude - back.latitude) * metresPerDegree;
-  const before = ellipse.orientation * radians, after = expanded.orientation * radians;
+  const before = ellipse.orientation * DEG_TO_RAD, after = expanded.orientation * DEG_TO_RAD;
   for (let degrees = 0; degrees < 360; degrees += 0.25) {
-    const major = ellipse.semiMajor * Math.cos(degrees * radians);
-    const minor = ellipse.semiMinor * Math.sin(degrees * radians);
+    const major = ellipse.semiMajor * Math.cos(degrees * DEG_TO_RAD);
+    const minor = ellipse.semiMinor * Math.sin(degrees * DEG_TO_RAD);
     const x = east + major * Math.sin(before) + minor * Math.cos(before);
     const y = north + major * Math.cos(before) - minor * Math.sin(before);
     const u = (x * Math.sin(after) + y * Math.cos(after)) / expanded.semiMajor;
@@ -126,15 +126,15 @@ test('four exact corners survive when rounding crosses the opposite edge', () =>
 });
 
 test('a polar ellipse contains its original east tip in Core coordinates', () => {
-  const latitude = 89.9746, radians = Math.PI / 180;
+  const latitude = 89.9746;
   const ellipse = { type: 'ellipse' as const, semiMajor: 4800, semiMinor: 4600, orientation: 90.12 };
   const back = roundTrip({ type: 'point', longitude: 0, latitude, horizontalError: ellipse });
   assert.equal(back.type, 'point');
   const expanded = back.horizontalError;
   assert.equal(expanded.type, 'ellipse');
-  const before = ellipse.orientation * radians, after = expanded.orientation * radians;
-  const east = ellipse.semiMajor * Math.sin(before) * Math.cos(back.latitude * radians) / Math.cos(latitude * radians);
-  const north = ellipse.semiMajor * Math.cos(before) + (latitude - back.latitude) * 6371008.8 * radians;
+  const before = ellipse.orientation * DEG_TO_RAD, after = expanded.orientation * DEG_TO_RAD;
+  const east = ellipse.semiMajor * Math.sin(before) * Math.cos(back.latitude * DEG_TO_RAD) / Math.cos(latitude * DEG_TO_RAD);
+  const north = ellipse.semiMajor * Math.cos(before) + (latitude - back.latitude) * 6371008.8 * DEG_TO_RAD;
   assert.ok(Math.hypot((east * Math.sin(after) + north * Math.cos(after)) / expanded.semiMajor,
     (east * Math.cos(after) - north * Math.sin(after)) / expanded.semiMinor) <= 1);
 });

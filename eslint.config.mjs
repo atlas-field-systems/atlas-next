@@ -13,6 +13,15 @@ export default tseslint.config({ ignores: ['simulations/.venv/**', 'fieldlink-co
     '@typescript-eslint/no-unsafe-assignment': 'error',
     '@typescript-eslint/no-unsafe-call': 'error',
     '@typescript-eslint/no-unsafe-member-access': 'error',
-    '@typescript-eslint/no-unsafe-return': 'error'
+    '@typescript-eslint/no-unsafe-return': 'error',
+    'no-restricted-syntax': ['error',
+      { selector: 'BinaryExpression[operator="/"][right.value=180]:has(MemberExpression[object.name="Math"][property.name="PI"])',
+        message: 'Use DEG_TO_RAD from shared/geodesy.ts instead of Math.PI / 180.' },
+      { selector: 'BinaryExpression[operator="/"][left.value=180]:has(MemberExpression[object.name="Math"][property.name="PI"])',
+        message: 'Use RAD_TO_DEG from shared/geodesy.ts instead of 180 / Math.PI.' }
+    ]
   }
+}, {
+  files: ['shared/geodesy.ts'],
+  rules: { 'no-restricted-syntax': 'off' }
 });

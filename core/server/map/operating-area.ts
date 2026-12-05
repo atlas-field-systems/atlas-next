@@ -1,10 +1,11 @@
 import { validate } from '@atlas/protocol';
-import { isAdminOperatingArea, mercatorLatitude, operatingArea, type AdminOperatingArea, type AreaSelection, type OperatingArea } from '../../../shared/map-geometry.ts';
+import { isAdminOperatingArea, operatingArea, type AdminOperatingArea, type AreaSelection, type OperatingArea } from '../../../shared/map-geometry.ts';
 import type { Context, Route } from '../http/routing.ts';
 import type { TileCoordinate } from './tile-coordinate.ts';
 import type { tileCache } from './tile-cache.ts';
 import type { TileDownloadOptions } from './tile-source.ts';
 import { tileMaxZoom, type TileKind } from './world-layer.ts';
+import { DEG_TO_RAD, mercatorLatitude } from '../../../shared/geodesy.ts';
 
 const empty: AdminOperatingArea = { area: null, progress: { percent: 0, done: 0, failed: 0, total: 0 } };
 const vectorTileLimit = 3000;
@@ -19,7 +20,7 @@ function tileRanges({ bounds }: OperatingArea) {
   for (let z = 0; z <= tileMaxZoom.terrain; z++) {
     const width = 2 ** z;
     const tile = (fraction: number) => Math.min(width - 1, Math.max(0, Math.floor(fraction * width)));
-    const row = (latitude: number) => tile((1 - Math.asinh(Math.tan(latitude * Math.PI / 180)) / Math.PI) / 2);
+    const row = (latitude: number) => tile((1 - Math.asinh(Math.tan(latitude * DEG_TO_RAD)) / Math.PI) / 2);
     const west = tile((bounds.west + 180) / 360);
     const east = tile((bounds.east + 180) / 360);
     const north = row(bounds.north);

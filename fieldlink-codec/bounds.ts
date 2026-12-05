@@ -3,6 +3,7 @@ import type { ObservationHorizontalError, ObservationObserver, ObservationReadin
 import { Reader, Writer } from './bits.ts';
 import { readNumber, writeNumber } from './numbers.ts';
 import { readVarint, writeVarint, zigzag, unzigzag } from './integers.ts';
+import { DEG_TO_RAD } from '../shared/geodesy.ts';
 
 // Eight steps per octave. Reserve 1/16 of the expanded bound for centre movement.
 const bounds = Array.from({ length: 256 }, (_, i) => 2 ** (Math.floor(i / 8) - 12) * (1 + i % 8 / 8));
@@ -51,7 +52,7 @@ export function writePosition(writer: Writer, { latitude, longitude, horizontalE
     lon = longitude;
   }
   const index = ellipse ? Math.round(error.orientation * 4) % 1440 : 0;
-  const rotation = ellipse ? angleDistance(index / 4, error.orientation) * Math.PI / 180 * major : 0;
+  const rotation = ellipse ? angleDistance(index / 4, error.orientation) * DEG_TO_RAD * major : 0;
   const canRotate = rotation + (keepCentre ? 0 : shift + distortion) <= slack;
   const codes = expanded.map(bound => bounds.indexOf(bound));
   const compact = onGrid && !keepCentre && codes.every(code => code >= 0);

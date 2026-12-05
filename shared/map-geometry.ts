@@ -1,4 +1,5 @@
 import { validate } from '@atlas/protocol';
+import { DEG_TO_RAD, WEB_MERCATOR_CIRCUMFERENCE_M, mercatorLatitude } from './geodesy.ts';
 export type AreaCentre = { longitude: number; latitude: number };
 export type AreaSelection = { centre: AreaCentre; side: number };
 export type OperatingArea = AreaSelection & {
@@ -11,8 +12,7 @@ export function isAdminOperatingArea(body: unknown): body is AdminOperatingArea 
   return validate('adminOperatingAreaResponse', body).length === 0;
 }
 
-export const mercatorLatitude = Math.atan(Math.sinh(Math.PI)) * 180 / Math.PI;
-const metresPerDegree = 2 * Math.PI * 6378137 / 360;
+const metresPerDegree = WEB_MERCATOR_CIRCUMFERENCE_M / 360;
 const wrap = (longitude: number) => longitude < -180 ? longitude + 360 : longitude > 180 ? longitude - 360 : longitude;
 
 export function operatingArea(selection: AreaSelection): OperatingArea | undefined {
@@ -20,7 +20,7 @@ export function operatingArea(selection: AreaSelection): OperatingArea | undefin
   const halfHeight = side / (2 * metresPerDegree);
   const south = latitude - halfHeight;
   const north = latitude + halfHeight;
-  const halfWidth = halfHeight / Math.cos(latitude * Math.PI / 180);
+  const halfWidth = halfHeight / Math.cos(latitude * DEG_TO_RAD);
   if (south < -mercatorLatitude || north > mercatorLatitude || halfWidth >= 180) return;
   return { ...selection, bounds: { west: wrap(longitude - halfWidth), south, east: wrap(longitude + halfWidth), north } };
 }

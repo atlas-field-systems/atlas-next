@@ -1,12 +1,12 @@
 import type { ObservationMeasurement } from '@atlas/protocol';
 import { ellipseAxes, extractGridPolygons, localProjection, safeLookupHeights, type HeightLookup } from './area-geometry.ts';
+import { DEG_TO_RAD } from '../geodesy.ts';
 
 type RangeMeasurement = Extract<ObservationMeasurement, { type: 'range' | 'bearing-range' }>;
 type Interval = { low: number; high: number };
 
 const HALF_TURN = Math.PI;
 const VERTICAL = HALF_TURN / 2;
-const RADIANS = HALF_TURN / 180;
 const GRID_STEPS = 48;
 const MIN_CELL_METRES = 0.01;
 
@@ -50,15 +50,15 @@ function angleDifference(a: number, b: number): number {
 export async function computeRangeArea(measurement: RangeMeasurement, lookupHeights: HeightLookup) {
   const { observer } = measurement;
   const bearing = measurement.type === 'bearing-range' ? measurement : undefined;
-  const azimuth = (bearing?.azimuth.value ?? 0) * RADIANS;
-  const azimuthError = Math.min(HALF_TURN, (bearing?.azimuth.error ?? 180) * RADIANS);
+  const azimuth = (bearing?.azimuth.value ?? 0) * DEG_TO_RAD;
+  const azimuthError = Math.min(HALF_TURN, (bearing?.azimuth.error ?? 180) * DEG_TO_RAD);
   const range = {
     low: Math.max(0, measurement.range.value - measurement.range.error),
     high: measurement.range.value + measurement.range.error,
   };
   const elevation = bearing?.elevation ? {
-    low: Math.max(-VERTICAL, (bearing.elevation.value - bearing.elevation.error) * RADIANS),
-    high: Math.min(VERTICAL, (bearing.elevation.value + bearing.elevation.error) * RADIANS),
+    low: Math.max(-VERTICAL, (bearing.elevation.value - bearing.elevation.error) * DEG_TO_RAD),
+    high: Math.min(VERTICAL, (bearing.elevation.value + bearing.elevation.error) * DEG_TO_RAD),
   } : { low: -VERTICAL, high: VERTICAL };
 
   const projection = localProjection(observer.latitude, observer.longitude);
