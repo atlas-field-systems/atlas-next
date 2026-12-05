@@ -49,7 +49,9 @@ def test_pending_override_allows_pause_and_cancellation_after_stale_report():
     asyncio.run(execute(scenario, {}))
 
 
-@pytest.mark.parametrize("message", ["", " \t\n ", "\ufeff \u0085 \ufeff"])
+@pytest.mark.parametrize(
+    "message", ["", " \t\n ", "\ufeff \u0085 \ufeff", "page\fbreak"]
+)
 def test_override_with_blank_exception_reports_failure(message):
     async def scenario(run):
         async def fail(asset, command, builtin):
@@ -68,39 +70,20 @@ def test_override_with_blank_exception_reports_failure(message):
     asyncio.run(execute(scenario, {}))
 
 
-def test_refusal_cli_rejects_blank_reason():
+@pytest.mark.parametrize(
+    ("reason", "message"),
+    [
+        (" \t ", "must contain non-whitespace text"),
+        ("page\fbreak", "follow the Protocol note rule"),
+    ],
+)
+def test_refusal_cli_rejects_invalid_reason(reason, message):
     result = subprocess.run(
-        [
-            sys.executable,
-            ROOT / "simulations/runner.py",
-            "refusal",
-            "--reason",
-            " \t ",
-        ],
+        [sys.executable, ROOT / "simulations/runner.py", "refusal", "--reason", reason],
         check=False,
         capture_output=True,
         text=True,
         timeout=20,
     )
     assert result.returncode == 1
-    assert "refusal: Refusal reason for 'land' must contain non-whitespace text" in (
-        result.stderr
-    )
-
-
-def test_refusal_cli_rejects_reason_outside_note_rule():
-    result = subprocess.run(
-        [
-            sys.executable,
-            ROOT / "simulations/runner.py",
-            "refusal",
-            "--reason",
-            "page\fbreak",
-        ],
-        check=False,
-        capture_output=True,
-        text=True,
-        timeout=20,
-    )
-    assert result.returncode == 1
-    assert "follow the Protocol note rule" in result.stderr
+    assert message in result.stderr

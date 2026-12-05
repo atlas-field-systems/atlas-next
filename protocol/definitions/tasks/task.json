@@ -31,9 +31,7 @@
       ]
     },
     "reason": {
-      "type": "string",
-      "pattern": "\\S",
-      "allOf": [{ "$ref": "urn:atlas:text#/definitions/note" }]
+      "$ref": "urn:atlas:task-state-report#/properties/reason"
     }
   },
   "if": {
