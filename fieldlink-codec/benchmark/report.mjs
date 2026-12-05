@@ -58,7 +58,9 @@ if (process.env.ATLAS_NEURAL_MODEL_DIR || ['frozen.bin', 'tokenizer.json'].some(
     return bytes.length;
   });
   console.table(tail);
-  console.log(codec.neuralEncodeCalls + ' neural calls. Largest selected record: ' + Math.max(...all) + ' B.');
+  const selected = tail.filter(row => row['selected B'] < row['static B']).length;
+  console.log(selected + ' of ' + tail.length + ' tail notes sent as neural frames. Largest selected record: ' +
+    Math.max(...all) + ' B.');
   summary.push(...summarize('static + neural', all));
 } else console.log('Static-only benchmark (model absent). Run uv run --script fieldlink-codec/fetch-model.py to include neural.');
 console.table(summary);
