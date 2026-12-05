@@ -30,6 +30,22 @@ jobs:
         with:
           name: atlas-node-tests
           path: ${{ runner.temp }}/atlas-node-tests
+  check-commit-emails:
+    runs-on: ubuntu-latest
+    # A pull request is checked from its base to its head. A push to main is checked over the pushed range,
+    # which also covers merge commits that GitHub creates when a pull request is merged.
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Check commit author and committer emails
+        env:
+          RANGE: ${{ github.event_name == 'pull_request' && format('{0}..{1}', github.event.pull_request.base.sha, github.event.pull_request.head.sha) || format('{0}..{1}', github.event.before, github.sha) }}
+        run: node scripts/check-commit-emails.mjs "$RANGE"
   check-python:
     runs-on: ubuntu-latest
     steps:
