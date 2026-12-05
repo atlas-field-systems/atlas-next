@@ -21,12 +21,16 @@ export function loadTokenizer(directory: string) {
   const file = JSON.parse(verifiedFile(directory, 'tokenizer.json').toString('utf8')) as TokenizerFile;
   const vocab = new Map(Object.entries(file.model.vocab));
   const spelling: string[] = [];
-  for (const [token, id] of vocab) spelling[id] = token;
+  let maxTokenBytes = 0;
+  for (const [token, id] of vocab) {
+    spelling[id] = token;
+    maxTokenBytes = Math.max(maxTokenBytes, token.length);
+  }
   const rank = new Map(file.model.merges.map((pair, i) => [pair, i]));
   const specials = new Map(file.added_tokens.map(({ content, id }) => [content, id]));
   const specialPattern = new RegExp('(' + [...specials.keys()].map(s => s.replaceAll('|', '\\|')).join('|') + ')');
   const utf8 = new TextEncoder();
-  function merge(piece: string, ids: number[]) {
+  function merge(piece: string, ids: number[], maxTokens: number) {
     let symbols = Array.from(utf8.encode(piece), b => alphabet[b]);
     while (symbols.length > 1) {
       let best = Infinity;
@@ -42,6 +46,7 @@ export function loadTokenizer(directory: string) {
       }
       symbols = joined;
     }
+    if (symbols.length > maxTokens - ids.length) return false;
     for (const symbol of symbols) {
       const id = vocab.get(symbol);
       if (id === undefined) return false; // Some UTF-8 lead bytes are absent from the frozen vocabulary.
@@ -50,14 +55,23 @@ export function loadTokenizer(directory: string) {
     return true;
   }
   return {
-    encode(text: string) {
+    encode(text: string, maxTokens = Infinity) {
+      // ByteLevel spells one symbol per UTF-8 byte. UTF-16 length is a cheap lower
+      // bound on byte length, even for a single word that would need a large BPE merge.
+      if (maxTokens === 0 || text.length > maxTokens * maxTokenBytes) return undefined;
       if (!text.isWellFormed()) return undefined; // Lower tiers carry the existing UTF-16 escape.
       const ids: number[] = [];
       for (const part of text.split(specialPattern)) {
         const special = specials.get(part);
-        if (special !== undefined) { ids.push(special); continue; }
+        if (special !== undefined) {
+          if (ids.length === maxTokens) return undefined;
+          ids.push(special);
+          continue;
+        }
         for (const segment of part.split(digits)) {
-          for (const [piece] of segment.matchAll(pieces)) if (!merge(piece, ids)) return undefined;
+          for (const [piece] of segment.matchAll(pieces)) {
+            if (ids.length === maxTokens || !merge(piece, ids, maxTokens)) return undefined;
+          }
         }
       }
       return ids;

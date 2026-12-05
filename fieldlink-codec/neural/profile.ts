@@ -23,11 +23,6 @@ export function gamma(value: number) {
   return '0'.repeat(payload.length - 1) + payload;
 }
 
-function smallerThanEscape(text: string, code: NeuralCode) {
-  const length = Buffer.byteLength(text);
-  return gamma(code.tokenCount).length + code.bits.length <= gamma(length).length + length * 8;
-}
-
 function symbolAt(cdf: Int32Array, point: number) {
   let low = 0, high = cdf.length - 1;
   while (high - low > 1) {
@@ -43,16 +38,15 @@ export function loadNeuralProfile(directory: string, maxEncodeTokens: number): N
   const predictor = loadPredictor(directory, [0, ...tokens.encode(prompt)!]);
   return {
     tryEncode(text) {
-      const ids = tokens.encode(text);
-      if (!ids || ids.length > maxEncodeTokens) return undefined;
+      const ids = tokens.encode(text, maxEncodeTokens);
+      if (!ids) return undefined;
       const state = predictor.startRecord(), coder = new RangeEncoder();
       for (let i = 0; i < ids.length; i++) {
         const cdf = state.cdf, token = ids[i];
         coder.narrow(cdf[token], cdf[token + 1], cdf[vocab]);
         if (i + 1 < ids.length) state.advance(token);
       }
-      const code = { tokenCount: ids.length, bits: ids.length ? coder.finishBits() : '' };
-      return smallerThanEscape(text, code) ? code : undefined;
+      return { tokenCount: ids.length, bits: ids.length ? coder.finishBits() : '' };
     },
     decodeCompact({ tokenCount, bits }) {
       // Each other token has mass >= 1 and total mass is below 2^24. Bound expansion
@@ -77,7 +71,7 @@ export function loadNeuralProfile(directory: string, maxEncodeTokens: number): N
       const canonical = tokens.encode(text)!;
       const full = tokenCount ? mirror.finishBits() : '';
       if (compactEnding(full) !== bits || canonical.length !== tokenCount ||
-          canonical.some((id, i) => id !== ids[i]) || !smallerThanEscape(text, { tokenCount, bits: full })) {
+          canonical.some((id, i) => id !== ids[i])) {
         throw new Error('Noncanonical neural text');
       }
       return text;

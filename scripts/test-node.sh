@@ -5,7 +5,10 @@ set -- 'shared/observation-area/*.test.ts' 'fieldlink-codec/**/*.test.ts' 'proto
 if [ -n "${ATLAS_TEST_ARTIFACT_DIR:-}" ]; then
   mkdir -p "$ATLAS_TEST_ARTIFACT_DIR"
   printf '%s\n' "Commit $(git rev-parse --verify HEAD 2>/dev/null || printf 'unknown')" \
-    'From the repository root, run npm ci and npm run check:node.' \
+    'From the repository root, run:' \
+    '  npm ci' \
+    '  uv run --script fieldlink-codec/fetch-model.py' \
+    '  npm run check:node' \
     'To rerun a single file from node.xml, run node --test <repository-relative file>.' \
     > "$ATLAS_TEST_ARTIFACT_DIR/rerun-node.txt"
   set -- --test-reporter=spec --test-reporter-destination=stdout \
