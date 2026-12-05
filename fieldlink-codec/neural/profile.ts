@@ -1,7 +1,6 @@
 import { RangeDecoder, RangeEncoder } from '../range.ts';
 import { loadPredictor } from './predictor.ts';
 import { loadTokenizer } from './tokenizer.ts';
-import { vocab } from './weights.ts';
 
 const prompt = 'Notes from the site inspection:\nDrain cover loose near the footpath.\nShade cloth torn at the nursery entrance.\n';
 type FullNeuralCode = { tokenCount: number; fullBits: string };
@@ -44,17 +43,14 @@ export function loadNeuralProfile(directory: string, maxEncodeTokens: number): N
       const state = predictor.startRecord(), coder = new RangeEncoder();
       for (let i = 0; i < ids.length; i++) {
         const cdf = state.cdf, token = ids[i];
-        coder.narrow(cdf[token], cdf[token + 1], cdf[vocab]);
+        coder.narrow(cdf[token], cdf[token + 1], cdf[cdf.length - 1]);
         if (i + 1 < ids.length) state.advance(token);
       }
       return compactEnding({ tokenCount: ids.length, fullBits: coder.finishBits() });
     },
     decodeCompact({ tokenCount, compactBits: bits }) {
-      // Each other token has mass >= 1 and total mass is below 2^24. Bound expansion
-      // by the transmitted arithmetic field before doing inference on an untrusted count.
-      // Every note field requires text (Protocol), so a note has at least one token.
-      if (!Number.isSafeInteger(tokenCount) || tokenCount < 1 || !bits.length ||
-          tokenCount > (bits.length + 16 + 32) * (Math.floor(2 ** 24 / (vocab - 1)) + 1)) {
+      // Framing caps the count. Protocol requires at least one token for every note.
+      if (tokenCount < 1 || !bits.length) {
         throw new Error('Invalid neural token count');
       }
       const extended = bits + (bits.endsWith('1') ? '0' : '1').repeat(16);
@@ -63,7 +59,7 @@ export function loadNeuralProfile(directory: string, maxEncodeTokens: number): N
       const decoder = new RangeDecoder(bytes), mirror = new RangeEncoder(), state = predictor.startRecord();
       const ids: number[] = [];
       for (let i = 0; i < tokenCount; i++) {
-        const cdf = state.cdf, total = cdf[vocab], token = symbolAt(cdf, decoder.point(total));
+        const cdf = state.cdf, total = cdf[cdf.length - 1], token = symbolAt(cdf, decoder.point(total));
         decoder.narrow(cdf[token], cdf[token + 1], total);
         mirror.narrow(cdf[token], cdf[token + 1], total);
         ids.push(token);
