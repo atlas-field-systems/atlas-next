@@ -49,11 +49,20 @@ def test_pending_override_allows_pause_and_cancellation_after_stale_report():
     asyncio.run(execute(scenario, {}))
 
 
-@pytest.mark.parametrize("message", ["", " \t\n ", "\ufeff \u0085 \ufeff"])
-def test_override_with_blank_exception_reports_failure(message):
+@pytest.mark.parametrize(
+    ("error", "reason"),
+    [
+        *(
+            (RuntimeError(message), "RuntimeError")
+            for message in ["", " \t\n ", "\ufeff \u0085 \ufeff", "page\fbreak"]
+        ),
+        (type("Bad\fName", (Exception,), {})(), "Command failed"),
+    ],
+)
+def test_override_with_invalid_exception_text_reports_failure(error, reason):
     async def scenario(run):
         async def fail(asset, command, builtin):
-            raise RuntimeError(message)
+            raise error
 
         async with registered_asset(run, "quadcopter", overrides={"takeoff": fail}) as (
             asset_id,
@@ -62,27 +71,26 @@ def test_override_with_blank_exception_reports_failure(message):
             path = await task(run.operator, asset_id, {"name": "takeoff"})
             await expect_state(run.operator, path, "failed")
             await expect_value(
-                run.operator, path, lambda row: row["task"]["reason"], "RuntimeError"
+                run.operator, path, lambda row: row["task"]["reason"], reason
             )
 
     asyncio.run(execute(scenario, {}))
 
 
-def test_refusal_cli_rejects_blank_reason():
+@pytest.mark.parametrize(
+    ("reason", "message"),
+    [
+        (" \t ", "must contain non-whitespace text"),
+        ("page\fbreak", "follow the Protocol note rule"),
+    ],
+)
+def test_refusal_cli_rejects_invalid_reason(reason, message):
     result = subprocess.run(
-        [
-            sys.executable,
-            ROOT / "simulations/runner.py",
-            "refusal",
-            "--reason",
-            " \t ",
-        ],
+        [sys.executable, ROOT / "simulations/runner.py", "refusal", "--reason", reason],
         check=False,
         capture_output=True,
         text=True,
         timeout=20,
     )
     assert result.returncode == 1
-    assert "refusal: Refusal reason for 'land' must contain non-whitespace text" in (
-        result.stderr
-    )
+    assert message in result.stderr

@@ -183,7 +183,8 @@
     },
     "description": {
       "type": "string",
-      "minLength": 1
+      "minLength": 1,
+      "allOf": [{ "$ref": "urn:atlas:text#/definitions/note" }]
     },
     "objectId": {
       "$ref": "urn:atlas:ids#/definitions/objectId"

@@ -11,15 +11,17 @@
     "dts-bundle-generator": "^9.5.1",
     "esbuild": "^0.28.2",
     "ajv": "^8.20.0",
-    "@atlas/protocol": "0.0.4"
+    "@atlas/protocol": "0.0.5"
   },
   "files": [
     "dist/index.js",
     "dist/index.d.ts",
-    "benchmark"
+    "benchmark",
+    "fetch-model.py",
+    "neural/profile.json"
   ],
   "scripts": {
-    "build": "node schema-literals.mjs && esbuild index.ts --bundle --platform=node --target=node24 --format=esm --outfile=dist/index.js && dts-bundle-generator --silent --export-referenced-types=false --external-inlines @atlas/protocol -o dist/index.d.ts index.ts",
+    "build": "node schema-literals.mjs && esbuild index.ts --loader:.table=binary --bundle --platform=node --target=node24 --format=esm --outfile=dist/index.js && dts-bundle-generator --silent --export-referenced-types=false --external-inlines @atlas/protocol -o dist/index.d.ts index.ts",
     "prepare": "npm run build",
     "benchmark": "node benchmark/report.mjs"
   }

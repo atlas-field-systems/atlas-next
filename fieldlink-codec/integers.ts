@@ -9,6 +9,15 @@ export function writeVarint(writer: Writer, value: number) {
   } while (value);
 }
 
+export function varintSize(value: number) {
+  let size = 1;
+  while (value >= 128) {
+    value = Math.floor(value / 128);
+    size++;
+  }
+  return size;
+}
+
 export function readVarint(reader: Reader, maximum: number): number {
   let value = 0;
   for (let scale = 1; scale <= maximum; scale *= 128) {

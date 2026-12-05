@@ -31,8 +31,7 @@
       ]
     },
     "reason": {
-      "type": "string",
-      "pattern": "\\S"
+      "$ref": "urn:atlas:task-state-report#/properties/reason"
     }
   },
   "if": {

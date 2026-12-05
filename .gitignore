@@ -6,3 +6,4 @@ __pycache__/
 /gateway/dist/
 /interface/dist/
 /fieldlink-codec/dist/
+/fieldlink-codec/.model
