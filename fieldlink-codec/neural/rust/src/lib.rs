@@ -6,10 +6,12 @@ use std::cell::RefCell;
 use predictor::Cache;
 use weights::{VOCAB, WEIGHT_BYTES, WINDOW, Weights};
 
+const CDF_LEN: usize = VOCAB + 1;
+
 struct State {
     weights: Vec<u8>,
     cache: Cache,
-    cdf: Box<[i32; VOCAB + 1]>,
+    cdf: Box<[i32; CDF_LEN]>,
 }
 
 thread_local! {
@@ -17,7 +19,7 @@ thread_local! {
     static STATE: RefCell<State> = RefCell::new(State {
         weights: vec![0; WEIGHT_BYTES],
         cache: Cache::new(),
-        cdf: Box::new([0; VOCAB + 1]),
+        cdf: Box::new([0; CDF_LEN]),
     });
 }
 
@@ -34,6 +36,11 @@ extern "C" fn weights_len() -> usize {
 #[unsafe(no_mangle)]
 extern "C" fn window_size() -> usize {
     WINDOW
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn cdf_len() -> usize {
+    CDF_LEN
 }
 
 #[unsafe(no_mangle)]

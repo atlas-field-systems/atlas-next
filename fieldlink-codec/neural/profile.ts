@@ -1,5 +1,5 @@
 import { RangeDecoder, RangeEncoder } from '../range.ts';
-import { loadPredictor, vocab } from './predictor.ts';
+import { loadPredictor } from './predictor.ts';
 import { loadTokenizer } from './tokenizer.ts';
 
 const prompt = 'Notes from the site inspection:\nDrain cover loose near the footpath.\nShade cloth torn at the nursery entrance.\n';
@@ -43,7 +43,7 @@ export function loadNeuralProfile(directory: string, maxEncodeTokens: number): N
       const state = predictor.startRecord(), coder = new RangeEncoder();
       for (let i = 0; i < ids.length; i++) {
         const cdf = state.cdf, token = ids[i];
-        coder.narrow(cdf[token], cdf[token + 1], cdf[vocab]);
+        coder.narrow(cdf[token], cdf[token + 1], cdf[cdf.length - 1]);
         if (i + 1 < ids.length) state.advance(token);
       }
       return compactEnding({ tokenCount: ids.length, fullBits: coder.finishBits() });
@@ -59,7 +59,7 @@ export function loadNeuralProfile(directory: string, maxEncodeTokens: number): N
       const decoder = new RangeDecoder(bytes), mirror = new RangeEncoder(), state = predictor.startRecord();
       const ids: number[] = [];
       for (let i = 0; i < tokenCount; i++) {
-        const cdf = state.cdf, total = cdf[vocab], token = symbolAt(cdf, decoder.point(total));
+        const cdf = state.cdf, total = cdf[cdf.length - 1], token = symbolAt(cdf, decoder.point(total));
         decoder.narrow(cdf[token], cdf[token + 1], total);
         mirror.narrow(cdf[token], cdf[token + 1], total);
         ids.push(token);

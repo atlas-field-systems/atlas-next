@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import { closeSync, copyFileSync, mkdtempSync, openSync, readSync, rmSync, writeSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
 import { decode, encode, loadNeuralCodec } from '@atlas/fieldlink-codec';
 import { records, expectedRecords, modelDirectory, skipModel } from './benchmark/fixtures.mjs';
@@ -15,14 +18,54 @@ test('an invalid encode token limit is rejected before loading the model', () =>
   }
 });
 
-test('a damaged neural frame claiming 105 tokens is rejected before inference', { skip: skipModel }, () => {
+test('the public loader rejects neural weights with a changed byte at the expected size', { skip: skipModel }, t => {
+  const directory = mkdtempSync(join(tmpdir(), 'atlas-fieldlink-model-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const weights = join(directory, 'frozen.bin');
+  copyFileSync(join(modelDirectory, 'tokenizer.json'), join(directory, 'tokenizer.json'));
+  copyFileSync(join(modelDirectory, 'frozen.bin'), weights);
+  const fd = openSync(weights, 'r+');
+  try {
+    const byte = Buffer.alloc(1);
+    assert.equal(readSync(fd, byte, 0, 1, 0), 1);
+    byte[0] ^= 1;
+    assert.equal(writeSync(fd, byte, 0, 1, 0), 1);
+  } finally {
+    closeSync(fd);
+  }
+  assert.throws(() => loadNeuralCodec(directory), /SHA-256 mismatch for frozen\.bin/);
+});
+
+test('damaged neural frames above the token cap are rejected before inference', { skip: skipModel }, t => {
+  const getExports = Object.getOwnPropertyDescriptor(WebAssembly.Instance.prototype, 'exports')?.get;
+  assert.ok(getExports);
+  let inferenceCalls = 0;
+  const mockExports = t.mock.getter(WebAssembly.Instance.prototype, 'exports', function (this: WebAssembly.Instance) {
+    const wasm: unknown = getExports.call(this);
+    assert.ok(wasm && typeof wasm === 'object' && 'forward' in wasm);
+    const forward = wasm.forward;
+    assert.ok(typeof forward === 'function');
+    return {
+      ...wasm,
+      forward(...args: number[]) {
+        inferenceCalls++;
+        const result: unknown = Reflect.apply(forward, undefined, args);
+        return result;
+      },
+    };
+  });
   const codec = loadNeuralCodec(modelDirectory);
-  // The 104-token context-boundary vector, with its count increased by one.
-  const damaged = Buffer.from('a01bf82bae856702af0ed58973ae8e80', 'hex');
-  const start = process.threadCpuUsage();
-  assert.throws(() => codec.decode(damaged), /Neural token count exceeds 104/);
-  const { user, system } = process.threadCpuUsage(start);
-  assert.ok(user + system < 100_000, `rejection took ${user + system} µs`);
+  mockExports.mock.restore();
+  inferenceCalls = 0;
+  for (const hex of [
+    'a01bf82bae856702af0ed58973ae8e80', // The context-boundary vector with its count changed to 105.
+    'a01bf80000017d7830b0', // Claims 100,000,000 tokens.
+  ]) {
+    assert.throws(() => codec.decode(Buffer.from(hex, 'hex')), /Neural token count exceeds 104/);
+    assert.equal(inferenceCalls, 0);
+  }
+  assert.deepEqual(codec.decode(Buffer.from(vectors['57'], 'hex')), expectedRecords[57]);
+  assert.ok(inferenceCalls > 0);
 });
 
 test('a requested encode limit above 104 still sends longer notes without inference', { skip: skipModel }, () => {
@@ -106,9 +149,8 @@ test('all corpus records round-trip with independent neural tail frames and no g
   assert.equal(codec.neuralEncodeCalls, 8);
   // Canonical arithmetic for "battery below return threshold", but the static frame is below the gate.
   assert.throws(() => codec.decode(Buffer.from("a01a29a03554261aa25f18", 'hex')), /Noncanonical neural tier choice/);
-  // The same arithmetic stream with its redundant suffix, and a count that cannot fit its field.
+  // The same arithmetic stream with its redundant suffix.
   assert.throws(() => codec.decode(Buffer.from('a01a29a03554261aa25f12', 'hex')), /Noncanonical neural text/);
-  assert.throws(() => codec.decode(Buffer.from('a01bf80000017d7830b0', 'hex')), /token count/);
   assert.throws(() => codec.decode(Buffer.concat([expected.get(57)!, Buffer.of(0)])), /end marker/);
 });
 
