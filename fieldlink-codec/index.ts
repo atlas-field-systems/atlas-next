@@ -2,7 +2,7 @@ import { commandAvailabilityErrors, validate, type AssetDescription, type AssetR
 import { Reader, Writer } from './bits.ts';
 import { checkLiteralChoice, lowerTierSize, readStaticText, tryStaticText } from './static-text.ts';
 import { loadNeuralProfile, type NeuralProfile } from './neural/profile.ts';
-import { readNeuralText, writeNeuralText } from './neural/framing.ts';
+import { maxNeuralTokens, readNeuralText, writeNeuralText } from './neural/framing.ts';
 import { readNumber, writeNumber } from './numbers.ts';
 import { readObservation, writeObservation, type Observation } from './observation.ts';
 import { readAvailability, readRegistration, settingName, writeAvailability, writeRegistration } from './registration.ts';
@@ -182,6 +182,6 @@ export function loadNeuralCodec(modelDirectory: string, { maxEncodeTokens = 64 }
   if (!Number.isSafeInteger(maxEncodeTokens) || maxEncodeTokens < 0) {
     throw new RangeError('maxEncodeTokens must be a nonnegative safe integer');
   }
-  return createCodec(loadNeuralProfile(modelDirectory, maxEncodeTokens));
+  return createCodec(loadNeuralProfile(modelDirectory, Math.min(maxEncodeTokens, maxNeuralTokens)));
 }
 export { encodeTimestamp, decodeTimestamp } from './timestamp.ts';

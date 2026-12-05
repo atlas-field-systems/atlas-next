@@ -1,7 +1,6 @@
 import { RangeDecoder, RangeEncoder } from '../range.ts';
-import { loadPredictor } from './predictor.ts';
+import { loadPredictor, vocab } from './predictor.ts';
 import { loadTokenizer } from './tokenizer.ts';
-import { vocab } from './weights.ts';
 
 const prompt = 'Notes from the site inspection:\nDrain cover loose near the footpath.\nShade cloth torn at the nursery entrance.\n';
 type FullNeuralCode = { tokenCount: number; fullBits: string };
@@ -50,11 +49,8 @@ export function loadNeuralProfile(directory: string, maxEncodeTokens: number): N
       return compactEnding({ tokenCount: ids.length, fullBits: coder.finishBits() });
     },
     decodeCompact({ tokenCount, compactBits: bits }) {
-      // Each other token has mass >= 1 and total mass is below 2^24. Bound expansion
-      // by the transmitted arithmetic field before doing inference on an untrusted count.
-      // Every note field requires text (Protocol), so a note has at least one token.
-      if (!Number.isSafeInteger(tokenCount) || tokenCount < 1 || !bits.length ||
-          tokenCount > (bits.length + 16 + 32) * (Math.floor(2 ** 24 / (vocab - 1)) + 1)) {
+      // Framing caps the count. Protocol requires at least one token for every note.
+      if (tokenCount < 1 || !bits.length) {
         throw new Error('Invalid neural token count');
       }
       const extended = bits + (bits.endsWith('1') ? '0' : '1').repeat(16);

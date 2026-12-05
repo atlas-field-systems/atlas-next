@@ -15,6 +15,27 @@ test('an invalid encode token limit is rejected before loading the model', () =>
   }
 });
 
+test('a damaged neural frame claiming 105 tokens is rejected before inference', { skip: skipModel }, () => {
+  const codec = loadNeuralCodec(modelDirectory);
+  // The 104-token context-boundary vector, with its count increased by one.
+  const damaged = Buffer.from('a01bf82bae856702af0ed58973ae8e80', 'hex');
+  const start = process.threadCpuUsage();
+  assert.throws(() => codec.decode(damaged), /Neural token count exceeds 104/);
+  const { user, system } = process.threadCpuUsage(start);
+  assert.ok(user + system < 100_000, `rejection took ${user + system} µs`);
+});
+
+test('a requested encode limit above 104 still sends longer notes without inference', { skip: skipModel }, () => {
+  const codec = loadNeuralCodec(modelDirectory, { maxEncodeTokens: Number.MAX_SAFE_INTEGER });
+  const record = { kind: 'taskStateReport' as const, payload: {
+    taskId: 'T1', state: 'failed' as const, reason: ' fence'.repeat(105),
+  } };
+  const lower = encode(record);
+  assert.ok(lower.length > 74);
+  assert.deepEqual(codec.encode(record), lower);
+  assert.equal(codec.neuralEncodeCalls, 0);
+});
+
 test('the default work limit keeps the 76-token note static and accepts a neural frame from a peer', { skip: skipModel }, () => {
   const codec = loadNeuralCodec(modelDirectory);
   const record = records[2976];

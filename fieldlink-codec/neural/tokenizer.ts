@@ -1,6 +1,6 @@
 import classes from './token-classes.json' with { type: 'json' };
 import { fromTextBytes } from '../literal.ts';
-import { verifiedFile } from './weights.ts';
+import { readVerifiedTokenizer } from './weights.ts';
 
 type TokenizerFile = {
   added_tokens: { content: string; id: number }[];
@@ -19,7 +19,7 @@ const alphabet = Array.from({ length: 256 }, (_, b) =>
 const bytes = new Map(alphabet.map((symbol, byte) => [symbol, byte]));
 
 export function loadTokenizer(directory: string) {
-  const file = JSON.parse(verifiedFile(directory, 'tokenizer.json').toString('utf8')) as TokenizerFile;
+  const file = JSON.parse(readVerifiedTokenizer(directory).toString('utf8')) as TokenizerFile;
   const vocab = new Map(Object.entries(file.model.vocab));
   const spelling: string[] = [];
   let maxTokenBytes = 0;

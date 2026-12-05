@@ -2,6 +2,7 @@ import { Reader, Writer } from '../bits.ts';
 import { gamma, type CompactNeuralCode } from './profile.ts';
 
 const extended = 63;
+export const maxNeuralTokens = 104;
 
 export function writeNeuralText(writer: Writer, { tokenCount, compactBits }: CompactNeuralCode) {
   writer.uint(1, 1);
@@ -18,10 +19,13 @@ export function readNeuralText(reader: Reader): CompactNeuralCode {
   if (tokenCount === extended) {
     let width = 0;
     while (!reader.uint(1)) {
-      if (++width > 52) throw new Error('Invalid neural token count');
+      width++;
+      if (extended + 2 ** width - 1 > maxNeuralTokens) {
+        throw new Error(`Neural token count exceeds ${maxNeuralTokens}`);
+      }
     }
     tokenCount += 2 ** width - 1 + reader.uint(width);
-    if (!Number.isSafeInteger(tokenCount)) throw new Error('Invalid neural token count');
+    if (tokenCount > maxNeuralTokens) throw new Error(`Neural token count exceeds ${maxNeuralTokens}`);
   }
   let tail = '';
   while (reader.remaining) tail += reader.uint(1);
