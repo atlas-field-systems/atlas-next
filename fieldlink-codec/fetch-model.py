@@ -2,7 +2,7 @@
 # requires-python = ">=3.11,<3.15"
 # dependencies = ["numpy==2.3.5"]
 # ///
-"""Fetch and pack the fixed Apache-2.0 HuggingFaceTB/SmolLM2-360M profile."""
+"""Fetch and pack the fixed HuggingFaceTB/SmolLM2-360M profile."""
 
 import argparse
 import hashlib
