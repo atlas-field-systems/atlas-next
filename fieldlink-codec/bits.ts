@@ -13,6 +13,13 @@ export class Writer {
 
   get bitLength() { return this.bytes.length * 8 - (8 - this.offset) % 8; }
 
+  copy() {
+    const writer = new Writer();
+    writer.bytes = this.bytes.slice();
+    writer.offset = this.offset;
+    return writer;
+  }
+
   finish() { return Uint8Array.from(this.bytes); }
 }
 

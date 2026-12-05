@@ -22,8 +22,17 @@ test('the default work limit keeps the 76-token note static and accepts a neural
   assert.equal(lower.length, 99);
   const frame = codec.encode(record);
   assert.deepEqual(frame, lower);
+  assert.equal(codec.neuralEncodeCalls, 0);
+  assert.equal(codec.neuralThresholdCrossings, 1);
   assert.deepEqual(decode(frame), record);
   assert.deepEqual(codec.decode(Buffer.from(vectors['2976'], 'hex')), record);
+});
+
+test('a zero work limit counts tail notes without running the model', { skip: skipModel }, () => {
+  const codec = loadNeuralCodec(modelDirectory, { maxEncodeTokens: 0 });
+  for (const record of records) assert.deepEqual(codec.encode(record), encode(record));
+  assert.equal(codec.neuralEncodeCalls, 0);
+  assert.equal(codec.neuralThresholdCrossings, 8);
 });
 
 test('a long digit run falls back within the work of sending the lower tier', { skip: skipModel }, () => {
@@ -59,6 +68,7 @@ test('all corpus records round-trip with independent neural tail frames and no g
     assert.deepEqual(codec.decode(frame), expectedRecords[i], 'decoded record ' + i);
   }
   assert.equal(largestFrame, 74);
+  assert.equal(codec.neuralThresholdCrossings, 8);
   assert.equal(codec.neuralEncodeCalls, 8);
   for (const escape of ['\uD800', '\u{50000}']) {
     const reason = 'The drive cut out near the end of the run. '.repeat(6) + escape;
@@ -68,7 +78,8 @@ test('all corpus records round-trip with independent neural tail frames and no g
     assert.deepEqual(codec.encode(record), lower);
     assert.deepEqual(codec.decode(lower), record);
   }
-  assert.equal(codec.neuralEncodeCalls, 10);
+  assert.equal(codec.neuralThresholdCrossings, 10);
+  assert.equal(codec.neuralEncodeCalls, 8);
   // Canonical arithmetic for "battery below return threshold", but the static frame is below the gate.
   assert.throws(() => codec.decode(Buffer.from("a01a29a03554261aa25f18", 'hex')), /Noncanonical neural tier choice/);
   // The same arithmetic stream with its redundant suffix, and a count that cannot fit its field.
@@ -96,6 +107,7 @@ test('a one-token Observation uses the smaller complete frame', { skip: skipMode
   const literal = encode(tie);
   assert.equal(literal.length, 86);
   assert.deepEqual(codec.encode(tie), literal);
+  assert.equal(codec.neuralEncodeCalls, 2);
   // Same tied Observation, with H's canonical one-token arithmetic field.
   const tiedNeural = Buffer.from(
     'cb594ebebf5083da594a18512b6909ed26a10d3b2388940003da594a18512b69080007b4b29430a256d2100047' +

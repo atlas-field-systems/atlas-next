@@ -15,7 +15,12 @@ export type Observation = ObservationIndexFields & {
 const kinds = observationSchema.properties.detectedKind.enum;
 const sensors = observationSchema.properties.sensor.enum;
 const optionFields = ['confidence', 'description', 'objectId', 'threadId'] as const;
+const compactOptionFields = optionFields.filter(key => key !== 'description');
 const shapes = ['point', 'bearing', 'bearing-range', 'range', 'area'] as const;
+
+function presenceFields(compact: boolean) {
+  return compact ? compactOptionFields : optionFields;
+}
 
 type Area = Extract<ObservationMeasurement, { type: 'area' }>;
 
@@ -73,9 +78,7 @@ export function writeObservation(writer: Writer, obs: Observation, compact: bool
   writeEnum(writer, kinds, obs.detectedKind);
   writeEnum(writer, sensors, obs.sensor);
   writeMeasurement(writer, obs.measurement);
-  for (const key of optionFields) {
-    if (!compact || key !== 'description') writer.uint(Number(obs[key] !== undefined), 1);
-  }
+  for (const key of presenceFields(compact)) writer.uint(Number(obs[key] !== undefined), 1);
   if (obs.confidence !== undefined) writeNumber(writer, obs.confidence);
   if (!compact && obs.description !== undefined) writeText(writer, obs.description);
   if (obs.objectId !== undefined) writeId(writer, obs.objectId);
@@ -90,7 +93,7 @@ export function writeObservation(writer: Writer, obs: Observation, compact: bool
 export function readObservation(reader: Reader, compact: boolean): Observation {
   const observedAt = readTimestamp(reader), detectedKind = readEnum(reader, kinds), sensor = readEnum(reader, sensors);
   const obs: Observation = { observedAt, detectedKind, sensor, measurement: readMeasurement(reader) };
-  const present = new Set(optionFields.filter(key => (!compact || key !== 'description') && reader.uint(1)));
+  const present = new Set(presenceFields(compact).filter(() => reader.uint(1)));
   if (present.has('confidence')) obs.confidence = readNumber(reader);
   if (present.has('description')) obs.description = readText(reader);
   if (present.has('objectId')) obs.objectId = readId(reader, 'O');
