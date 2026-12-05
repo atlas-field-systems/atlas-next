@@ -13,3 +13,4 @@ The Simulator, its TUI and every Scenario live in `simulations/` and are written
 - The repo has a second language: CI and `npm run check` must also run the Python checks.
 - Simulated Assets prove a Fieldlink's wire does not depend on TypeScript.
 - Offline build and fetch scripts, such as the Fieldlink codec's model fetch and table training, may also be Python (D357). Runtime code stays TypeScript.
+- The Fieldlink codec's neural inference is Rust compiled to WebAssembly (ADR-0028). It is the one runtime exception.

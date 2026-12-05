@@ -365,6 +365,11 @@ hold the durable results; this log points to them.
 | D355 | 2026-12-05 | When the neural work limit (D352) hits and plain text is smaller than the static encoding, which frame does the codec send (D343)? | (Owner) The smaller of the two, so a note never grows. D343's static fallback means "not neural", not "static even when larger". Review of #154 found a 90-character CJK note whose literal frame beats static | #150, #154 |
 | D356 | 2026-12-05 | Does D346's 74 B gate apply to the static frame or to the smaller of static and literal? | (Owner) The smaller of the two. Neural runs only on records still over 74 B after the cheap tiers, so neural calls stay rare. A non-English note whose literal fits under 74 B stays literal even when neural would be smaller | #149, #154 |
 | D357 | 2026-12-05 | May the Fieldlink codec's offline scripts (model fetch, table training, tokenizer classes) stay in Python despite ADR-0020? | (Owner) Yes. Offline build and fetch scripts may be Python. The codec itself stays TypeScript | ADR-0020, #154 |
+| D358 | 2026-12-05 | How does `@atlas/fieldlink-codec` call the Rust neural inference (D354)? | (Owner) WebAssembly: one portable file for every machine, not a native addon per platform. Rust in runtime code gets its own ADR | ADR-0028, #155 |
+| D359 | 2026-12-05 | How does the decoder bound its work on a damaged neural frame? | (Owner) One fixed token cap. The decoder rejects any frame above it, and the encoder's work limit (D352) can never exceed it. #155 picks the number from the Rust timings. The cap is documented and never raised | ADR-0028, #155 |
+| D360 | 2026-12-05 | Does the TypeScript neural inference stay after the Rust rewrite? | (Owner) No. Keep it only until the Rust engine is proven bit-identical, then delete it in #155. No fallback | ADR-0028, #155 |
+| D361 | 2026-12-05 | Does #155 revisit the work limit (D352) and model loading (D351)? | (Owner) Yes, both are in scope, since the Rust engine changes their tradeoffs | #155 |
+| D362 | 2026-12-05 | Is the built WebAssembly file committed, or built on every machine? | (Owner) Committed, built with a pinned Rust version. CI rebuilds it and fails if it differs. Running checks or installing the codec never needs Rust | ADR-0028, #155 |
 
 ## Open questions
 
