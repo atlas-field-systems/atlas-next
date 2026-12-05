@@ -1,20 +1,13 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { join } from 'node:path';
-import { gunzipSync } from 'node:zlib';
-import { decode, encode, loadNeuralCodec } from '@atlas/fieldlink-codec';
+import { parseArgs } from 'node:util';
+import { encode, loadNeuralCodec } from '@atlas/fieldlink-codec';
+import { records, expectedRecords, literalSizes, modelDirectory, skipModel } from './fixtures.mjs';
 
-function fixture(name) {
-  return JSON.parse(gunzipSync(readFileSync(new URL(name, import.meta.url))).toString('utf8'));
-}
-
-const records = fixture('./corpus.json.gz');
-const literal = fixture('./literal-sizes.json.gz');
+const { values } = parseArgs({ options: { 'all-tail-notes': { type: 'boolean' } } });
 const sizes = records.map(record => encode(record).length);
 const notes = records.map(({ kind, payload }, i) => ({
   text: kind === 'observation' ? payload.description : payload.reason,
-  literal: literal[i], size: sizes[i],
+  literal: literalSizes[i], size: sizes[i],
 })).filter(row => row.text !== undefined);
 console.log(records.length + ' research records, 51-byte packets');
 console.log(notes.filter(row => row.size < row.literal).length + ' of ' + notes.length + ' notes shrink. ' +
@@ -37,10 +30,11 @@ function summarize(tier, lengths) {
     };
   });
 }
-const summary = [...summarize('literal', literal), ...summarize('static', sizes)];
-const directory = process.env.ATLAS_NEURAL_MODEL_DIR ?? fileURLToPath(new URL('../.model', import.meta.url));
-if (process.env.ATLAS_NEURAL_MODEL_DIR || ['frozen.bin', 'tokenizer.json'].some(file => existsSync(join(directory, file)))) {
-  const codec = loadNeuralCodec(directory);
+const summary = [...summarize('literal', literalSizes), ...summarize('static', sizes)];
+if (!skipModel) {
+  const allTailNotes = values['all-tail-notes'];
+  const codec = loadNeuralCodec(modelDirectory, allTailNotes ? { maxEncodeTokens: Number.MAX_SAFE_INTEGER } : {});
+  console.log(allTailNotes ? 'Work limit raised to cover all tail notes.' : 'Default work limit (64 tokens).');
   const tail = [];
   const all = records.map((record, i) => {
     const calls = codec.neuralEncodeCalls;
@@ -49,7 +43,7 @@ if (process.env.ATLAS_NEURAL_MODEL_DIR || ['frozen.bin', 'tokenizer.json'].some(
     const encoded = performance.now();
     const back = codec.decode(bytes);
     const decoded = performance.now();
-    assert.deepEqual(back, decode(encode(record)), 'record ' + i);
+    assert.deepEqual(back, expectedRecords[i], 'record ' + i);
     assert.ok(bytes.length <= sizes[i], 'growth in record ' + i);
     if (codec.neuralEncodeCalls > calls) {
       tail.push({ index: i, kind: record.kind, 'static B': sizes[i], 'selected B': bytes.length,

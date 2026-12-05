@@ -28,7 +28,10 @@ export type FieldlinkRecord = RecordOf<Kind>;
 
 type Codec<K extends Kind> = {
   header: number;
-  compactHeader?: number;
+  compact?: {
+    header: number;
+    field: Extract<keyof Payloads[K], 'reason' | 'description'>;
+  };
   write(writer: Writer, payload: Payloads[K], compact: boolean): void;
   read(reader: Reader, compact: boolean): Payloads[K];
 };
@@ -36,7 +39,7 @@ type Codec<K extends Kind> = {
 // Four-bit joint record/text codes. A missing reason shares the literal code.
 const codecs: { [K in Kind]: Codec<K> } = {
   battery: { header: 0, write: (writer, payload) => writeNumber(writer, payload.percent), read: reader => ({ percent: readNumber(reader) }) },
-  taskStateReport: { header: 1, compactHeader: 10, write: writeTaskState, read: readTaskState },
+  taskStateReport: { header: 1, compact: { header: 10, field: 'reason' }, write: writeTaskState, read: readTaskState },
   position: {
     header: 2,
     write(writer, payload) {
@@ -70,15 +73,15 @@ const codecs: { [K in Kind]: Codec<K> } = {
     write: (writer, payload) => writeQueue(writer, payload.queue),
     read: reader => ({ queue: readQueue(reader) }),
   },
-  task: { header: 7, compactHeader: 11, write: writeTask, read: readTask },
+  task: { header: 7, compact: { header: 11, field: 'reason' }, write: writeTask, read: readTask },
   registration: { header: 8, write: writeRegistration, read: readRegistration },
-  observation: { header: 9, compactHeader: 12, write: writeObservation, read: readObservation },
+  observation: { header: 9, compact: { header: 12, field: 'description' }, write: writeObservation, read: readObservation },
 };
 const kinds = new Map<number, Kind>();
 for (const kind of Object.keys(codecs) as Kind[]) {
-  const { header, compactHeader } = codecs[kind];
+  const { header, compact } = codecs[kind];
   kinds.set(header, kind);
-  if (compactHeader !== undefined) kinds.set(compactHeader, kind);
+  if (compact) kinds.set(compact.header, kind);
 }
 
 function validated(record: FieldlinkRecord, description?: AssetDescription): FieldlinkRecord {
@@ -103,9 +106,12 @@ function writeRecord<K extends Kind>(record: RecordOf<K>, header = codecs[record
   return writer;
 }
 
-function noteOf(record: FieldlinkRecord) {
-  if (record.kind === 'observation') return record.payload.description;
-  if (record.kind === 'task' || record.kind === 'taskStateReport') return record.payload.reason;
+function noteOf<K extends Kind>(record: RecordOf<K>) {
+  const compact = codecs[record.kind].compact;
+  if (compact) {
+    const note = record.payload[compact.field];
+    if (typeof note === 'string') return note;
+  }
 }
 
 function readRecord<K extends Kind>(kind: K, reader: Reader, compact: boolean): RecordOf<K> {
@@ -119,7 +125,7 @@ function createCodec(profile?: NeuralProfile) {
   function encode(record: FieldlinkRecord, description?: AssetDescription): Uint8Array {
     if (!Object.hasOwn(codecs, record.kind)) throw new Error('Unknown Fieldlink kind');
     validated(record, description);
-    const note = noteOf(record), header = codecs[record.kind].compactHeader;
+    const note = noteOf(record), header = codecs[record.kind].compact?.header;
     if (note === undefined || header === undefined) return writeRecord(record).finish();
 
     const writer = writeRecord(record, header);
@@ -130,7 +136,8 @@ function createCodec(profile?: NeuralProfile) {
     if (!code) return lower;
     const neural = writeRecord(record, header);
     writeNeuralText(neural, code);
-    return neural.bitLength <= (lower.length - 1) * 8 ? neural.finish() : lower;
+    const frame = neural.finish();
+    return frame.length < lower.length ? frame : lower;
   }
 
   function decode(bytes: Uint8Array, description?: AssetDescription): FieldlinkRecord {
@@ -138,9 +145,10 @@ function createCodec(profile?: NeuralProfile) {
     const header = reader.uint(4);
     const kind = kinds.get(header);
     if (!kind) throw new Error('Unknown Fieldlink header');
-    const compact = header === codecs[kind].compactHeader;
-    const record = readRecord(kind, reader, compact);
-    if (compact) {
+    const compact = codecs[kind].compact;
+    const hasCompactText = header === compact?.header;
+    const record = readRecord(kind, reader, hasCompactText);
+    if (hasCompactText) {
       const metadata = reader.bitsRead;
       let text;
       if (reader.uint(1)) {
@@ -149,8 +157,7 @@ function createCodec(profile?: NeuralProfile) {
         const lower = lowerTierSize(metadata, text);
         if (lower <= neuralThreshold || bytes.length >= lower) throw new Error('Noncanonical neural tier choice');
       } else text = readStaticText(reader);
-      if (record.kind === 'observation') record.payload.description = text;
-      else if (record.kind === 'task' || record.kind === 'taskStateReport') record.payload.reason = text;
+      Object.assign(record.payload, { [compact.field]: text });
     } else {
       const note = noteOf(record);
       if (note !== undefined) checkLiteralChoice(note, reader.bitsRead);

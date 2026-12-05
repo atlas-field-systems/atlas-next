@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { gunzipSync } from 'node:zlib';
 import test from 'node:test';
-import { decode, encode, type FieldlinkRecord } from '@atlas/fieldlink-codec';
+import { decode, encode } from '@atlas/fieldlink-codec';
+import { records, expectedRecords, literalSizes } from './benchmark/fixtures.mjs';
 
 test('a Task state report compresses its reason and decodes independently', () => {
   const record = { kind: 'taskStateReport' as const, payload: {
@@ -41,26 +40,14 @@ test('rejects redundant compressed representations and keeps the literal on a ti
   /[Nn]oncanonical/);
 });
 
-test('every corpus note survives and no record grows beyond its #147 literal frame', () => {
-  const records = JSON.parse(gunzipSync(readFileSync(new URL('./benchmark/corpus.json.gz', import.meta.url)))
-    .toString()) as FieldlinkRecord[];
-  const literalSizes = JSON.parse(gunzipSync(readFileSync(new URL('./benchmark/literal-sizes.json.gz', import.meta.url)))
-    .toString()) as number[];
+test('all 3,790 corpus records round-trip within their #147 literal sizes', () => {
+  assert.equal(records.length, 3790);
   assert.equal(records.length, literalSizes.length);
-  function note(record: FieldlinkRecord) {
-    if (record.kind === 'observation') return record.payload.description;
-    if (record.kind === 'task' || record.kind === 'taskStateReport') return record.payload.reason;
-  }
-  let notes = 0;
   for (const [i, record] of records.entries()) {
     const wire = encode(record);
     assert.ok(wire.length <= literalSizes[i], 'record ' + i + ' grew');
-    const back = decode(wire);
-    assert.equal(back.kind, record.kind);
-    assert.equal(note(back), note(record), 'note in record ' + i);
-    if (note(record) !== undefined) notes++;
+    assert.deepEqual(decode(wire), expectedRecords[i], 'decoded record ' + i);
   }
-  assert.equal(notes, 477);
 });
 
 test('static notes preserve byte counts across the packed boundary and literal escapes', () => {
