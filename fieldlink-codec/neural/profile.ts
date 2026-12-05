@@ -68,9 +68,9 @@ export function loadNeuralProfile(directory: string, maxEncodeTokens: number): N
         if (i + 1 < tokenCount) state.advance(token);
       }
       const text = tokens.decode(ids);
-      const canonical = tokens.encode(text)!;
+      const canonical = tokens.encode(text);
       const full = tokenCount ? mirror.finishBits() : '';
-      if (compactEnding(full) !== bits || canonical.length !== tokenCount ||
+      if (compactEnding(full) !== bits || canonical?.length !== tokenCount ||
           canonical.some((id, i) => id !== ids[i])) {
         throw new Error('Noncanonical neural text');
       }
