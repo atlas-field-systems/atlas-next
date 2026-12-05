@@ -121,6 +121,7 @@ function readRecord<K extends Kind>(kind: K, reader: Reader, compact: boolean): 
 const neuralThreshold = 74;
 
 function createCodec(profile?: NeuralProfile) {
+  let neuralThresholdCrossings = 0;
   let neuralEncodeCalls = 0;
   function encode(record: FieldlinkRecord, description?: AssetDescription): Uint8Array {
     if (!Object.hasOwn(codecs, record.kind)) throw new Error('Unknown Fieldlink kind');
@@ -128,15 +129,16 @@ function createCodec(profile?: NeuralProfile) {
     const note = noteOf(record), header = codecs[record.kind].compact?.header;
     if (note === undefined || header === undefined) return writeRecord(record).finish();
 
-    const writer = writeRecord(record, header);
-    const lower = tryStaticText(writer, note) ? writer.finish() : writeRecord(record).finish();
+    const prefix = writeRecord(record, header);
+    const staticWriter = profile ? prefix.copy() : prefix;
+    const lower = tryStaticText(staticWriter, note) ? staticWriter.finish() : writeRecord(record).finish();
     if (!profile || lower.length <= neuralThreshold) return lower;
-    neuralEncodeCalls++;
+    neuralThresholdCrossings++;
     const code = profile.tryEncode(note);
     if (!code) return lower;
-    const neural = writeRecord(record, header);
-    writeNeuralText(neural, code);
-    const frame = neural.finish();
+    neuralEncodeCalls++;
+    writeNeuralText(prefix, code);
+    const frame = prefix.finish();
     return frame.length < lower.length ? frame : lower;
   }
 
@@ -166,7 +168,11 @@ function createCodec(profile?: NeuralProfile) {
     return validated(record, description);
   }
 
-  return { encode, decode, get neuralEncodeCalls() { return neuralEncodeCalls; } };
+  return {
+    encode, decode,
+    get neuralThresholdCrossings() { return neuralThresholdCrossings; },
+    get neuralEncodeCalls() { return neuralEncodeCalls; },
+  };
 }
 
 export const { encode, decode } = createCodec();

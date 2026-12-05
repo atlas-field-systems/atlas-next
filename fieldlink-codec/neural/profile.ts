@@ -4,18 +4,19 @@ import { loadTokenizer } from './tokenizer.ts';
 import { vocab } from './weights.ts';
 
 const prompt = 'Notes from the site inspection:\nDrain cover loose near the footpath.\nShade cloth torn at the nursery entrance.\n';
-export type NeuralCode = { tokenCount: number; bits: string };
+type FullNeuralCode = { tokenCount: number; fullBits: string };
+export type CompactNeuralCode = { tokenCount: number; compactBits: string };
 export type NeuralProfile = {
-  tryEncode(text: string): NeuralCode | undefined;
-  decodeCompact(code: NeuralCode): string;
+  tryEncode(text: string): CompactNeuralCode | undefined;
+  decodeCompact(code: CompactNeuralCode): string;
 };
 
 // A complete arithmetic code ends in a bit followed by at least one opposite bit.
 // The research bounded ending drops that final run only when 16 fill bits restore it.
-export function compactEnding(bits: string) {
+function compactEnding({ tokenCount, fullBits: bits }: FullNeuralCode): CompactNeuralCode {
   let cut = bits.length;
   while (cut > 0 && bits[cut - 1] === bits.at(-1) && bits.length - cut <= 16) cut--;
-  return bits.length - cut <= 16 ? bits.slice(0, cut) : bits;
+  return { tokenCount, compactBits: bits.length - cut <= 16 ? bits.slice(0, cut) : bits };
 }
 
 export function gamma(value: number) {
@@ -46,9 +47,9 @@ export function loadNeuralProfile(directory: string, maxEncodeTokens: number): N
         coder.narrow(cdf[token], cdf[token + 1], cdf[vocab]);
         if (i + 1 < ids.length) state.advance(token);
       }
-      return { tokenCount: ids.length, bits: ids.length ? coder.finishBits() : '' };
+      return compactEnding({ tokenCount: ids.length, fullBits: ids.length ? coder.finishBits() : '' });
     },
-    decodeCompact({ tokenCount, bits }) {
+    decodeCompact({ tokenCount, compactBits: bits }) {
       // Each other token has mass >= 1 and total mass is below 2^24. Bound expansion
       // by the transmitted arithmetic field before doing inference on an untrusted count.
       if (!Number.isSafeInteger(tokenCount) || tokenCount < 0 || (tokenCount > 0 && !bits.length) ||
@@ -69,8 +70,8 @@ export function loadNeuralProfile(directory: string, maxEncodeTokens: number): N
       }
       const text = tokens.decode(ids);
       const canonical = tokens.encode(text);
-      const full = tokenCount ? mirror.finishBits() : '';
-      if (compactEnding(full) !== bits || canonical?.length !== tokenCount ||
+      const mirrored = compactEnding({ tokenCount, fullBits: tokenCount ? mirror.finishBits() : '' });
+      if (mirrored.compactBits !== bits || canonical?.length !== tokenCount ||
           canonical.some((id, i) => id !== ids[i])) {
         throw new Error('Noncanonical neural text');
       }

@@ -1,19 +1,19 @@
 import { Reader, Writer } from '../bits.ts';
-import { compactEnding, gamma, type NeuralCode } from './profile.ts';
+import { gamma, type CompactNeuralCode } from './profile.ts';
 
 const extended = 63;
 
-export function writeNeuralText(writer: Writer, { tokenCount, bits }: NeuralCode) {
+export function writeNeuralText(writer: Writer, { tokenCount, compactBits }: CompactNeuralCode) {
   writer.uint(1, 1);
   writer.uint(Math.min(tokenCount, extended), 6);
   if (tokenCount >= extended) {
     for (const bit of gamma(tokenCount - extended)) writer.uint(Number(bit), 1);
   }
-  for (const bit of compactEnding(bits)) writer.uint(Number(bit), 1);
+  for (const bit of compactBits) writer.uint(Number(bit), 1);
   writer.uint(1, 1); // End marker separates arithmetic bits from byte padding.
 }
 
-export function readNeuralText(reader: Reader): NeuralCode {
+export function readNeuralText(reader: Reader): CompactNeuralCode {
   let tokenCount = reader.uint(6);
   if (tokenCount === extended) {
     let width = 0;
@@ -27,5 +27,5 @@ export function readNeuralText(reader: Reader): NeuralCode {
   while (reader.remaining) tail += reader.uint(1);
   const marker = tail.lastIndexOf('1');
   if (marker < 0 || tail.length - marker > 8) throw new Error('Invalid neural end marker');
-  return { tokenCount, bits: tail.slice(0, marker) };
+  return { tokenCount, compactBits: tail.slice(0, marker) };
 }

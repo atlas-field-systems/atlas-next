@@ -16,7 +16,9 @@
   "files": [
     "dist/index.js",
     "dist/index.d.ts",
-    "benchmark"
+    "benchmark",
+    "fetch-model.py",
+    "neural/profile.json"
   ],
   "scripts": {
     "build": "node schema-literals.mjs && esbuild index.ts --loader:.table=binary --bundle --platform=node --target=node24 --format=esm --outfile=dist/index.js && dts-bundle-generator --silent --export-referenced-types=false --external-inlines @atlas/protocol -o dist/index.d.ts index.ts",

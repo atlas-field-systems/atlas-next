@@ -10,20 +10,24 @@ Run `python3 fieldlink-codec/train-table.py` from the repository root to rebuild
 
 ## Neural text profile
 
-The exported `encode` and `decode` use the built-in static tier. To enable neural frames, run `uv run --script fieldlink-codec/fetch-model.py` from the repository root, then load the verified profile once per process.
+The exported `encode` and `decode` use the built-in static tier. From a project with the package installed, fetch the model into a local directory, then load that directory once per process.
+
+```sh
+uv run --script node_modules/@atlas/fieldlink-codec/fetch-model.py .atlas-model
+```
 
 ```ts
 import { loadNeuralCodec } from '@atlas/fieldlink-codec';
 
-const codec = loadNeuralCodec('fieldlink-codec/.model');
+const codec = loadNeuralCodec('.atlas-model');
 const frame = codec.encode(record);
 const restored = codec.decode(frame);
 ```
 
-The fetch script accepts an optional destination directory. It verifies the pinned SmolLM2-360M source files and the packed weights. Loading a missing or mismatched profile fails. A static-only receiver reports when a frame requires the model. Local neural tests skip when neither model file is installed. CI verifies the cached profile and requires those tests to run. Set `ATLAS_NEURAL_MODEL_DIR` to use another directory for tests and benchmarks.
+For tests and benchmarks in the Atlas repository, run `uv run --script fieldlink-codec/fetch-model.py` from the repository root. Its default destination is `fieldlink-codec/.model`. It verifies the pinned SmolLM2-360M source files and the packed weights. Loading a missing or mismatched profile fails. A static-only receiver reports when a frame requires the model. Local neural tests skip when neither model file is installed. CI verifies the cached profile and requires those tests to run. Set `ATLAS_NEURAL_MODEL_DIR` to use another directory for tests and benchmarks.
 
-The encoder tries neural text only when the smaller literal/static frame exceeds 74 bytes. The default work limit is 64 note tokens. The encoder skips tokenization when the note is too long to fit even with the longest vocabulary tokens, and stops at the token limit otherwise. To set a local limit, pass a second argument such as `{ maxEncodeTokens: 32 }` to `loadNeuralCodec`. A zero limit skips neural encoding. Over-limit notes keep their lower-tier frame. A receiver with the model can decode frames from a peer with a higher limit.
+The encoder tries neural text only when the smaller literal/static frame exceeds 74 bytes. The proposed default work limit, used here, is 64 note tokens (Q263). The encoder skips tokenization when the note is too long to fit even with the longest vocabulary tokens, and stops at the token limit otherwise. To set a local limit, pass a second argument such as `{ maxEncodeTokens: 32 }` to `loadNeuralCodec`. A zero limit skips neural encoding. Over-limit notes keep their lower-tier frame. A receiver with the model can decode frames from a peer with a higher limit.
 
-The encoder also keeps the lower tier on a tie or when a note needs the reversible text escape. The integer predictor retains the inspection prompt and resets to it for every note and at the context boundary. Neural frames pack the token count into six bits, with 63 followed by Elias gamma of the excess plus one. The owner chose the bounded, trimmed arithmetic ending and the shared tier bit in D350. The arithmetic field drops its final run of equal bits when the run is at most 16 bits, then a one bit terminates the frame before byte padding. The decoder restores lookahead, mirrors the encoder using the same probabilities, and verifies canonical tokenization, arithmetic bits and tier choice.
+The encoder keeps the lower tier on a tie. For text the tokenizer cannot represent, the proposed fallback (Q264) sends the smaller literal/static frame, preserving the original text. The integer predictor retains the inspection prompt and resets to it for every note and at the context boundary. Neural frames pack the token count into six bits, with 63 followed by Elias gamma of the excess plus one. The owner chose the bounded, trimmed arithmetic ending and the shared tier bit in D350. The arithmetic field drops its final run of equal bits when the run is at most 16 bits, then a one bit terminates the frame before byte padding. The decoder restores lookahead, mirrors the encoder using the same probabilities, and verifies canonical tokenization, arithmetic bits and tier choice.
 
 On the 3,790-record fixture, 8 of 477 notes cross the 74-byte threshold. With the 64-token default, 7 use neural frames and the 76-token note keeps its 99-byte static frame. The largest frame drops from 115 to 99 bytes, or from four packets to three with 14 bytes of overhead per packet. With the limit raised to cover all eight notes, the largest frame is 74 bytes, or two packets at 14 bytes of overhead. Run `npm run benchmark -w @atlas/fieldlink-codec -- --all-tail-notes` to reproduce that result. Both runs print encode and decode time for each tail note.

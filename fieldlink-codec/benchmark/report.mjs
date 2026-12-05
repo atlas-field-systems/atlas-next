@@ -37,6 +37,7 @@ if (!skipModel) {
   console.log(allTailNotes ? 'Work limit raised to cover all tail notes.' : 'Default work limit (64 tokens).');
   const tail = [];
   const all = records.map((record, i) => {
+    const crossings = codec.neuralThresholdCrossings;
     const calls = codec.neuralEncodeCalls;
     const start = performance.now();
     const bytes = codec.encode(record);
@@ -45,15 +46,17 @@ if (!skipModel) {
     const decoded = performance.now();
     assert.deepEqual(back, expectedRecords[i], 'record ' + i);
     assert.ok(bytes.length <= sizes[i], 'growth in record ' + i);
-    if (codec.neuralEncodeCalls > calls) {
+    if (codec.neuralThresholdCrossings > crossings) {
       tail.push({ index: i, kind: record.kind, 'static B': sizes[i], 'selected B': bytes.length,
+        'ran model': codec.neuralEncodeCalls > calls,
         'encode ms': Math.round(encoded - start), 'decode ms': Math.round(decoded - encoded) });
     }
     return bytes.length;
   });
   console.table(tail);
   const selected = tail.filter(row => row['selected B'] < row['static B']).length;
-  console.log(selected + ' of ' + tail.length + ' tail notes sent as neural frames. Largest selected record: ' +
+  console.log(codec.neuralThresholdCrossings + ' notes crossed the threshold. The model encoded ' +
+    codec.neuralEncodeCalls + ' notes. ' + selected + ' neural frames selected. Largest selected record: ' +
     Math.max(...all) + ' B.');
   summary.push(...summarize('static + neural', all));
 } else console.log('Static-only benchmark (model absent). Run uv run --script fieldlink-codec/fetch-model.py to include neural.');
