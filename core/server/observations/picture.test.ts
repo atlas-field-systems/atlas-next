@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { isRecord, startTestCore } from '../testing/harness.ts';
+import { startTestCore } from '../testing/harness.ts';
 import { pointObservation } from '../testing/point-observation.ts';
 import { stripObservationArea as stripArea } from './testing.ts';
+import { isRecord } from '../../../shared/record.ts';
 
 function assertObservations(actual: unknown, expected: { observationId: string }[]) {
   assert.ok(Array.isArray(actual));

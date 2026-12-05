@@ -1,4 +1,5 @@
 import { validate } from '../../protocol/index';
+import { isRecord } from '../../shared/record';
 
 export type TaskState = 'pending' | 'queued' | 'running' | 'done' | 'failed' | 'cancelled';
 export type Command =
@@ -26,13 +27,10 @@ export interface TaskQueue {
   stale: boolean;
 }
 
-function record(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 export function taskRows(value: unknown): TaskRow[] {
   if (!Array.isArray(value) || !value.every((row: unknown): row is TaskRow =>
-    record(row) && validate('task', row.task).length === 0 && record(row.requests) &&
+    isRecord(row) && validate('task', row.task).length === 0 && isRecord(row.requests) &&
     (row.requests.cancelRequested === undefined || row.requests.cancelRequested === true)
   )) throw new Error('Invalid Task in Picture');
   return value;
@@ -40,7 +38,7 @@ export function taskRows(value: unknown): TaskRow[] {
 
 export function queueRows(value: unknown): TaskQueue[] {
   if (!Array.isArray(value) || !value.every((row: unknown): row is TaskQueue =>
-    record(row) && typeof row.assetId === 'string' &&
+    isRecord(row) && typeof row.assetId === 'string' &&
     Array.isArray(row.queue) && row.queue.every((id: unknown) => typeof id === 'string') &&
     Array.isArray(row.wanted) && row.wanted.every((id: unknown) => typeof id === 'string') &&
     typeof row.awaitingAsset === 'boolean' && typeof row.stale === 'boolean'

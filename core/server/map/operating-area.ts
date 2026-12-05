@@ -1,5 +1,5 @@
 import { validate } from '@atlas/protocol';
-import { mercatorLatitude, operatingArea, type AdminOperatingArea, type AreaSelection, type OperatingArea } from '../../../shared/map-geometry.ts';
+import { isAdminOperatingArea, mercatorLatitude, operatingArea, type AdminOperatingArea, type AreaSelection, type OperatingArea } from '../../../shared/map-geometry.ts';
 import type { Context, Route } from '../http/routing.ts';
 import type { TileCoordinate } from './tile-coordinate.ts';
 import type { tileCache } from './tile-cache.ts';
@@ -59,10 +59,6 @@ function isSelection(body: unknown): body is AreaSelection {
   return validate('setOperatingAreaRequest', body).length === 0;
 }
 
-function isAdminArea(body: unknown): body is AdminOperatingArea {
-  return validate('adminOperatingAreaResponse', body).length === 0;
-}
-
 export function prepareOperatingArea({ cache, adminStatus, prepareTile, diagnostic, sourceMaxZoom }: {
   cache: ReturnType<typeof tileCache>;
   adminStatus: (session: string | undefined) => number;
@@ -76,7 +72,7 @@ export function prepareOperatingArea({ cache, adminStatus, prepareTile, diagnost
   const preparation = saved?.preparation ?? parsed;
   const remaining = saved && 'vectorBytesRemaining' in saved ? saved.vectorBytesRemaining : undefined;
   const storedBudget = typeof remaining === 'number' && remaining >= 0 && remaining <= vectorByteLimit ? remaining : vectorByteLimit;
-  let current = isAdminArea(preparation) ? preparation : empty;
+  let current = isAdminOperatingArea(preparation) ? preparation : empty;
   let plan = current.area ? planArea(current.area) : undefined;
   let controller: AbortController | undefined;
   let work = Promise.resolve();

@@ -13,8 +13,9 @@ import { promisify } from 'node:util';
 import { protocolVersion } from '@atlas/protocol';
 import { startCore } from '../server/index.ts';
 import { ApiKeys } from '../server/admin/api-keys.ts';
-import { createTestDirectory, eventLogEntries, isRecord, parseJson, setupAdmin, startTestCore } from '../server/testing/harness.ts';
+import { createTestDirectory, eventLogEntries, parseJson, setupAdmin, startTestCore } from '../server/testing/harness.ts';
 import { Installation } from './lifecycle.ts';
+import { isRecord } from '../../shared/record.ts';
 
 test('Core serves authenticated HTTPS from Compose and stops on request', async t => {
   try {

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { isRecord, startTestCore } from '../testing/harness.ts';
+import { startTestCore } from '../testing/harness.ts';
+import { isRecord } from '../../../shared/record.ts';
 
 test('an out-of-contact Asset keeps its queued Task until contact returns', async t => {
   const core = await startTestCore(t);

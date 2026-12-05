@@ -7,7 +7,8 @@ import { request } from 'node:https';
 import { join } from 'node:path';
 import test from 'node:test';
 import { startCore } from '../index.ts';
-import { eventLogEntries, isRecord, parseJson, startTestCore } from '../testing/harness.ts';
+import { eventLogEntries, parseJson, startTestCore } from '../testing/harness.ts';
+import { isRecord } from '../../../shared/record.ts';
 
 const registration = { description: { type: 'quadcopter', reports: [], commands: [], settings: [] }, availableCommands: [] };
 

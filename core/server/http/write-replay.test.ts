@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { isRecord, startTestCore } from '../testing/harness.ts';
+import { startTestCore } from '../testing/harness.ts';
+import { isRecord } from '../../../shared/record.ts';
 
 test('gateway receipts survive failures and registrations until the next queued write', async t => {
   const core = await startTestCore(t);

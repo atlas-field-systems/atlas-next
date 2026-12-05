@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { isObservationArea } from '@atlas/protocol';
-import { createTestDirectory, isRecord, startTestCore } from '../testing/harness.ts';
+import { createTestDirectory, startTestCore } from '../testing/harness.ts';
 import { installTerrainFixtures } from './testing.ts';
+import { isRecord } from '../../../shared/record.ts';
 
 test('Core serves terrain-narrowed Observation areas beside raw payloads and omits them from the event log', async t => {
   const dataDir = await createTestDirectory('atlas-obs-area-');

@@ -1,14 +1,10 @@
 import { useEffect, useState } from 'react';
 import { validate } from '../../protocol/index';
-import { operatingArea, type AdminOperatingArea, type AreaCentre, type OperatingArea } from '../../shared/map-geometry';
+import { isAdminOperatingArea, operatingArea, type AdminOperatingArea, type AreaCentre, type OperatingArea } from '../../shared/map-geometry';
 import { coreFetch } from './auth';
 import { formatPosition, type MapPreferences } from './preferences';
 
 const adminPath = '/admin/operating-area';
-
-function adminResponse(body: unknown): body is AdminOperatingArea {
-  return validate('adminOperatingAreaResponse', body).length === 0;
-}
 
 function publicResponse(body: unknown): body is { area: OperatingArea | null } {
   return validate('operatingAreaResponse', body).length === 0;
@@ -50,7 +46,7 @@ export function useOperatingArea(adminOpen: boolean, outline: boolean) {
     async function poll() {
       try {
         const body = await requestArea(adminPath, { signal: controller.signal });
-        if (!adminResponse(body)) throw new Error('Invalid operating area response');
+        if (!isAdminOperatingArea(body)) throw new Error('Invalid operating area response');
         if (!controller.signal.aborted) {
           setSnapshot(body);
           setPublicArea(body.area);
@@ -93,8 +89,8 @@ export function useOperatingArea(adminOpen: boolean, outline: boolean) {
       const body = await requestArea(adminPath, {
         method, ...(method === 'PUT' && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(selection) })
       });
-      if (method === 'PUT' && !adminResponse(body)) throw new Error('Invalid operating area response');
-      const next = adminResponse(body) ? body : { area: null, progress: { percent: 0, done: 0, failed: 0, total: 0 } };
+      if (method === 'PUT' && !isAdminOperatingArea(body)) throw new Error('Invalid operating area response');
+      const next = isAdminOperatingArea(body) ? body : { area: null, progress: { percent: 0, done: 0, failed: 0, total: 0 } };
       setSnapshot(next);
       setPublicArea(next.area);
       setReadError(false);

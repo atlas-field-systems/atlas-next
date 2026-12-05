@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'no
 import { dirname, join } from 'node:path';
 import { once } from 'node:events';
 import { spawn } from 'node:child_process';
-import { isObject } from './json.ts';
+import { isRecord } from '../shared/record.ts';
 import { readSettings } from './settings.ts';
 
 interface View {
@@ -54,7 +54,7 @@ export function terminal(file: string, snapshot: () => View) {
         else {
           lines.push('Tasks (last known)');
           for (const entry of asset.tasks) {
-            if (!isObject(entry) || !isObject(entry.task) || !isObject(entry.task.command)) continue;
+            if (!isRecord(entry) || !isRecord(entry.task) || !isRecord(entry.task.command)) continue;
             const { taskId, command, state, reason } = entry.task;
             lines.push([taskId, command.name, state, reason].filter(Boolean).join(' | '));
           }

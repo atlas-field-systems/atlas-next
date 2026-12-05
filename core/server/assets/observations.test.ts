@@ -4,8 +4,9 @@ import { on, once } from 'node:events';
 import { WebSocket } from 'ws';
 import { protocolVersion } from '@atlas/protocol';
 import test from 'node:test';
-import { isRecord, parseJson, startTestCore } from '../testing/harness.ts';
+import { parseJson, startTestCore } from '../testing/harness.ts';
 import { stripObservationArea } from '../observations/testing.ts';
+import { isRecord } from '../../../shared/record.ts';
 
 test('a gateway appends independent Observations with and without an Object', { timeout: 10000 }, async t => {
   const core = await startTestCore(t);

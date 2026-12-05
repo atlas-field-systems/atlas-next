@@ -4,7 +4,8 @@ import { readFile } from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isRecord, startTestCore, taskState } from '../testing/harness.ts';
+import { startTestCore, taskState } from '../testing/harness.ts';
+import { isRecord } from '../../../shared/record.ts';
 
 test('Core sends the whole order it wants and shows the order the Asset reports', async t => {
   const core = await startTestCore(t);

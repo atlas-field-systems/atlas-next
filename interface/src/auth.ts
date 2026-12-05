@@ -1,4 +1,5 @@
 import { protocolVersion } from '../../protocol/index';
+import { isRecord } from '../../shared/record';
 
 export interface Session {
   apiKey: string;
@@ -6,9 +7,6 @@ export interface Session {
   role?: string;
 }
 
-function object(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 function origin() {
   return new URL(String(import.meta.env.VITE_ATLAS_CORE_BASE_URL || location.origin));
@@ -25,7 +23,7 @@ function storageKey() {
 export function readSession(): Session | undefined {
   try {
     const value: unknown = JSON.parse(sessionStorage.getItem(storageKey()) ?? 'null');
-    if (!object(value) || typeof value.apiKey !== 'string' ||
+    if (!isRecord(value) || typeof value.apiKey !== 'string' ||
       typeof value.session !== 'string' || !value.apiKey || !value.session) return;
     return { apiKey: value.apiKey, session: value.session,
       ...(typeof value.role === 'string' ? { role: value.role } : {}) };
@@ -80,7 +78,7 @@ export async function login(apiKey: string, username: string, password: string):
     body: JSON.stringify({ username, password })
   }, null);
   const body: unknown = await response.json().catch(() => null);
-  if (!response.ok || !object(body) || typeof body.session !== 'string') {
+  if (!response.ok || !isRecord(body) || typeof body.session !== 'string') {
     throw new Error(response.status === 401 ? 'Invalid API key, username, or password' : 'Core rejected the login');
   }
   return { apiKey, session: body.session, ...(typeof body.role === 'string' ? { role: body.role } : {}) };

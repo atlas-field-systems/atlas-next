@@ -7,7 +7,8 @@ import assert from 'node:assert/strict';
 import { readFile, rename } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
-import { isRecord, parseJson, startTestCore } from '../testing/harness.ts';
+import { parseJson, startTestCore } from '../testing/harness.ts';
+import { isRecord } from '../../../shared/record.ts';
 
 test('clean stop keeps the logs and the next run starts fresh', async t => {
   const first = await startTestCore(t);

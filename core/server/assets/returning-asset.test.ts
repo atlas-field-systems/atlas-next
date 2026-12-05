@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isRecord, startTestCore } from '../testing/harness.ts';
+import { startTestCore } from '../testing/harness.ts';
+import { isRecord } from '../../../shared/record.ts';
 
 test('a restarted gateway re-presents its Asset and keeps the queued Task', async t => {
   const core = await startTestCore(t, undefined, ['replacement-key']);

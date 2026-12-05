@@ -4,7 +4,8 @@ import type { ClientRequest } from 'node:http';
 import { request } from 'node:https';
 import test from 'node:test';
 import { protocolVersion } from '@atlas/protocol';
-import { isRecord, parseJson, startTestCore } from '../testing/harness.ts';
+import { parseJson, startTestCore } from '../testing/harness.ts';
+import { isRecord } from '../../../shared/record.ts';
 
 test('clients and gateways share geo features and preserve each change in order', async t => {
   const client = 'client';

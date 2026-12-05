@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { isObservationArea, type ObservationMeasurement } from '@atlas/protocol';
-import { createTestDirectory, isRecord, startTestCore } from '../testing/harness.ts';
+import { createTestDirectory, startTestCore } from '../testing/harness.ts';
 import { installTerrainFixtures } from './testing.ts';
+import { isRecord } from '../../../shared/record.ts';
 
 const observer = {
   latitude: 1 / 48, longitude: 1 / 48,

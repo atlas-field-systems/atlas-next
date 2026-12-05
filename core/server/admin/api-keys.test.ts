@@ -8,8 +8,9 @@ import { syncBuiltinESMExports } from 'node:module';
 import test from 'node:test';
 import { WebSocket } from 'ws';
 import { protocolVersion } from '@atlas/protocol';
-import { eventLogEntries, isRecord, parseJson, setupAdmin, startTestCore } from '../testing/harness.ts';
+import { eventLogEntries, parseJson, setupAdmin, startTestCore } from '../testing/harness.ts';
 import type { IncomingMessage } from 'node:http';
+import { isRecord } from '../../../shared/record.ts';
 
 test('Admin manages program access across runs and disconnects a revoked key', async t => {
   let core = await startTestCore(t);

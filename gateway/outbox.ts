@@ -1,8 +1,8 @@
-import { isObject } from './json.ts';
+import { isRecord } from '../shared/record.ts';
 import { setTimeout as delay } from 'node:timers/promises';
 
 export function isUnknownGateway(body: unknown) {
-  return isObject(body) && body.error === 'Unknown gateway';
+  return isRecord(body) && body.error === 'Unknown gateway';
 }
 
 export class UnknownGateway extends Error {}

@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { copyFile, mkdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { isObservationArea } from '@atlas/protocol';
-import { isRecord } from '../testing/harness.ts';
+import { isRecord } from '../../../shared/record.ts';
+
 
 export async function installTerrainFixtures(dataDir: string) {
   // Fixture encodes 121.5 m ellipsoid height in detail patch (zoom 6 tile 32/31)

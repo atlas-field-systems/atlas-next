@@ -5,8 +5,9 @@ import { writeFile } from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
 import test from 'node:test';
-import { isRecord, startTestCore } from '../testing/harness.ts';
+import { startTestCore } from '../testing/harness.ts';
 import { stripObservationArea as stripArea } from '../observations/testing.ts';
+import { isRecord } from '../../../shared/record.ts';
 
 type TestCore = Awaited<ReturnType<typeof startTestCore>>;
 

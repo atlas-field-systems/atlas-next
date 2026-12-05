@@ -5,6 +5,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { existsSync, linkSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { ApiKeys, fingerprint } from '../server/admin/api-keys.ts';
+import { isRecord } from '../../shared/record.ts';
 
 const dockerfile = 'core/server/Dockerfile';
 
@@ -40,9 +41,6 @@ const coreMounts = [bind('data', '/data'), bind('bootstrap.key', '/tls/bootstrap
   bind('key.pem', '/tls/key.pem', true), certificateMount];
 const pluginMounts = [certificateMount];
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 function migrateMounts(service: Record<string, unknown>, dir: string, mounts: readonly ReturnType<typeof bind>[]) {
   if (!Array.isArray(service.volumes)) return false;

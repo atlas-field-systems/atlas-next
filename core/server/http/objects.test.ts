@@ -6,7 +6,8 @@ import { readFile } from 'node:fs/promises';
 import { request } from 'node:https';
 import { syncBuiltinESMExports } from 'node:module';
 import { dirname, join } from 'node:path';
-import { isRecord, parseJson, startTestCore } from '../testing/harness.ts';
+import { parseJson, startTestCore } from '../testing/harness.ts';
+import { isRecord } from '../../../shared/record.ts';
 
 function callObject(core: Pick<Awaited<ReturnType<typeof startTestCore>>, 'url' | 'cert' | 'apiKey'>,
   method: string, path: string, bytes?: Buffer) {

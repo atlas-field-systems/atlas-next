@@ -6,6 +6,7 @@ import { Compression, ResolvedValueCache, TileType, tileIdToZxy, zxyToTileId, ty
 import { extract } from 'tar';
 import type { TileCoordinate } from './tile-coordinate.ts';
 import { isMapStyle } from '../../../shared/map-style.ts';
+import { isRecord } from '../../../shared/record.ts';
 
 export const worldMaxZoom = 6;
 export const tileFormats = {
@@ -135,9 +136,6 @@ async function downloadAssets(url: string, destination: string, include: RegExp,
   }), { signal });
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 export function readWorldStyle(bytes: Buffer) {
   const style: unknown = JSON.parse(bytes.toString());

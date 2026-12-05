@@ -1,3 +1,4 @@
+import { validate } from '@atlas/protocol';
 export type AreaCentre = { longitude: number; latitude: number };
 export type AreaSelection = { centre: AreaCentre; side: number };
 export type OperatingArea = AreaSelection & {
@@ -5,6 +6,10 @@ export type OperatingArea = AreaSelection & {
 };
 export type AreaProgress = { percent: number; done: number; failed: number; total: number };
 export type AdminOperatingArea = { area: OperatingArea | null; progress: AreaProgress };
+
+export function isAdminOperatingArea(body: unknown): body is AdminOperatingArea {
+  return validate('adminOperatingAreaResponse', body).length === 0;
+}
 
 export const mercatorLatitude = Math.atan(Math.sinh(Math.PI)) * 180 / Math.PI;
 const metresPerDegree = 2 * Math.PI * 6378137 / 360;

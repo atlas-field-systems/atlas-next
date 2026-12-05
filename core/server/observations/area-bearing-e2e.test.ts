@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { isObservationArea } from '@atlas/protocol';
-import { createTestDirectory, isRecord, startTestCore } from '../testing/harness.ts';
+import { createTestDirectory, startTestCore } from '../testing/harness.ts';
 import { installTerrainFixtures } from './testing.ts';
+import { isRecord } from '../../../shared/record.ts';
 
 for (const withTerrain of [true, false]) {
   test(`Core serves bearing ground areas ${withTerrain ? 'with terrain' : 'offline'}`, async t => {

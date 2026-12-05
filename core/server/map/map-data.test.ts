@@ -13,7 +13,8 @@ import { PbfReader, PbfWriter } from 'pbf';
 import sharp from 'sharp';
 import { create } from 'tar';
 import { fromGeojsonVt } from 'vt-pbf';
-import { createTestDirectory, isRecord, parseJson, setupAdmin, startTestCore } from '../testing/harness.ts';
+import { createTestDirectory, parseJson, setupAdmin, startTestCore } from '../testing/harness.ts';
+import { isRecord } from '../../../shared/record.ts';
 
 const retinaSprite = 'ofm@2x';
 

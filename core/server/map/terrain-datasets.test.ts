@@ -6,7 +6,8 @@ import test from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import { protocolVersion } from '@atlas/protocol';
 import sharp from 'sharp';
-import { createTestDirectory, isRecord, startTestCore } from '../testing/harness.ts';
+import { createTestDirectory, startTestCore } from '../testing/harness.ts';
+import { isRecord } from '../../../shared/record.ts';
 
 function terrainTile(core: Awaited<ReturnType<typeof startTestCore>>, path: string) {
   return new Promise<Buffer>((resolve, reject) => {

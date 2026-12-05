@@ -1,7 +1,7 @@
 import type { AddressInfo } from 'node:net';
 import { receiveAssetFrames, type AssetFrameSink, type AssetRegistrationResult, type AssetUpdate } from './asset-frames.ts';
 import { WebSocket, WebSocketServer } from 'ws';
-import { isObject } from './json.ts';
+import { isRecord } from '../shared/record.ts';
 
 export function startIp(host: string, port: number, secret: string, toleranceMs: number,
   registerAsset: (identity: string, registration: unknown, version: unknown, signal: AbortSignal) => Promise<AssetRegistrationResult>,
@@ -40,7 +40,7 @@ export function startIp(host: string, port: number, secret: string, toleranceMs:
         const bytes = Array.isArray(data) ? data.reduce((n, part) => n + part.length, 0) : data.byteLength;
         if (binary || bytes > 1024 * 1024) throw new Error('Invalid hello');
         const frame: unknown = JSON.parse(data.toString());
-        if (!isObject(frame) || !isObject(frame.record)) throw new Error('Invalid hello');
+        if (!isRecord(frame) || !isRecord(frame.record)) throw new Error('Invalid hello');
         const record = frame.record;
         if (frame.kind !== 'hello' || typeof record.linkIdentity !== 'string'
             || !record.linkIdentity) throw new Error('Invalid hello');

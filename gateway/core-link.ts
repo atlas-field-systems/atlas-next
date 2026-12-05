@@ -7,7 +7,8 @@ import type { AssetBinding, GatewayAssets } from './gateway-assets.ts';
 import type { AssetFrameSink, AssetRegistrationResult, AssetUpdate } from './asset-frames.ts';
 import { commandAvailabilityErrors, isAssetId, isAssetRegistration, isCommandAvailability, isObjectId, protocolVersion, validate, validationErrors,
   type AssetRegistration, type CommandAvailability } from '@atlas/protocol';
-import { isObject, object } from './json.ts';
+import { isRecord } from '../shared/record.ts';
+import { object } from './json.ts';
 
 interface Options {
   coreUrl: string;
@@ -323,7 +324,7 @@ export async function startCoreLink({ coreUrl, apiKey, path, assets, retryRegist
   }
   const sink = (identity: string): AssetFrameSink => ({
     async report(frameKind, record) {
-      if (!isObject(record) || 'assetId' in record) return ['Invalid Asset record'];
+      if (!isRecord(record) || 'assetId' in record) return ['Invalid Asset record'];
       let route: string;
       let body: unknown = record;
       let taskPath: string | undefined;

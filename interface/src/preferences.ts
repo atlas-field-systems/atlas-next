@@ -1,6 +1,7 @@
 import { formatCoordinate, type CoordinateFormat } from '@ridgeline/map';
 import { useCallback, useState } from 'react';
 import type { BasemapKind } from './basemap';
+import { isRecord } from '../../shared/record';
 
 export type MapPreferences = {
   basemap: BasemapKind;
@@ -43,19 +44,18 @@ function readPreferences(): MapPreferences {
   try {
     const raw = localStorage.getItem(storageKey);
     const value: unknown = raw ? JSON.parse(raw) : {};
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return defaultMapPreferences;
-    const record = value as Record<string, unknown>;
+    if (!isRecord(value)) return defaultMapPreferences;
     return {
-      basemap: record.basemap === 'dark' || record.basemap === 'custom' ? record.basemap : 'topographic',
-      customTileUrl: typeof record.customTileUrl === 'string' ? record.customTileUrl : '',
-      showAssetLabels: record.showAssetLabels !== false,
-      showOperatingArea: record.showOperatingArea === true,
-      coordinateFormat: record.coordinateFormat === 'ddm' || record.coordinateFormat === 'dms' ? record.coordinateFormat : 'dd',
-      projection: record.projection === 'globe' ? 'globe' : 'flat',
-      terrain: typeof record.terrain === 'boolean' ? record.terrain : defaultMapPreferences.terrain,
-      showAircraft3d: typeof record.showAircraft3d === 'boolean' ? record.showAircraft3d : defaultMapPreferences.showAircraft3d,
-      cameraTerrainVisibility: record.cameraTerrainVisibility === true,
-      cameraRanges: readCameraRanges(record.cameraRanges)
+      basemap: value.basemap === 'dark' || value.basemap === 'custom' ? value.basemap : 'topographic',
+      customTileUrl: typeof value.customTileUrl === 'string' ? value.customTileUrl : '',
+      showAssetLabels: value.showAssetLabels !== false,
+      showOperatingArea: value.showOperatingArea === true,
+      coordinateFormat: value.coordinateFormat === 'ddm' || value.coordinateFormat === 'dms' ? value.coordinateFormat : 'dd',
+      projection: value.projection === 'globe' ? 'globe' : 'flat',
+      terrain: typeof value.terrain === 'boolean' ? value.terrain : defaultMapPreferences.terrain,
+      showAircraft3d: typeof value.showAircraft3d === 'boolean' ? value.showAircraft3d : defaultMapPreferences.showAircraft3d,
+      cameraTerrainVisibility: value.cameraTerrainVisibility === true,
+      cameraRanges: readCameraRanges(value.cameraRanges)
     };
   } catch {
     return defaultMapPreferences;

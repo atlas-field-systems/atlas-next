@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { copyFile, mkdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
-import { createTestDirectory, isRecord, startTestCore } from '../testing/harness.ts';
+import { createTestDirectory, startTestCore } from '../testing/harness.ts';
+import { isRecord } from '../../../shared/record.ts';
 
 test('Core returns the finest terrain it holds in WGS84 ellipsoid metres while offline', async t => {
   const dataDir = await createTestDirectory('atlas-heights-');

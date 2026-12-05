@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { isCameraReport, isObservation, isObservationArea, type CameraReport, type ObservationArea } from '../../protocol/index';
 import { queueRows, taskRows, type TaskQueue, type TaskRow } from './task-picture';
 import { coreFetch, redirectToLogin } from './auth';
+import { isRecord } from '../../shared/record';
 export type { TaskQueue, TaskRow } from './task-picture';
 
 export type AssetType = 'quadcopter' | 'fixed-wing' | 'rover' | 'sensor';
@@ -25,21 +26,18 @@ export function assetName(asset: Asset) {
   return type[0].toUpperCase() + type.slice(1) + ' ' + asset.assetId;
 }
 
-function record(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 function isAsset(value: unknown): value is Asset {
   if (
-    !record(value) ||
+    !isRecord(value) ||
     typeof value.assetId !== 'string' ||
-    !record(value.description) ||
+    !isRecord(value.description) ||
     !Array.isArray(value.description.commands) || !value.description.commands.every((name: unknown) => typeof name === 'string') ||
     (value.description.settings !== undefined && (!Array.isArray(value.description.settings) ||
       !value.description.settings.every((name: unknown) => typeof name === 'string'))) ||
     (value.description.reports !== undefined && (!Array.isArray(value.description.reports) ||
       !value.description.reports.every((name: unknown) => typeof name === 'string'))) ||
-    !record(value.reports) ||
+    !isRecord(value.reports) ||
     !(value.inContact === null || typeof value.inContact === 'boolean')
   )
     return false;
@@ -47,20 +45,20 @@ function isAsset(value: unknown): value is Asset {
   const { position, battery, camera } = value.reports;
   const settings = value.reports.settings;
   const validSettings = settings === undefined ||
-    (record(settings) && Object.values(settings).every(setting => typeof setting === 'boolean'));
+    (isRecord(settings) && Object.values(settings).every(setting => typeof setting === 'boolean'));
   return (
     (type === 'rover' || type === 'quadcopter' || type === 'fixed-wing' || type === 'sensor') &&
-    (battery === undefined || (record(battery) && typeof battery.percent === 'number')) &&
+    (battery === undefined || (isRecord(battery) && typeof battery.percent === 'number')) &&
     validSettings &&
     (camera === undefined || isCameraReport(camera)) &&
     (position === undefined ||
-      (record(position) &&
+      (isRecord(position) &&
         typeof position.latitude === 'number' &&
         typeof position.longitude === 'number' &&
         typeof position.altitude === 'number' &&
         typeof position.heading === 'number'))
     && (value.requestedSettings === undefined || (Array.isArray(value.requestedSettings) && value.requestedSettings.every((setting: unknown) =>
-      record(setting) && setting.name === 'pause' && typeof setting.value === 'boolean' && typeof setting.awaitingAsset === 'boolean')))
+      isRecord(setting) && setting.name === 'pause' && typeof setting.value === 'boolean' && typeof setting.awaitingAsset === 'boolean')))
   );
 }
 
@@ -109,7 +107,7 @@ export function feedKey(row: Observation) {
 
 export function observationRows(value: unknown): Observation[] {
   if (!Array.isArray(value) || !value.every((row: unknown): row is Observation =>
-    record(row) && typeof row.observationId === 'string' &&
+    isRecord(row) && typeof row.observationId === 'string' &&
     (typeof row.assetId === 'string' || typeof row.pluginId === 'string') && isObservation(row.payload) &&
     (row.area === undefined || isObservationArea(row.area))
   )) throw new Error('Invalid Observation in Picture');
@@ -175,7 +173,7 @@ export function usePicture(): PictureState {
         }
         if (!response.ok) throw new Error('Core ticket request failed (' + response.status + ')');
         const ticket: unknown = await response.json();
-        if (!record(ticket) || typeof ticket.ticket !== 'string') throw new Error('Invalid Core ticket');
+        if (!isRecord(ticket) || typeof ticket.ticket !== 'string') throw new Error('Invalid Core ticket');
         if (controller.signal.aborted) return;
         const url = new URL('/events?stream=picture', String(import.meta.env.VITE_ATLAS_CORE_BASE_URL || location.origin));
         url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -194,12 +192,12 @@ export function usePicture(): PictureState {
           if (controller.signal.aborted) return;
           try {
             const message: unknown = JSON.parse(String(event.data));
-            if (!record(message)) throw new Error('Invalid Picture');
+            if (!isRecord(message)) throw new Error('Invalid Picture');
             const previousReports = reports.values;
             if (message.type === 'picture') {
               for (const collection of collections) collection.snapshot(message, collection === assets);
               initialized = true;
-            } else if (initialized && message.type === 'pictureChange' && record(message.changed) && record(message.removed)) {
+            } else if (initialized && message.type === 'pictureChange' && isRecord(message.changed) && isRecord(message.removed)) {
               let updated = false;
               for (const collection of collections) {
                 if (collection.update(message.changed, message.removed)) updated = true;

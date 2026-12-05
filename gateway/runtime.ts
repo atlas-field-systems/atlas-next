@@ -1,7 +1,7 @@
 import { readSettings } from './settings.ts';
 import { terminal } from './terminal.ts';
 import { startIp } from './ip.ts';
-import { isObject } from './json.ts';
+import { isRecord } from '../shared/record.ts';
 import { GatewayAssets } from './gateway-assets.ts';
 import { startCoreLink } from './core-link.ts';
 
@@ -13,7 +13,7 @@ export async function runGateway(file: string, interactive: boolean) {
   const event = interactive ? terminal(file, () => ({
     gatewayId: link?.gatewayId, coreUrl, connected: link?.connected ?? false, ipStatus,
     assets: [...assets.entries()].map(([id, { description }]) => ({
-      id, type: isObject(description) ? description.type : 'unknown',
+      id, type: isRecord(description) ? description.type : 'unknown',
       contact: assets.inContact(id), tasks: link?.stateFor(id)?.tasks
     }))
   })) : () => {};

@@ -4,7 +4,8 @@ import { request } from 'node:https';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { isRecord, parseJson, setupAdmin, startTestCore } from '../testing/harness.ts';
+import { parseJson, setupAdmin, startTestCore } from '../testing/harness.ts';
+import { isRecord } from '../../../shared/record.ts';
 
 test('local setup creates one Admin who can log in through a Command Interface', async t => {
   let core = await startTestCore(t);

@@ -6,7 +6,8 @@ import assert from 'node:assert/strict';
 import { once, on } from 'node:events';
 import { WebSocket } from 'ws';
 import { protocolVersion } from '@atlas/protocol';
-import { isRecord, parseJson, setupAdmin, startTestCore } from '../testing/harness.ts';
+import { parseJson, setupAdmin, startTestCore } from '../testing/harness.ts';
+import { isRecord } from '../../../shared/record.ts';
 
 test('a program resumes after its last event and then follows live registrations', { timeout: 5000 }, async t => {
   const core = await startTestCore(t);

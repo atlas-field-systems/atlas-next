@@ -1,5 +1,5 @@
 import type { WebSocket } from 'ws';
-import { isObject } from './json.ts';
+import { isRecord } from '../shared/record.ts';
 import type { AssetState } from './task-sync.ts';
 
 export type AssetUpdate = { kind: 'welcome'; record: { assetId: string } } | { kind: 'state'; record: AssetState };
@@ -26,7 +26,7 @@ export function receiveAssetFrames(socket: WebSocket, sink: AssetFrameSink) {
         return;
       }
       const frame: unknown = JSON.parse(data.toString());
-      if (!isObject(frame)) throw new Error('Invalid frame');
+      if (!isRecord(frame)) throw new Error('Invalid frame');
       const record = frame.record;
       if (frame.kind === 'report' || frame.kind === 'queue' || frame.kind === 'taskState') {
         const reasons = await sink.report(frame.kind, record);
@@ -34,7 +34,7 @@ export function receiveAssetFrames(socket: WebSocket, sink: AssetFrameSink) {
       } else if (frame.kind === 'observation') {
         const reasons = await sink.observe(record);
         if (reasons.length) socket.send(JSON.stringify({ kind: 'error', record: { reasons } }));
-      } else if (frame.kind === 'object' && isObject(record) && typeof record.name === 'string' && record.name
+      } else if (frame.kind === 'object' && isRecord(record) && typeof record.name === 'string' && record.name
           && typeof record.ref === 'string' && typeof record.size === 'number'
           && Number.isSafeInteger(record.size) && record.size >= 0) {
         header = { name: record.name, size: record.size, ref: record.ref };

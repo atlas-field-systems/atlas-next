@@ -11,6 +11,7 @@ import { dirname, join, relative } from 'node:path';
 import { request } from 'node:https';
 import { after, type TestContext } from 'node:test';
 import { startCore } from '../index.ts';
+import { isRecord } from '../../../shared/record.ts';
 
 export function setupAdmin(dataDir: string, username: string, password: string) {
   const cli = fileURLToPath(new URL('../admin/setup-admin.ts', import.meta.url));
@@ -55,9 +56,6 @@ export async function eventLogEntries(url: URL, cert: Buffer, key: string, until
   } finally { stream.socket.terminate(); }
 }
 
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 export function parseJson(text: string | Buffer): unknown {
   return JSON.parse(String(text));

@@ -2,7 +2,8 @@ import { json } from 'node:stream/consumers';
 import { isUnknownGateway } from './outbox.ts';
 import { WebSocket } from 'ws';
 import { isDeepStrictEqual } from 'node:util';
-import { isObject, object } from './json.ts';
+import { isRecord } from '../shared/record.ts';
+import { object } from './json.ts';
 
 export interface AssetState {
   wantedOrder: unknown[];
@@ -127,12 +128,12 @@ export function taskSync(coreUrl: string, headers: () => Record<string, string> 
     socket.on('message', data => {
       try {
         const frame: unknown = JSON.parse(data.toString());
-        if (!isObject(frame) || (frame.type !== 'picture' && frame.type !== 'pictureChange')) {
+        if (!isRecord(frame) || (frame.type !== 'picture' && frame.type !== 'pictureChange')) {
           throw new Error('Invalid Core Picture stream frame');
         }
         const rows = frame.type === 'picture' ? frame : frame.changed;
         const removed = frame.type === 'picture' ? {} : frame.removed;
-        if (!isObject(rows) || !isObject(removed)) throw new Error('Invalid Core Picture stream update');
+        if (!isRecord(rows) || !isRecord(removed)) throw new Error('Invalid Core Picture stream update');
         for (const assetId of picture.apply(rows, removed)) {
           const listener = listeners.get(assetId);
           if (!listener) continue;
