@@ -387,6 +387,13 @@ hold the durable results; this log points to them.
 | D377 | 2026-12-06 | Does the D373 notice also report a lost Picture stream connection (D370)? | (Owner) Yes, for example "Lost connection to Core, last update 40s ago" | #166 |
 | D378 | 2026-12-06 | Does the Simulator survive unreadable Picture stream data like the Command Interface (D369)? | (Owner) No. The Simulator fails the run immediately and loudly, since unreadable data is a bug tests must catch | #166 |
 | D379 | 2026-12-06 | How is #166 delivered? | (Owner) Four steps, each shippable alone: (1) the shared copy-keeper with no visible change, which is all #168 waits on; (2) the Command Interface survives unreadable data and gains the notice; (3) the gateway survives unreadable data; (4) the Command Interface marks a disconnected picture as out of date. A spec written later turns these into tickets | #166, #168 |
+| D380 | 2026-12-06 | Does #167 (split the event log module, one shared admission module) change what callers see? | (Owner) No visible change by default. Because the project is greenfield, visible improvements found along the way are welcome but go to the owner for approval first | #167 |
+| D381 | 2026-12-06 | Does the shared admission module accept event tickets on normal HTTP requests? | (Owner) No. Event tickets admit only the live-event WebSocket; HTTP keeps requiring the API key | #167 |
+| D382 | 2026-12-06 | Does #167 keep today's revocation behavior? | (Owner) Yes. Signing out still ends that browser's live stream; HTTP requests stay key-only. A revoked key still cuts live streams within seconds and is refused before an in-flight request writes. Event log rollback-then-stop (ADR-0003) and the backlog disconnect stay as they are | #167 |
+| D383 | 2026-12-06 | Which lands first, #167 or #170? | (Owner) #167, then #170 builds on its admission module | #167, #170 |
+| D384 | 2026-12-06 | Should Core say why it closed a live stream? | (Owner) Yes, as a separate Protocol change after #167. Exact close reasons need owner approval | #183 |
+| D385 | 2026-12-06 | How do HTTP and the WebSocket answer when Core briefly cannot read its key list or gateway records? | (Owner) Both answer 503 "try again shortly", and Core still writes it to the Diagnostic log. Replaces HTTP's 500 | #167 |
+| D386 | 2026-12-06 | Do HTTP and the WebSocket word the same rejection the same way? | (Owner) Yes, one message per rejection from the shared admission module | #167 |
 
 ## Open questions
 
