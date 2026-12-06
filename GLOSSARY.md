@@ -167,7 +167,7 @@ The terminal app that is the gateway: it runs the gateway, shows its link to Cor
 _Avoid_: TUI (alone), gateway CLI
 
 **Observation**:
-Something an Asset sees, or a Plugin works out, and where. Carries the raw measurement and its error, not a worked-out shape, and when it was observed, and what was detected. Its type is one of Point, Bearing, Bearing + range, Range only or Area. Records who made it. A link to an Object is optional. Never edited or deleted.
+Something an Asset sees, or a Plugin works out, and where. Carries the raw measurement and its error, not a worked-out shape, and when it was observed, and what was detected. Its type is one of Point, Bearing, Bearing + range, Range only or Area. Records who made it. A link to an Object is optional. Never edited or deleted. A Track may point to it; it never points to a Track (D367).
 _Avoid_: detection, sighting, track
 
 **Observation ground area**:
