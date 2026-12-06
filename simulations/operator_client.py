@@ -12,6 +12,7 @@ from websockets.asyncio.client import connect
 from websockets.client import process_exception
 from websockets.exceptions import ConnectionClosed
 
+from picture_replica import UnreadablePicture, apply_picture
 from scenario import VERSION
 
 
@@ -19,30 +20,8 @@ class FailedExpectation(Exception):
     pass
 
 
-def record_id(collection, record):
-    if collection == "tasks":
-        return record["task"]["taskId"]
-    keys = {
-        "assets": "assetId",
-        "taskQueues": "assetId",
-        "gateways": "gatewayId",
-        "geoFeatures": "featureId",
-        "observations": "observationId",
-        "objects": "objectId",
-    }
-    return record[keys[collection]]
-
-
-def apply_change(picture, frame):
-    current = picture.copy()
-    for collection in frame["changed"].keys() | frame["removed"].keys():
-        records = {record_id(collection, row): row for row in picture[collection]}
-        for key in frame["removed"].get(collection, []):
-            records.pop(key, None)
-        for row in frame["changed"].get(collection, []):
-            records[record_id(collection, row)] = row
-        current[collection] = list(records.values())
-    return current
+def reject_picture_constant(value: str):
+    raise UnreadablePicture(f"Invalid JSON in Picture stream message: {value}")
 
 
 def picture_selector(path):
@@ -153,16 +132,15 @@ class Operator:
         try:
             async with self._connect("?stream=picture") as socket:
                 async for message in socket:
-                    frame = json.loads(message)
-                    if not isinstance(frame, dict):
-                        raise TypeError("Invalid Picture stream frame")
-                    match frame.pop("type", None):
-                        case "picture":
-                            picture = frame
-                        case "pictureChange" if self._latest is not None:
-                            picture = apply_change(self._latest, frame)
-                        case _:
-                            raise TypeError("Unexpected Picture stream frame")
+                    try:
+                        frame = json.loads(
+                            message, parse_constant=reject_picture_constant
+                        )
+                    except (json.JSONDecodeError, UnicodeDecodeError) as error:
+                        raise UnreadablePicture(
+                            "Invalid JSON in Picture stream message"
+                        ) from error
+                    picture = apply_picture(self._latest, frame)
                     self._latest = picture
                     if self.on_picture:
                         self.on_picture(picture)

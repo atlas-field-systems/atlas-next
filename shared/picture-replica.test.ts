@@ -1,0 +1,122 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { pictureChanges } from '../core/server/events/picture.ts';
+import { createPictureReplica } from './picture-replica.ts';
+import answerKey from './testing/picture-stream.json' with { type: 'json' };
+
+const gateway = { gatewayId: '30cf671c-7a48-4de2-b618-7dfca2cfb28f', inContact: true };
+const picture = { gateways: [gateway], assets: [], tasks: [], taskQueues: [], observations: [], geoFeatures: [], objects: [] };
+const asset = {
+  assetId: 'A1', gatewayId: gateway.gatewayId, inContact: true,
+  description: { type: 'rover', commands: [], reports: ['position', 'battery'], settings: [] },
+  availableCommands: [], requestedSettings: [],
+  reports: { position: { latitude: 51, longitude: 1, altitude: 2, heading: 3 }, battery: { percent: 60 } }
+};
+
+test('the Picture replica applies a snapshot, change and removal', () => {
+  const replica = createPictureReplica();
+  assert.deepEqual(replica.apply({ type: 'picture', ...picture }), { kind: 'applied', picture, unreadable: [] });
+  const disconnected = { ...gateway, inContact: false };
+  assert.deepEqual(replica.apply({ type: 'pictureChange', changed: { gateways: [disconnected] }, removed: {} }), {
+    kind: 'applied', picture: { ...picture, gateways: [disconnected] }, unreadable: []
+  });
+  assert.deepEqual(replica.apply({ type: 'pictureChange', changed: {}, removed: { gateways: [gateway.gatewayId] } }), {
+    kind: 'applied', picture: { ...picture, gateways: [] }, unreadable: []
+  });
+});
+
+test('an unreadable Asset report retains its last good value while other parts update', () => {
+  const replica = createPictureReplica();
+  replica.apply({ type: 'picture', ...picture, assets: [asset] });
+  const position = { ...asset.reports.position, longitude: 2 };
+  const updatedAsset = { ...asset, reports: { position, battery: { percent: 60 } } };
+  const updatedPicture = { ...picture, assets: [updatedAsset] };
+  const change = { ...asset, reports: { position, battery: { percent: 'unreadable' } } };
+  const unreadable = [{ collection: 'assets', id: 'A1', assetId: 'A1', parts: ['reports.battery'], record: updatedAsset }];
+
+  assert.deepEqual(replica.apply({ type: 'pictureChange', changed: { assets: [change] }, removed: {} }), {
+    kind: 'applied', picture: updatedPicture, unreadable
+  });
+  assert.deepEqual(replica.apply({ type: 'picture', ...picture, assets: [change] }), {
+    kind: 'applied', picture: updatedPicture, unreadable
+  });
+  const recovered = { ...asset, reports: { position } };
+  assert.deepEqual(replica.apply({ type: 'pictureChange', changed: { assets: [recovered] }, removed: {} }), {
+    kind: 'applied', picture: { ...picture, assets: [recovered] }, unreadable: []
+  });
+});
+
+test('new unreadable records retain readable identity and location even without a usable row', () => {
+  const replica = createPictureReplica();
+  const { description: _description, ...withoutDescription } = asset;
+  const known = { ...withoutDescription, description: false };
+  const { assetId: _assetId, ...anonymous } = withoutDescription;
+
+  assert.deepEqual(replica.apply({ type: 'picture', ...picture, assets: [known, anonymous, null] }), {
+    kind: 'applied', picture, unreadable: [
+      { collection: 'assets', id: 'A1', assetId: 'A1', parts: ['description'], record: withoutDescription },
+      { collection: 'assets', parts: ['assetId', 'description'], record: anonymous },
+      { collection: 'assets', parts: ['record'], record: {} }
+    ]
+  });
+  assert.deepEqual(replica.apply({ type: 'picture', ...picture }), { kind: 'applied', picture, unreadable: [] });
+});
+
+test('an unreadable Task names its Asset and stays reported until it is removed', () => {
+  const replica = createPictureReplica();
+  replica.apply({ type: 'picture', ...picture });
+  const task = { taskId: 'T1', assetId: 'A1', state: 'pending', command: false };
+  const change = { type: 'pictureChange', changed: { tasks: [{ task, requests: {} }] }, removed: {} };
+  const unreadable = [{ collection: 'tasks', id: 'T1', assetId: 'A1', parts: ['task'], record: { requests: {} } }];
+  assert.deepEqual(replica.apply(change), { kind: 'applied', picture, unreadable });
+  assert.deepEqual(replica.apply({ type: 'pictureChange', changed: {}, removed: {} }), {
+    kind: 'applied', picture, unreadable
+  });
+  assert.deepEqual(replica.apply({ type: 'pictureChange', changed: {}, removed: { tasks: ['T1'] } }), {
+    kind: 'applied', picture, unreadable: []
+  });
+});
+
+test('a malformed Picture message leaves the last good values intact and requires a fresh snapshot', () => {
+  const replica = createPictureReplica();
+  const change = { type: 'pictureChange', changed: { assets: [{ ...asset, reports: {} }] }, removed: {} };
+  const unreadableMessage = { kind: 'unreadableMessage' };
+  assert.deepEqual(replica.apply(change), unreadableMessage);
+  const initial = replica.apply({ type: 'picture', ...picture, assets: [asset] });
+  assert.deepEqual(replica.apply({ ...change, removed: { gateways: null } }), unreadableMessage);
+  assert.deepEqual(replica.apply(change), unreadableMessage);
+  assert.deepEqual(replica.apply({ type: 'picture', assets: [] }), unreadableMessage);
+
+  const reports = { ...asset.reports, battery: false };
+  const result = replica.apply({ type: 'picture', ...picture, assets: [{ ...asset, reports }] });
+  assert.equal(result.kind, 'applied');
+  assert.equal(initial.kind, 'applied');
+  assert.deepEqual(result.picture, initial.picture);
+});
+
+test('recorded Core messages rebuild each matching /picture response', () => {
+  const replica = createPictureReplica();
+  // The final entry changes one report in a real message to test unreadable data.
+  for (const { message, picture, unreadable } of answerKey) {
+    const result = replica.apply(message);
+    assert.equal(result.kind, 'applied');
+    assert.deepEqual(result.picture, picture);
+    assert.deepEqual(result.unreadable.flatMap(issue => issue.parts), unreadable ?? []);
+  }
+});
+
+test('Core change detection and the replica agree on a sequence of Pictures without a socket', () => {
+  const changes = pictureChanges();
+  const replica = createPictureReplica();
+  const [first, ...rest] = answerKey.filter(entry => !entry.unreadable).map(entry => entry.picture);
+  changes(first);
+  assert.deepEqual(replica.apply({ type: 'picture', ...first }), { kind: 'applied', picture: first, unreadable: [] });
+
+  const emptied = { ...first, tasks: [], observations: [], objects: [] };
+  for (const picture of [...rest, emptied, first]) {
+    const delta = changes(picture);
+    assert.ok(delta);
+    assert.deepEqual(replica.apply({ type: 'pictureChange', ...delta }), { kind: 'applied', picture, unreadable: [] });
+    assert.equal(changes(picture), undefined);
+  }
+});

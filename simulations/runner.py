@@ -140,9 +140,15 @@ async def execute(
                     on_expect(name, passed)
 
             operator.on_expect = report
-        await stack.enter_async_context(operator.watch_picture())
+        reader = await stack.enter_async_context(operator.watch_picture())
+        scenario = asyncio.create_task(
+            fn(Run(operator, gateway_url, secret), **settings)
+        )
         try:
-            await fn(Run(operator, gateway_url, secret), **settings)
+            await asyncio.wait((reader, scenario), return_when=asyncio.FIRST_COMPLETED)
+            if reader.done():
+                await reader
+            await scenario
         except ExceptionGroup as group:
             cause = group
             while isinstance(cause, ExceptionGroup) and len(cause.exceptions) == 1:
@@ -150,6 +156,10 @@ async def execute(
             if isinstance(cause, FailedExpectation):
                 raise cause from None
             raise
+        finally:
+            if not scenario.done():
+                scenario.cancel()
+            await asyncio.gather(scenario, return_exceptions=True)
     if named and completed is not None:
         completed.add(name)
 
