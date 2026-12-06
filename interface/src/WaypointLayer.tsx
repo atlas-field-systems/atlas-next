@@ -52,16 +52,19 @@ export function WaypointLayer({ map, assets, selectedAssetId, controls }: Waypoi
             (selectedRoute ? 'atlas-route-selected' : 'atlas-route-muted') +
             (asset?.inContact === false ? ' stale' : '')}>
             <polyline points={pointString(points)} />
-            {selectedRoute && shown.map((waypoint, index) => {
+            {shown.map((waypoint, index) => {
+              const warning = controls.unreadable.tasks.get(waypoint.id);
+              if (!selectedRoute && !warning) return null;
               const p = points[index + 1];
               return <g key={waypoint.id} className="atlas-waypoint-marker" transform={`translate(${p.x} ${p.y})`}>
-                <circle aria-label={`Waypoint ${waypoint.number}`} role="img" r="13"
-                  onContextMenu={event => {
+                <circle className={warning ? 'unreadable' : undefined}
+                  aria-label={`Waypoint ${waypoint.number}` + (warning ? ' · ' + warning : '')} role="img" r="13"
+                  onContextMenu={selectedRoute ? event => {
                     event.preventDefault();
                     event.stopPropagation();
                     if (controls.connected && !controls.busy && !waypoint.cancelling)
                       controls.cancel(waypoint.id);
-                  }} />
+                  } : undefined} />
                 <text textAnchor="middle" dy="4">{waypoint.number}</text>
               </g>;
             })}

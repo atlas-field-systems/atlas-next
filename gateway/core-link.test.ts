@@ -37,6 +37,52 @@ test('Core link delivers requested settings without a Fieldlink', { timeout: 100
   assert.deepEqual(await updated.promise, [setting]);
 });
 
+test('Core link sends an Asset its wanted order, Task requests and requested settings', { timeout: 10000 }, async t => {
+  const core = await startTestCore(t);
+  const assets = new GatewayAssets();
+  const link = await startCoreLink({ ...coreLinkOptions(t, core), assets });
+  t.after(() => link.close());
+  const signal = AbortSignal.timeout(5000);
+  const description = { ...aircraft, reports: ['setting'], settings: ['pause'] };
+  await link.registerAsset('quad', { description, availableCommands: aircraft.commands }, protocolVersion, signal);
+  await link.registerAsset('other', { description, availableCommands: aircraft.commands }, protocolVersion, signal);
+  const asset = assets.get('quad');
+  const other = assets.get('other');
+  assert.ok(asset && other);
+
+  const updated = Promise.withResolvers<unknown>();
+  link.subscribe('quad', frame => {
+    if (frame.kind === 'state' && frame.record.settings.length) updated.resolve(frame.record);
+  }, signal);
+  const takeoff = { name: 'takeoff' };
+  const land = { name: 'land' };
+  const operator = core.commandInterface;
+  const unrelated = await operator.send('/tasks', { assetId: other.assetId, command: land });
+  assert.equal(unrelated.status, 201);
+  const first = await operator.send('/tasks', { assetId: asset.assetId, command: takeoff });
+  assert.equal(first.status, 201);
+  assert.ok(first.body && typeof first.body === 'object' && 'taskId' in first.body && typeof first.body.taskId === 'string');
+  const second = await operator.send('/tasks', { assetId: asset.assetId, command: land });
+  assert.equal(second.status, 201);
+  assert.ok(second.body && typeof second.body === 'object' && 'taskId' in second.body && typeof second.body.taskId === 'string');
+  const { taskId: firstId } = first.body;
+  const { taskId: secondId } = second.body;
+  assert.deepEqual(await link.sink('quad').report('queue', { queue: [firstId] }), []);
+  assert.equal((await operator.call('/assets/' + asset.assetId + '/queue', 'PUT', { queue: [secondId, firstId] })).status, 200);
+  assert.equal((await operator.send('/tasks/' + firstId + '/cancel', {})).status, 202);
+  const setting = { name: 'pause', value: true };
+  assert.equal((await operator.send('/assets/' + asset.assetId + '/settings', setting)).status, 202);
+
+  assert.deepEqual(await updated.promise, {
+    wantedOrder: [secondId, firstId],
+    tasks: [
+      { task: { taskId: firstId, command: takeoff, state: 'queued' }, requests: { cancelRequested: true } },
+      { task: { taskId: secondId, command: land, state: 'pending' }, requests: {} }
+    ],
+    settings: [setting]
+  });
+});
+
 test('writes wait while Core rechecks a still-valid gateway ID', { timeout: 10000 }, async t => {
   const core = await startTestCore(t);
   const other = await startTestCore(t);

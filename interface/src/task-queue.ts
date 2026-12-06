@@ -17,6 +17,10 @@ export interface Waypoint {
 type Target = Pick<Waypoint, 'latitude' | 'longitude'>;
 interface AssetQueue {
   order: TaskRow[];
+  // The pending and queued Task IDs the panel shows, in Wanted order.
+  wanted: string[];
+  // The last readable Wanted order without Tasks known to have finished.
+  waiting: string[];
   core: TaskQueue;
 }
 
@@ -35,9 +39,11 @@ function projectQueues(tasks: readonly TaskRow[], queues: readonly TaskQueue[]) 
     const order = [...(running.get(core.assetId) ?? [])];
     for (const id of core.wanted) {
       const row = byId.get(id);
-      if (row) order.push(row);
+      if (row?.task.state === 'pending' || row?.task.state === 'queued') order.push(row);
     }
-    byAsset.set(core.assetId, { core, order });
+    const wanted = order.filter(row => row.task.state !== 'running').map(row => row.task.taskId);
+    const finished = (id: string) => ['done', 'failed', 'cancelled'].includes(byId.get(id)?.task.state ?? '');
+    byAsset.set(core.assetId, { core, order, wanted, waiting: core.wanted.filter(id => !finished(id)) });
     routes[core.assetId] = order.flatMap(({ task, requests }, index) =>
       task.command.name === 'move-to'
         ? [{ ...task.command, id: task.taskId, number: index + 1, running: task.state === 'running',
@@ -59,7 +65,8 @@ async function write(path: string, method: 'POST' | 'PUT', body: unknown) {
   }
 }
 
-export function useTaskQueue(tasks: readonly TaskRow[], queues: readonly TaskQueue[], connected: boolean) {
+export function useTaskQueue(tasks: readonly TaskRow[], queues: readonly TaskQueue[], connected: boolean,
+  unreadable: { tasks: ReadonlyMap<string, string>; taskQueues: ReadonlyMap<string, string> }) {
   const projection = useMemo(() => projectQueues(tasks, queues), [tasks, queues]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -75,7 +82,7 @@ export function useTaskQueue(tasks: readonly TaskRow[], queues: readonly TaskQue
       .finally(() => { if (--count.current === 0) setBusy(false); });
   }
   const controls = {
-    ...projection, busy, connected,
+    ...projection, busy, connected, unreadable,
     place(asset: Asset, point: Target) {
       const air = asset.description.type === 'fixed-wing' || asset.description.type === 'quadcopter';
       send('/tasks', 'POST', { assetId: asset.assetId,
@@ -91,12 +98,16 @@ export function useTaskQueue(tasks: readonly TaskRow[], queues: readonly TaskQue
       send('/tasks/' + encodeURIComponent(id) + '/cancel', 'POST', {});
     },
     reorder(assetId: string, id: string, step: -1 | 1) {
-      const wanted = projection.byAsset.get(assetId)?.core.wanted;
-      if (!wanted) return;
-      const index = wanted.indexOf(id);
-      const neighbor = index + step;
-      if (index < 0 || neighbor < 0 || neighbor >= wanted.length) return;
-      const order = [...wanted];
+      const view = projection.byAsset.get(assetId);
+      if (!view) return;
+      // Pick neighbors among the Tasks the panel shows, but keep unreadable waiting Tasks in place.
+      const shown = view.wanted.indexOf(id);
+      const other = shown < 0 ? undefined : view.wanted[shown + step];
+      if (other === undefined) return;
+      const order = [...view.waiting];
+      const index = order.indexOf(id);
+      const neighbor = order.indexOf(other);
+      if (index < 0 || neighbor < 0) return;
       [order[index], order[neighbor]] = [order[neighbor], order[index]];
       send('/assets/' + encodeURIComponent(assetId) + '/queue', 'PUT', { queue: order });
     }

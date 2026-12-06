@@ -1,99 +1,23 @@
-import { geoRows, type GeoFeature } from './geo-features';
-import { useEffect, useState } from 'react';
-import { isCameraReport, isObservation, isObservationArea, type CameraReport, type ObservationArea } from '../../protocol/index';
-import { queueRows, taskRows, type TaskQueue, type TaskRow } from './task-picture';
-import { coreFetch, redirectToLogin } from './auth';
+import { useEffect, useMemo, useState } from 'react';
+import { createPictureReplica, type Picture, type UnreadablePictureRecord } from '../../shared/picture-replica';
 import { isRecord } from '../../shared/record';
-export type { TaskQueue, TaskRow } from './task-picture';
+import { coreFetch, redirectToLogin } from './auth';
 
-export type AssetType = 'quadcopter' | 'fixed-wing' | 'rover' | 'sensor';
-export type AssetPosition = { latitude: number; longitude: number; altitude: number; heading: number };
-export interface AssetSettingRequest {
-  name: 'pause';
-  value: boolean;
-  awaitingAsset: boolean;
-}
-export interface Asset {
-  assetId: string;
-  description: { type: AssetType; commands: string[]; settings?: string[]; reports?: string[] };
-  reports: { position?: AssetPosition; camera?: CameraReport; battery?: { percent: number }; settings?: Record<string, unknown> };
-  requestedSettings?: AssetSettingRequest[];
-  inContact: boolean | null;
-}
+export type Asset = Picture['assets'][number];
+export type AssetType = Asset['description']['type'];
+export type DisplayAsset = Pick<Asset, 'assetId' | 'reports'> &
+  Partial<Pick<Asset, 'description' | 'inContact' | 'requestedSettings'>>;
+export type Observation = Picture['observations'][number];
 
-export function assetName(asset: Asset) {
-  const type = asset.description.type.replace('-', ' ');
+export function assetName(asset: DisplayAsset) {
+  const type = asset.description?.type.replace('-', ' ') ?? 'Asset';
   return type[0].toUpperCase() + type.slice(1) + ' ' + asset.assetId;
 }
 
-
-function isAsset(value: unknown): value is Asset {
-  if (
-    !isRecord(value) ||
-    typeof value.assetId !== 'string' ||
-    !isRecord(value.description) ||
-    !Array.isArray(value.description.commands) || !value.description.commands.every((name: unknown) => typeof name === 'string') ||
-    (value.description.settings !== undefined && (!Array.isArray(value.description.settings) ||
-      !value.description.settings.every((name: unknown) => typeof name === 'string'))) ||
-    (value.description.reports !== undefined && (!Array.isArray(value.description.reports) ||
-      !value.description.reports.every((name: unknown) => typeof name === 'string'))) ||
-    !isRecord(value.reports) ||
-    !(value.inContact === null || typeof value.inContact === 'boolean')
-  )
-    return false;
-  const { type } = value.description;
-  const { position, battery, camera } = value.reports;
-  const settings = value.reports.settings;
-  const validSettings = settings === undefined ||
-    (isRecord(settings) && Object.values(settings).every(setting => typeof setting === 'boolean'));
-  return (
-    (type === 'rover' || type === 'quadcopter' || type === 'fixed-wing' || type === 'sensor') &&
-    (battery === undefined || (isRecord(battery) && typeof battery.percent === 'number')) &&
-    validSettings &&
-    (camera === undefined || isCameraReport(camera)) &&
-    (position === undefined ||
-      (isRecord(position) &&
-        typeof position.latitude === 'number' &&
-        typeof position.longitude === 'number' &&
-        typeof position.altitude === 'number' &&
-        typeof position.heading === 'number'))
-    && (value.requestedSettings === undefined || (Array.isArray(value.requestedSettings) && value.requestedSettings.every((setting: unknown) =>
-      isRecord(setting) && setting.name === 'pause' && typeof setting.value === 'boolean' && typeof setting.awaitingAsset === 'boolean')))
-  );
-}
-
-function assetRows(value: unknown): Asset[] {
-  if (!Array.isArray(value) || !value.every(isAsset)) throw new Error('Invalid Asset in Picture');
-  return value;
-}
-
-type Reading = { value: number; error: number };
-type HorizontalError =
-  | { type: 'circle'; radius: number }
-  | { type: 'ellipse'; semiMajor: number; semiMinor: number; orientation: number };
-type HorizontalPosition = { latitude: number; longitude: number; horizontalError: HorizontalError };
-type Observer = HorizontalPosition & { altitude: Reading };
 export const observationLabels = {
   point: 'Points', bearing: 'Bearing', 'bearing-range': 'Bearing + range', range: 'Range only', area: 'Area'
 } as const;
 export type ObservationType = keyof typeof observationLabels;
-type Measurement =
-  | ({ type: 'point'; altitude?: Reading } & HorizontalPosition)
-  | { type: 'bearing'; observer: Observer; azimuth: Reading; elevation?: Reading }
-  | { type: 'bearing-range'; observer: Observer; azimuth: Reading; elevation?: Reading; range: Reading }
-  | { type: 'range'; observer: Observer; range: Reading }
-  | { type: 'area'; corners: { latitude: number; longitude: number }[] };
-
-export interface Observation {
-  observationId: string;
-  assetId?: string;
-  pluginId?: string;
-  area?: ObservationArea;
-  payload: {
-    observedAt: string; detectedKind: string; sensor: string; measurement: Measurement;
-    description?: string; objectId?: string; threadId?: string; confidence?: number;
-  };
-}
 
 export function observationName({ payload }: Observation) {
   return payload.detectedKind === 'unknown' ? payload.description ?? 'Unknown' : payload.detectedKind;
@@ -105,55 +29,26 @@ export function feedKey(row: Observation) {
     : row.observationId;
 }
 
-export function observationRows(value: unknown): Observation[] {
-  if (!Array.isArray(value) || !value.every((row: unknown): row is Observation =>
-    isRecord(row) && typeof row.observationId === 'string' &&
-    (typeof row.assetId === 'string' || typeof row.pluginId === 'string') && isObservation(row.payload) &&
-    (row.area === undefined || isObservationArea(row.area))
-  )) throw new Error('Invalid Observation in Picture');
-  return value;
-}
-
 type Status = 'connecting' | 'connected' | 'reconnecting' | 'error';
-interface PictureState {
-  geoFeatures: GeoFeature[];
-  assets: Asset[];
-  observations: Observation[];
-  tasks: TaskRow[];
-  taskQueues: TaskQueue[];
+export type DisplayedUnreadableRecord = Exclude<UnreadablePictureRecord, { collection: 'gateways' | 'objects' }>;
+type PictureState = Pick<Picture, 'assets' | 'observations' | 'geoFeatures' | 'tasks' | 'taskQueues'> & {
   status: Status;
   error?: string;
-}
+  lastUpdatedAt?: number;
+  unreadable: readonly DisplayedUnreadableRecord[];
+  unreadableMessage: boolean;
+};
 
-function pictureCollection<T>(key: string, parse: (value: unknown) => T[], id: (row: T) => string) {
-  const rows = new Map<string, T>();
-  let values: T[] = [];
-  function apply(changed: unknown, removed: unknown) {
-    const updates = parse(changed);
-    if (!Array.isArray(removed) || !removed.every((value: unknown) => typeof value === 'string'))
-      throw new Error('Invalid removed IDs for ' + key);
-    for (const row of updates) rows.set(id(row), row);
-    for (const id of removed) rows.delete(id);
-    values = [...rows.values()];
-  }
-  return {
-    snapshot(message: Record<string, unknown>, required = false) {
-      rows.clear();
-      apply(required ? message[key] : message[key] ?? [], []);
-    },
-    update(changed: Record<string, unknown>, removed: Record<string, unknown>) {
-      if (!(key in changed || key in removed)) return false;
-      apply(changed[key] ?? [], removed[key] ?? []);
-      return true;
-    },
-    get values() { return values; }
-  };
-}
+export const pictureRecordLabels = {
+  assets: 'Asset', tasks: 'Task', taskQueues: 'Task queue', observations: 'Observation', geoFeatures: 'Geo feature'
+} satisfies Record<DisplayedUnreadableRecord['collection'], string>;
 
-export function usePicture(): PictureState {
-  const [state, setState] = useState<PictureState>({ assets: [], observations: [], geoFeatures: [], tasks: [], taskQueues: [], status: 'connecting' });
+export function usePicture() {
+  const [state, setState] = useState<PictureState>({ assets: [], observations: [], geoFeatures: [], tasks: [], taskQueues: [],
+    status: 'connecting', unreadable: [], unreadableMessage: false });
   useEffect(() => {
     const controller = new AbortController();
+    const replica = createPictureReplica();
     let socket: WebSocket | undefined;
     let retry: ReturnType<typeof setTimeout>;
     function reconnect(error?: string) {
@@ -180,37 +75,32 @@ export function usePicture(): PictureState {
         url.searchParams.set('ticket', ticket.ticket);
         const stream = new WebSocket(url);
         socket = stream;
-        let initialized = false;
-        const assets = pictureCollection('assets', assetRows, row => row.assetId);
-        const geo = pictureCollection('geoFeatures', geoRows, row => row.featureId);
-        const tasks = pictureCollection('tasks', taskRows, row => row.task.taskId);
-        const queues = pictureCollection('taskQueues', queueRows, row => row.assetId);
-        const reports = pictureCollection('observations', observationRows, row => row.observationId);
-        const collections = [assets, geo, tasks, queues, reports];
-        let observations: Observation[] = [];
+        let awaitingSnapshot = true;
         stream.onmessage = (event) => {
-          if (controller.signal.aborted) return;
+          if (controller.signal.aborted || stream.readyState !== WebSocket.OPEN) return;
+          let message: unknown;
           try {
-            const message: unknown = JSON.parse(String(event.data));
-            if (!isRecord(message)) throw new Error('Invalid Picture');
-            const previousReports = reports.values;
-            if (message.type === 'picture') {
-              for (const collection of collections) collection.snapshot(message, collection === assets);
-              initialized = true;
-            } else if (initialized && message.type === 'pictureChange' && isRecord(message.changed) && isRecord(message.removed)) {
-              let updated = false;
-              for (const collection of collections) {
-                if (collection.update(message.changed, message.removed)) updated = true;
-              }
-              if (!updated) return;
-            } else throw new Error('Expected a Picture snapshot');
-            if (reports.values !== previousReports)
-              observations = [...reports.values].sort((a, b) => b.payload.observedAt.localeCompare(a.payload.observedAt));
-            setState({ status: 'connected', observations, assets: assets.values, geoFeatures: geo.values,
-              tasks: tasks.values, taskQueues: queues.values });
+            message = JSON.parse(String(event.data));
           } catch {
-            stream.close();
+            // The replica handles invalid JSON as an unreadable message.
           }
+          // Each connection starts with a snapshot, even when the replica has earlier values.
+          const result = replica.apply(awaitingSnapshot && (!isRecord(message) || message.type !== 'picture') ? undefined : message);
+          if (result.kind === 'unreadableMessage') {
+            setState(previous => ({ ...previous, status: 'reconnecting', unreadableMessage: true }));
+            stream.close();
+            return;
+          }
+          awaitingSnapshot = false;
+          const { assets, observations, geoFeatures, tasks, taskQueues } = result.picture;
+          const issues = result.unreadable.filter(issue => issue.collection !== 'gateways' && issue.collection !== 'objects');
+          const lastUpdatedAt = Date.now();
+          setState(previous => {
+            const sameIssues = issues.length === previous.unreadable.length &&
+              issues.every((issue, index) => issue === previous.unreadable[index]);
+            return { status: 'connected', lastUpdatedAt, assets, observations, geoFeatures, tasks, taskQueues,
+              unreadable: sameIssues ? previous.unreadable : issues, unreadableMessage: false };
+          });
         };
         stream.onclose = () => reconnect();
       } catch (error) {
@@ -224,5 +114,27 @@ export function usePicture(): PictureState {
       socket?.close();
     };
   }, []);
-  return state;
+  const observations = useMemo(() =>
+    state.observations.toSorted((a, b) => b.payload.observedAt.localeCompare(a.payload.observedAt)), [state.observations]);
+  const displayAssets = useMemo((): DisplayAsset[] => {
+    const completeIds = new Set(state.assets.map(asset => asset.assetId));
+    const partialAssets = state.unreadable.flatMap(issue => {
+      if (issue.collection !== 'assets' || issue.id === undefined || completeIds.has(issue.id)) return [];
+      return [{ ...issue.record, assetId: issue.id, reports: issue.record.reports ?? {} }];
+    });
+    return [...state.assets, ...partialAssets];
+  }, [state.assets, state.unreadable]);
+  const unreadableById = useMemo(() => {
+    const warnings = { assets: new Map<string, string>(), tasks: new Map<string, string>(),
+      taskQueues: new Map<string, string>(), observations: new Map<string, string>(), geoFeatures: new Map<string, string>() };
+    for (const { collection, id, parts } of state.unreadable) {
+      if (id === undefined) continue;
+      const label = collection === 'assets' ? parts.map(part =>
+        part.replace(/^reports\./, '').replace(/[A-Z]/g, letter => ' ' + letter.toLowerCase()) + ' unreadable'
+      ).join(' · ') : pictureRecordLabels[collection] + ' unreadable';
+      warnings[collection].set(id, label);
+    }
+    return warnings;
+  }, [state.unreadable]);
+  return { ...state, displayAssets, observations, unreadableById };
 }

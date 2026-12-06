@@ -1,0 +1,142 @@
+[
+  {
+    "message": {
+      "type": "picture",
+      "gateways": [{"gatewayId":"87d7d058-fa4b-40c9-a4ca-bb28531f7840","inContact":true}],
+      "assets": [{"assetId":"A1","description":{"type":"rover","commands":["move-to"],"reports":["position","battery","observation","setting"],"settings":["pause"]},"availableCommands":["move-to"],"reports":{"position":{"latitude":51,"longitude":1,"altitude":2,"heading":3},"battery":{"percent":60}},"gatewayId":"87d7d058-fa4b-40c9-a4ca-bb28531f7840","inContact":true,"requestedSettings":[]}],
+      "tasks": [{"task":{"taskId":"T1","assetId":"A1","command":{"name":"move-to","latitude":51,"longitude":1},"state":"pending"},"requests":{}}],
+      "taskQueues": [{"assetId":"A1","queue":[],"wanted":["T1"],"awaitingAsset":true,"stale":false}],
+      "observations": [{"assetId":"A1","payload":{"observedAt":"2026-11-29T14:03:27.125Z","detectedKind":"unknown","sensor":"camera","measurement":{"type":"point","latitude":42,"longitude":-73,"horizontalError":{"type":"circle","radius":2}}},"observationId":"d5a11751-1afd-48bd-b466-0872c16ad70f","area":{"type":"Polygon","coordinates":[[[-73,42.00001798640727],[-73.00000420282392,42.00001771315333],[-73.00000827794716,42.00001690169419],[-73.00001210154916,42.00001557668562],[-73.00001555745172,42.00001377838734],[-73.00001854064897,42.00001156143974],[-73.00002096049799,42.000008993203636],[-73.00002274347288,42.00000615171359],[-73.00002383539886,42.00000312330685],[-73.00002420309832,42],[-73.00002383539886,41.99999687669315],[-73.00002274347288,41.99999384828641],[-73.00002096049799,41.999991006796364],[-73.00001854064897,41.99998843856026],[-73.00001555745172,41.99998622161266],[-73.00001210154916,41.99998442331438],[-73.00000827794716,41.99998309830581],[-73.00000420282392,41.99998228684667],[-73,41.99998201359273],[-72.99999579717608,41.99998228684667],[-72.99999172205284,41.99998309830581],[-72.99998789845084,41.99998442331438],[-72.99998444254828,41.99998622161266],[-72.99998145935103,41.99998843856026],[-72.99997903950201,41.999991006796364],[-72.99997725652712,41.99999384828641],[-72.99997616460114,41.99999687669315],[-72.99997579690168,42],[-72.99997616460114,42.00000312330685],[-72.99997725652712,42.00000615171359],[-72.99997903950201,42.000008993203636],[-72.99998145935103,42.00001156143974],[-72.99998444254828,42.00001377838734],[-72.99998789845084,42.00001557668562],[-72.99999172205284,42.00001690169419],[-72.99999579717608,42.00001771315333],[-73,42.00001798640727]]]}}],
+      "geoFeatures": [{"type":"geoFeature","featureId":"2aa375be-ef2f-453c-81f9-35488803271a","geometry":{"kind":"point","name":"Trailhead","vertices":[{"latitude":51,"longitude":1}]}}],
+      "objects": [{"type":"object","objectId":"O1","name":"field-notes.txt","size":13,"timestamp":"2026-12-06T08:41:47.505Z","addedBy":"87d7d058-fa4b-40c9-a4ca-bb28531f7840"}]
+    },
+    "picture": {
+      "gateways": [{"gatewayId":"87d7d058-fa4b-40c9-a4ca-bb28531f7840","inContact":true}],
+      "assets": [{"assetId":"A1","description":{"type":"rover","commands":["move-to"],"reports":["position","battery","observation","setting"],"settings":["pause"]},"availableCommands":["move-to"],"reports":{"position":{"latitude":51,"longitude":1,"altitude":2,"heading":3},"battery":{"percent":60}},"gatewayId":"87d7d058-fa4b-40c9-a4ca-bb28531f7840","inContact":true,"requestedSettings":[]}],
+      "tasks": [{"task":{"taskId":"T1","assetId":"A1","command":{"name":"move-to","latitude":51,"longitude":1},"state":"pending"},"requests":{}}],
+      "taskQueues": [{"assetId":"A1","queue":[],"wanted":["T1"],"awaitingAsset":true,"stale":false}],
+      "observations": [{"assetId":"A1","payload":{"observedAt":"2026-11-29T14:03:27.125Z","detectedKind":"unknown","sensor":"camera","measurement":{"type":"point","latitude":42,"longitude":-73,"horizontalError":{"type":"circle","radius":2}}},"observationId":"d5a11751-1afd-48bd-b466-0872c16ad70f","area":{"type":"Polygon","coordinates":[[[-73,42.00001798640727],[-73.00000420282392,42.00001771315333],[-73.00000827794716,42.00001690169419],[-73.00001210154916,42.00001557668562],[-73.00001555745172,42.00001377838734],[-73.00001854064897,42.00001156143974],[-73.00002096049799,42.000008993203636],[-73.00002274347288,42.00000615171359],[-73.00002383539886,42.00000312330685],[-73.00002420309832,42],[-73.00002383539886,41.99999687669315],[-73.00002274347288,41.99999384828641],[-73.00002096049799,41.999991006796364],[-73.00001854064897,41.99998843856026],[-73.00001555745172,41.99998622161266],[-73.00001210154916,41.99998442331438],[-73.00000827794716,41.99998309830581],[-73.00000420282392,41.99998228684667],[-73,41.99998201359273],[-72.99999579717608,41.99998228684667],[-72.99999172205284,41.99998309830581],[-72.99998789845084,41.99998442331438],[-72.99998444254828,41.99998622161266],[-72.99998145935103,41.99998843856026],[-72.99997903950201,41.999991006796364],[-72.99997725652712,41.99999384828641],[-72.99997616460114,41.99999687669315],[-72.99997579690168,42],[-72.99997616460114,42.00000312330685],[-72.99997725652712,42.00000615171359],[-72.99997903950201,42.000008993203636],[-72.99998145935103,42.00001156143974],[-72.99998444254828,42.00001377838734],[-72.99998789845084,42.00001557668562],[-72.99999172205284,42.00001690169419],[-72.99999579717608,42.00001771315333],[-73,42.00001798640727]]]}}],
+      "geoFeatures": [{"type":"geoFeature","featureId":"2aa375be-ef2f-453c-81f9-35488803271a","geometry":{"kind":"point","name":"Trailhead","vertices":[{"latitude":51,"longitude":1}]}}],
+      "objects": [{"type":"object","objectId":"O1","name":"field-notes.txt","size":13,"timestamp":"2026-12-06T08:41:47.505Z","addedBy":"87d7d058-fa4b-40c9-a4ca-bb28531f7840"}]
+    }
+  },
+  {
+    "message": {"type":"pictureChange","removed":{},"changed":{
+      "taskQueues": [{"assetId":"A1","queue":["garbled"],"wanted":["T1"],"awaitingAsset":true,"stale":false}]
+    }},
+    "unreadable": ["queue"]
+  },
+  {
+    "message": {"type":"pictureChange","removed":{},"changed":{
+      "taskQueues": [{"assetId":"A1","queue":[],"wanted":["T1","T1"],"awaitingAsset":true,"stale":false}]
+    }},
+    "unreadable": ["wanted"]
+  },
+  {
+    "message": {"type":"pictureChange","removed":{},"changed":{
+      "taskQueues": [{"assetId":"A1","queue":["T1","T1"],"wanted":["T1"],"awaitingAsset":true,"stale":false}]
+    }},
+    "unreadable": ["queue"]
+  },
+  {
+    "message": {"type":"pictureChange","removed":{},"changed":{
+      "taskQueues": [{"assetId":"A1","queue":[],"wanted":["garbled"],"awaitingAsset":true,"stale":false}]
+    }},
+    "unreadable": ["wanted"]
+  },
+  {
+    "message": {
+      "type": "pictureChange",
+      "changed": {
+        "tasks": [{"task":{"taskId":"T1","assetId":"A2","command":{"name":"move-to","latitude":51,"longitude":1},"state":"pending"},"requests":{}}],
+        "taskQueues": [{"assetId":"A1","queue":[],"wanted":["T1"],"awaitingAsset":true,"stale":false}]
+      },
+      "removed": {}
+    },
+    "unreadable": ["task"]
+  },
+  {
+    "message": {
+      "type": "pictureChange",
+      "changed": {
+        "tasks": [{"task":{"taskId":"T1","assetId":"A1","command":{"name":"move-to","latitude":51,"longitude":1},"state":"pending"},"requests":{}}],
+        "assets": [{"assetId":"A1","description":{"type":"rover","commands":["move-to"],"reports":["position","battery","observation","setting"],"settings":["pause"]},"availableCommands":["move-to"],"reports":{"position":{"latitude":51,"longitude":1,"altitude":2,"heading":3},"battery":{"percent":41}},"gatewayId":"87d7d058-fa4b-40c9-a4ca-bb28531f7840","inContact":true,"requestedSettings":[]}]
+      },
+      "removed": {}
+    },
+    "picture": {
+      "gateways": [{"gatewayId":"87d7d058-fa4b-40c9-a4ca-bb28531f7840","inContact":true}],
+      "assets": [{"assetId":"A1","description":{"type":"rover","commands":["move-to"],"reports":["position","battery","observation","setting"],"settings":["pause"]},"availableCommands":["move-to"],"reports":{"position":{"latitude":51,"longitude":1,"altitude":2,"heading":3},"battery":{"percent":41}},"gatewayId":"87d7d058-fa4b-40c9-a4ca-bb28531f7840","inContact":true,"requestedSettings":[]}],
+      "tasks": [{"task":{"taskId":"T1","assetId":"A1","command":{"name":"move-to","latitude":51,"longitude":1},"state":"pending"},"requests":{}}],
+      "taskQueues": [{"assetId":"A1","queue":[],"wanted":["T1"],"awaitingAsset":true,"stale":false}],
+      "observations": [{"assetId":"A1","payload":{"observedAt":"2026-11-29T14:03:27.125Z","detectedKind":"unknown","sensor":"camera","measurement":{"type":"point","latitude":42,"longitude":-73,"horizontalError":{"type":"circle","radius":2}}},"observationId":"d5a11751-1afd-48bd-b466-0872c16ad70f","area":{"type":"Polygon","coordinates":[[[-73,42.00001798640727],[-73.00000420282392,42.00001771315333],[-73.00000827794716,42.00001690169419],[-73.00001210154916,42.00001557668562],[-73.00001555745172,42.00001377838734],[-73.00001854064897,42.00001156143974],[-73.00002096049799,42.000008993203636],[-73.00002274347288,42.00000615171359],[-73.00002383539886,42.00000312330685],[-73.00002420309832,42],[-73.00002383539886,41.99999687669315],[-73.00002274347288,41.99999384828641],[-73.00002096049799,41.999991006796364],[-73.00001854064897,41.99998843856026],[-73.00001555745172,41.99998622161266],[-73.00001210154916,41.99998442331438],[-73.00000827794716,41.99998309830581],[-73.00000420282392,41.99998228684667],[-73,41.99998201359273],[-72.99999579717608,41.99998228684667],[-72.99999172205284,41.99998309830581],[-72.99998789845084,41.99998442331438],[-72.99998444254828,41.99998622161266],[-72.99998145935103,41.99998843856026],[-72.99997903950201,41.999991006796364],[-72.99997725652712,41.99999384828641],[-72.99997616460114,41.99999687669315],[-72.99997579690168,42],[-72.99997616460114,42.00000312330685],[-72.99997725652712,42.00000615171359],[-72.99997903950201,42.000008993203636],[-72.99998145935103,42.00001156143974],[-72.99998444254828,42.00001377838734],[-72.99998789845084,42.00001557668562],[-72.99999172205284,42.00001690169419],[-72.99999579717608,42.00001771315333],[-73,42.00001798640727]]]}}],
+      "geoFeatures": [{"type":"geoFeature","featureId":"2aa375be-ef2f-453c-81f9-35488803271a","geometry":{"kind":"point","name":"Trailhead","vertices":[{"latitude":51,"longitude":1}]}}],
+      "objects": [{"type":"object","objectId":"O1","name":"field-notes.txt","size":13,"timestamp":"2026-12-06T08:41:47.505Z","addedBy":"87d7d058-fa4b-40c9-a4ca-bb28531f7840"}]
+    }
+  },
+  {
+    "message": {
+      "type": "pictureChange",
+      "changed": {
+        "assets": [{"assetId":"A1","description":{"type":"rover","commands":["move-to"],"reports":["position","battery","observation","setting"],"settings":["pause"]},"availableCommands":["move-to"],"reports":{"position":{"latitude":51,"longitude":1,"altitude":2,"heading":3},"battery":{"percent":41}},"gatewayId":"87d7d058-fa4b-40c9-a4ca-bb28531f7840","inContact":true,"requestedSettings":[{"name":"pause","value":true,"awaitingAsset":true}]}]
+      },
+      "removed": {}
+    },
+    "picture": {
+      "gateways": [{"gatewayId":"87d7d058-fa4b-40c9-a4ca-bb28531f7840","inContact":true}],
+      "assets": [{"assetId":"A1","description":{"type":"rover","commands":["move-to"],"reports":["position","battery","observation","setting"],"settings":["pause"]},"availableCommands":["move-to"],"reports":{"position":{"latitude":51,"longitude":1,"altitude":2,"heading":3},"battery":{"percent":41}},"gatewayId":"87d7d058-fa4b-40c9-a4ca-bb28531f7840","inContact":true,"requestedSettings":[{"name":"pause","value":true,"awaitingAsset":true}]}],
+      "tasks": [{"task":{"taskId":"T1","assetId":"A1","command":{"name":"move-to","latitude":51,"longitude":1},"state":"pending"},"requests":{}}],
+      "taskQueues": [{"assetId":"A1","queue":[],"wanted":["T1"],"awaitingAsset":true,"stale":false}],
+      "observations": [{"assetId":"A1","payload":{"observedAt":"2026-11-29T14:03:27.125Z","detectedKind":"unknown","sensor":"camera","measurement":{"type":"point","latitude":42,"longitude":-73,"horizontalError":{"type":"circle","radius":2}}},"observationId":"d5a11751-1afd-48bd-b466-0872c16ad70f","area":{"type":"Polygon","coordinates":[[[-73,42.00001798640727],[-73.00000420282392,42.00001771315333],[-73.00000827794716,42.00001690169419],[-73.00001210154916,42.00001557668562],[-73.00001555745172,42.00001377838734],[-73.00001854064897,42.00001156143974],[-73.00002096049799,42.000008993203636],[-73.00002274347288,42.00000615171359],[-73.00002383539886,42.00000312330685],[-73.00002420309832,42],[-73.00002383539886,41.99999687669315],[-73.00002274347288,41.99999384828641],[-73.00002096049799,41.999991006796364],[-73.00001854064897,41.99998843856026],[-73.00001555745172,41.99998622161266],[-73.00001210154916,41.99998442331438],[-73.00000827794716,41.99998309830581],[-73.00000420282392,41.99998228684667],[-73,41.99998201359273],[-72.99999579717608,41.99998228684667],[-72.99999172205284,41.99998309830581],[-72.99998789845084,41.99998442331438],[-72.99998444254828,41.99998622161266],[-72.99998145935103,41.99998843856026],[-72.99997903950201,41.999991006796364],[-72.99997725652712,41.99999384828641],[-72.99997616460114,41.99999687669315],[-72.99997579690168,42],[-72.99997616460114,42.00000312330685],[-72.99997725652712,42.00000615171359],[-72.99997903950201,42.000008993203636],[-72.99998145935103,42.00001156143974],[-72.99998444254828,42.00001377838734],[-72.99998789845084,42.00001557668562],[-72.99999172205284,42.00001690169419],[-72.99999579717608,42.00001771315333],[-73,42.00001798640727]]]}}],
+      "geoFeatures": [{"type":"geoFeature","featureId":"2aa375be-ef2f-453c-81f9-35488803271a","geometry":{"kind":"point","name":"Trailhead","vertices":[{"latitude":51,"longitude":1}]}}],
+      "objects": [{"type":"object","objectId":"O1","name":"field-notes.txt","size":13,"timestamp":"2026-12-06T08:41:47.505Z","addedBy":"87d7d058-fa4b-40c9-a4ca-bb28531f7840"}]
+    }
+  },
+  {
+    "message": {
+      "type": "pictureChange",
+      "changed": {},
+      "removed": {
+        "geoFeatures": ["2aa375be-ef2f-453c-81f9-35488803271a"]
+      }
+    },
+    "picture": {
+      "gateways": [{"gatewayId":"87d7d058-fa4b-40c9-a4ca-bb28531f7840","inContact":true}],
+      "assets": [{"assetId":"A1","description":{"type":"rover","commands":["move-to"],"reports":["position","battery","observation","setting"],"settings":["pause"]},"availableCommands":["move-to"],"reports":{"position":{"latitude":51,"longitude":1,"altitude":2,"heading":3},"battery":{"percent":41}},"gatewayId":"87d7d058-fa4b-40c9-a4ca-bb28531f7840","inContact":true,"requestedSettings":[{"name":"pause","value":true,"awaitingAsset":true}]}],
+      "tasks": [{"task":{"taskId":"T1","assetId":"A1","command":{"name":"move-to","latitude":51,"longitude":1},"state":"pending"},"requests":{}}],
+      "taskQueues": [{"assetId":"A1","queue":[],"wanted":["T1"],"awaitingAsset":true,"stale":false}],
+      "observations": [{"assetId":"A1","payload":{"observedAt":"2026-11-29T14:03:27.125Z","detectedKind":"unknown","sensor":"camera","measurement":{"type":"point","latitude":42,"longitude":-73,"horizontalError":{"type":"circle","radius":2}}},"observationId":"d5a11751-1afd-48bd-b466-0872c16ad70f","area":{"type":"Polygon","coordinates":[[[-73,42.00001798640727],[-73.00000420282392,42.00001771315333],[-73.00000827794716,42.00001690169419],[-73.00001210154916,42.00001557668562],[-73.00001555745172,42.00001377838734],[-73.00001854064897,42.00001156143974],[-73.00002096049799,42.000008993203636],[-73.00002274347288,42.00000615171359],[-73.00002383539886,42.00000312330685],[-73.00002420309832,42],[-73.00002383539886,41.99999687669315],[-73.00002274347288,41.99999384828641],[-73.00002096049799,41.999991006796364],[-73.00001854064897,41.99998843856026],[-73.00001555745172,41.99998622161266],[-73.00001210154916,41.99998442331438],[-73.00000827794716,41.99998309830581],[-73.00000420282392,41.99998228684667],[-73,41.99998201359273],[-72.99999579717608,41.99998228684667],[-72.99999172205284,41.99998309830581],[-72.99998789845084,41.99998442331438],[-72.99998444254828,41.99998622161266],[-72.99998145935103,41.99998843856026],[-72.99997903950201,41.999991006796364],[-72.99997725652712,41.99999384828641],[-72.99997616460114,41.99999687669315],[-72.99997579690168,42],[-72.99997616460114,42.00000312330685],[-72.99997725652712,42.00000615171359],[-72.99997903950201,42.000008993203636],[-72.99998145935103,42.00001156143974],[-72.99998444254828,42.00001377838734],[-72.99998789845084,42.00001557668562],[-72.99999172205284,42.00001690169419],[-72.99999579717608,42.00001771315333],[-73,42.00001798640727]]]}}],
+      "geoFeatures": [],
+      "objects": [{"type":"object","objectId":"O1","name":"field-notes.txt","size":13,"timestamp":"2026-12-06T08:41:47.505Z","addedBy":"87d7d058-fa4b-40c9-a4ca-bb28531f7840"}]
+    }
+  },
+  {
+    "message": {
+      "type": "pictureChange",
+      "changed": {
+        "assets": [{"assetId":"A1","description":{"type":"rover","commands":["move-to"],"reports":["position","battery","observation","setting"],"settings":["pause"]},"availableCommands":["move-to"],"reports":{"position":{"latitude":51,"longitude":1,"altitude":2,"heading":3},"battery":{"percent":"unreadable"}},"gatewayId":"87d7d058-fa4b-40c9-a4ca-bb28531f7840","inContact":true,"requestedSettings":[{"name":"pause","value":true,"awaitingAsset":true}]}]
+      },
+      "removed": {}
+    },
+    "picture": {
+      "gateways": [{"gatewayId":"87d7d058-fa4b-40c9-a4ca-bb28531f7840","inContact":true}],
+      "assets": [{"assetId":"A1","description":{"type":"rover","commands":["move-to"],"reports":["position","battery","observation","setting"],"settings":["pause"]},"availableCommands":["move-to"],"reports":{"position":{"latitude":51,"longitude":1,"altitude":2,"heading":3},"battery":{"percent":41}},"gatewayId":"87d7d058-fa4b-40c9-a4ca-bb28531f7840","inContact":true,"requestedSettings":[{"name":"pause","value":true,"awaitingAsset":true}]}],
+      "tasks": [{"task":{"taskId":"T1","assetId":"A1","command":{"name":"move-to","latitude":51,"longitude":1},"state":"pending"},"requests":{}}],
+      "taskQueues": [{"assetId":"A1","queue":[],"wanted":["T1"],"awaitingAsset":true,"stale":false}],
+      "observations": [{"assetId":"A1","payload":{"observedAt":"2026-11-29T14:03:27.125Z","detectedKind":"unknown","sensor":"camera","measurement":{"type":"point","latitude":42,"longitude":-73,"horizontalError":{"type":"circle","radius":2}}},"observationId":"d5a11751-1afd-48bd-b466-0872c16ad70f","area":{"type":"Polygon","coordinates":[[[-73,42.00001798640727],[-73.00000420282392,42.00001771315333],[-73.00000827794716,42.00001690169419],[-73.00001210154916,42.00001557668562],[-73.00001555745172,42.00001377838734],[-73.00001854064897,42.00001156143974],[-73.00002096049799,42.000008993203636],[-73.00002274347288,42.00000615171359],[-73.00002383539886,42.00000312330685],[-73.00002420309832,42],[-73.00002383539886,41.99999687669315],[-73.00002274347288,41.99999384828641],[-73.00002096049799,41.999991006796364],[-73.00001854064897,41.99998843856026],[-73.00001555745172,41.99998622161266],[-73.00001210154916,41.99998442331438],[-73.00000827794716,41.99998309830581],[-73.00000420282392,41.99998228684667],[-73,41.99998201359273],[-72.99999579717608,41.99998228684667],[-72.99999172205284,41.99998309830581],[-72.99998789845084,41.99998442331438],[-72.99998444254828,41.99998622161266],[-72.99998145935103,41.99998843856026],[-72.99997903950201,41.999991006796364],[-72.99997725652712,41.99999384828641],[-72.99997616460114,41.99999687669315],[-72.99997579690168,42],[-72.99997616460114,42.00000312330685],[-72.99997725652712,42.00000615171359],[-72.99997903950201,42.000008993203636],[-72.99998145935103,42.00001156143974],[-72.99998444254828,42.00001377838734],[-72.99998789845084,42.00001557668562],[-72.99999172205284,42.00001690169419],[-72.99999579717608,42.00001771315333],[-73,42.00001798640727]]]}}],
+      "geoFeatures": [],
+      "objects": [{"type":"object","objectId":"O1","name":"field-notes.txt","size":13,"timestamp":"2026-12-06T08:41:47.505Z","addedBy":"87d7d058-fa4b-40c9-a4ca-bb28531f7840"}]
+    },
+    "unreadable": ["reports.battery"]
+  },
+  {
+    "message": {
+      "type": "pictureChange",
+      "changed": {
+        "assets": [{"assetId":"A1","description":{"type":"rover","commands":["move-to"],"reports":["position","battery","observation","setting"],"settings":["pause"]},"availableCommands":["move-to"],"reports":{"position":{"latitude":51,"longitude":1,"altitude":1e400,"heading":3},"battery":{"percent":41}},"gatewayId":"87d7d058-fa4b-40c9-a4ca-bb28531f7840","inContact":true,"requestedSettings":[{"name":"pause","value":true,"awaitingAsset":true}]}]
+      },
+      "removed": {}
+    },
+    "unreadable": ["reports.position"]
+  }
+]

@@ -1,16 +1,17 @@
 import { useState } from 'react';
 import { formatPosition, type MapPreferences } from './preferences';
 import { assetSymbolUrl } from './asset-symbols';
-import { assetName, type Asset } from './picture';
+import { assetName, type DisplayAsset } from './picture';
 import { commandNames, type Task } from './task-picture';
 import type { TaskControls } from './task-queue';
 
-export function AssetList({ coordinateFormat, assets, selectedId, visible, failed, controls, select, inspect, center }: {
+export function AssetList({ coordinateFormat, assets, selectedId, visible, failed, unreadable, controls, select, inspect, center }: {
   coordinateFormat: MapPreferences['coordinateFormat'];
-  assets: readonly Asset[];
+  assets: readonly DisplayAsset[];
   selectedId: string | null;
   visible?: readonly string[];
   failed: ReadonlyMap<string, Task>;
+  unreadable: ReadonlyMap<string, string>;
   controls: TaskControls;
   select: (id: string) => void;
   inspect: (id: string) => void;
@@ -18,10 +19,10 @@ export function AssetList({ coordinateFormat, assets, selectedId, visible, faile
 }) {
   const [query, setQuery] = useState('');
   const { connected } = controls;
-  function needsAttention(asset: Asset) {
+  function needsAttention(asset: DisplayAsset) {
     return asset.inContact === false || failed.has(asset.assetId);
   }
-  function summary(asset: Asset) {
+  function summary(asset: DisplayAsset) {
     const failure = failed.get(asset.assetId);
     const stopped = failure && (commandNames[failure.command.name] + ' failed' + (failure.reason ? ' · ' + failure.reason : ''));
     if (asset.inContact === false) return ['Out of contact', stopped].filter(Boolean).join(' · ');
@@ -31,7 +32,7 @@ export function AssetList({ coordinateFormat, assets, selectedId, visible, faile
       const state = active.requests.cancelRequested ? 'Cancel requested' : active.task.state;
       return commandNames[active.task.command.name] + ' · ' + state;
     }
-    if (asset.inContact === null) return 'Contact unknown';
+    if (asset.inContact == null) return 'Contact unknown';
     const pos = asset.reports.position;
     return pos ? formatPosition(pos, coordinateFormat) : 'In contact';
   }
@@ -49,7 +50,10 @@ export function AssetList({ coordinateFormat, assets, selectedId, visible, faile
     <ul>
       {rows.map((asset, i) => {
         const active = asset.assetId === selectedId;
-        const offMap = Boolean(visible && !visible.includes(asset.assetId));
+        const offMap = Boolean(asset.description && visible && !visible.includes(asset.assetId));
+        const warning = unreadable.get(asset.assetId);
+        const shownTask = failed.get(asset.assetId) ?? controls.byAsset.get(asset.assetId)?.order[0]?.task;
+        const taskWarning = shownTask && controls.unreadable.tasks.get(shownTask.taskId);
         return (
           <li
             key={asset.assetId}
@@ -67,12 +71,14 @@ export function AssetList({ coordinateFormat, assets, selectedId, visible, faile
               onClick={() => select(asset.assetId)}
               onDoubleClick={() => center(asset.assetId)}
             >
-              <img src={assetSymbolUrl(asset.description.type)} alt="" />
+              {asset.description && <img src={assetSymbolUrl(asset.description.type)} alt="" />}
               <span>
                 <b>{assetName(asset)}</b>
                 <small className={needsAttention(asset) ? 'warning' : ''}>
                   {summary(asset)}
                 </small>
+                {warning && <small className="warning">{warning}</small>}
+                {taskWarning && <small className="warning">{taskWarning}</small>}
                 {offMap && <span className="off-map">Off map</span>}
               </span>
             </button>
