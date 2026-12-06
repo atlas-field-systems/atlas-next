@@ -1,0 +1,260 @@
+import { isCameraReport, isCommandAvailability, isObjectId, isObservation, isObservationArea, validate,
+  type AssetDescription, type CameraReport, type ObservationArea, type ObservationIndexFields } from '@atlas/protocol';
+import { isRecord } from './record.ts';
+
+export type AssetPosition = { latitude: number; longitude: number; altitude: number; heading: number };
+export type AssetSettingRequest = { name: 'pause'; value: boolean; awaitingAsset: boolean };
+export type Command =
+  | { name: 'return-home' | 'takeoff' | 'land' }
+  | { name: 'move-to'; latitude: number; longitude: number; altitude?: number };
+export type Task = {
+  taskId: string;
+  assetId: string;
+  command: Command;
+  state: 'pending' | 'queued' | 'running' | 'done' | 'failed' | 'cancelled';
+  reason?: string;
+};
+export type GeoGeometry = {
+  kind: 'point' | 'line' | 'area';
+  vertices: { latitude: number; longitude: number }[];
+  name?: string;
+};
+
+type PictureRecord = {
+  gateways: { gatewayId: string; inContact: boolean };
+  assets: {
+    assetId: string;
+    gatewayId: string;
+    description: AssetDescription & { type: 'quadcopter' | 'fixed-wing' | 'rover' | 'sensor' };
+    availableCommands: string[];
+    reports: { position?: AssetPosition; battery?: { percent: number }; camera?: CameraReport; settings?: Record<string, boolean> };
+    inContact: boolean | null;
+    requestedSettings: AssetSettingRequest[];
+  };
+  tasks: { task: Task; requests: { cancelRequested?: true }; stale?: boolean };
+  taskQueues: { assetId: string; queue: string[]; wanted: string[]; awaitingAsset: boolean; stale: boolean };
+  observations: {
+    observationId: string;
+    assetId?: string;
+    pluginId?: string;
+    payload: ObservationIndexFields & { detectedKind: string; sensor: string; description?: string; objectId?: string; confidence?: number };
+    area?: ObservationArea;
+  };
+  geoFeatures: { type: 'geoFeature'; featureId: string; geometry: GeoGeometry };
+  objects: { type: 'object'; objectId: string; timestamp: string; name: string; addedBy: string; size: number };
+};
+
+export type PictureCollection = keyof PictureRecord;
+export type Picture = { [Collection in PictureCollection]: PictureRecord[Collection][] };
+export type PictureChange = { changed: Partial<Picture>; removed: Partial<Record<PictureCollection, string[]>> };
+export type PictureMessage = ({ type: 'picture' } & Picture) | ({ type: 'pictureChange' } & PictureChange);
+
+const pictureRecordKeys = {
+  gateways: ['gatewayId'],
+  assets: ['assetId'],
+  tasks: ['task', 'taskId'],
+  taskQueues: ['assetId'],
+  observations: ['observationId'],
+  geoFeatures: ['featureId'],
+  objects: ['objectId']
+} as const satisfies Record<PictureCollection, readonly string[]>;
+
+export const pictureCollections = Object.freeze(Object.keys(pictureRecordKeys) as PictureCollection[]);
+
+function isId(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0;
+}
+
+export function pictureRecordKey(collection: PictureCollection, row: unknown): string | undefined {
+  let key = row;
+  for (const field of pictureRecordKeys[collection]) key = isRecord(key) ? key[field] : undefined;
+  if (isId(key)) return key;
+}
+
+type Row = Record<string, unknown>;
+type Check = (value: unknown) => boolean;
+type Field = { check: Check; optional?: boolean; fields?: Fields };
+type Fields = Record<string, Field>;
+
+const required = (check: Check): Field => ({ check });
+const optional = (check: Check): Field => ({ check, optional: true });
+const boolean = (value: unknown) => typeof value === 'boolean';
+const contact = (value: unknown) => value === null || boolean(value);
+const ids = (value: unknown) => Array.isArray(value) && value.every(isId);
+const protocol = (kind: Parameters<typeof validate>[0]): Check => value => validate(kind, value).length === 0;
+
+const fields = {
+  gateways: { gatewayId: required(isId), inContact: required(boolean) },
+  assets: {
+    assetId: required(isId), gatewayId: required(isId), description: required(protocol('assetDescription')),
+    availableCommands: required(value => isCommandAvailability({ availableCommands: value })),
+    inContact: required(contact),
+    requestedSettings: required(value => Array.isArray(value) && value.every((setting: unknown) =>
+      isRecord(setting) && setting.name === 'pause' && boolean(setting.value) && boolean(setting.awaitingAsset))),
+    reports: { check: isRecord, fields: {
+      position: optional(protocol('position')), battery: optional(protocol('battery')), camera: optional(isCameraReport),
+      settings: optional(value => isRecord(value) && Object.values(value).every(boolean))
+    } }
+  },
+  tasks: {
+    task: required(protocol('task')),
+    requests: required(value => isRecord(value) && (value.cancelRequested === undefined || value.cancelRequested === true)),
+    stale: optional(boolean)
+  },
+  taskQueues: {
+    assetId: required(isId), queue: required(ids), wanted: required(ids), awaitingAsset: required(boolean), stale: required(boolean)
+  },
+  observations: {
+    observationId: required(isId), payload: required(isObservation), area: optional(isObservationArea)
+  },
+  geoFeatures: {
+    type: required(value => value === 'geoFeature'), featureId: required(isId),
+    geometry: required(value => value !== null && validate('geoFeature', { type: 'geoFeature', featureId: 'geometry', geometry: value }).length === 0)
+  },
+  objects: {
+    type: required(value => value === 'object'), objectId: required(isObjectId), timestamp: required(isId),
+    name: required(isId), addedBy: required(isId), size: required(value => typeof value === 'number' && Number.isInteger(value) && value >= 0)
+  }
+} satisfies { [Collection in PictureCollection]:
+  Record<Exclude<keyof PictureRecord[Collection], Collection extends 'observations' ? 'assetId' | 'pluginId' : never>, Field> };
+
+export type UnreadablePictureRecord = {
+  [Collection in PictureCollection]: {
+    collection: Collection;
+    id?: string;
+    assetId?: string;
+    parts: readonly string[];
+    record: Readonly<Partial<PictureRecord[Collection]>>;
+  }
+}[PictureCollection];
+
+export type PictureResult = { kind: 'applied'; picture: Picture; unreadable: UnreadablePictureRecord[] } |
+  { kind: 'unreadableMessage' };
+
+type ReadRow = { record: Row; complete: boolean; parts: string[] };
+type StoredRow = { record: Row; complete: boolean; issue?: UnreadablePictureRecord };
+
+function readFields(fields: Fields, row: Row, previous: Row, prefix = ''): ReadRow {
+  const record = { ...row };
+  const parts: string[] = [];
+  let complete = true;
+  for (const [name, field] of Object.entries(fields)) {
+    const value = row[name];
+    const last = previous[name];
+    if (value === undefined && field.optional) continue;
+    if (!field.check(value)) {
+      parts.push(prefix + name);
+      if (last !== undefined) record[name] = last;
+      else {
+        delete record[name];
+        if (!field.optional) complete = false;
+      }
+    } else if (field.fields && isRecord(value)) {
+      const child = readFields(field.fields, value, isRecord(last) ? last : {}, prefix + name + '.');
+      record[name] = child.record;
+      parts.push(...child.parts);
+      complete &&= child.complete;
+    }
+  }
+  return { record, complete, parts };
+}
+
+function readRow(collection: PictureCollection, value: unknown, previous: Row = {}): ReadRow {
+  if (!isRecord(value)) return { record: {}, complete: false, parts: ['record'] };
+  const result = readFields(fields[collection], value, previous);
+  if (collection === 'observations') {
+    const { assetId, pluginId } = value;
+    const validMaker = (isId(assetId) && pluginId === undefined) || (isId(pluginId) && assetId === undefined);
+    if (!validMaker) {
+      result.parts.push('maker');
+      delete result.record.assetId;
+      delete result.record.pluginId;
+      if (isId(previous.assetId)) result.record.assetId = previous.assetId;
+      else if (isId(previous.pluginId)) result.record.pluginId = previous.pluginId;
+      else result.complete = false;
+    }
+  }
+  return result;
+}
+
+function unreadableRecord(collection: PictureCollection, id: string | undefined, row: ReadRow, value: unknown): UnreadablePictureRecord {
+  let assetId = row.record.assetId;
+  if (collection === 'tasks') {
+    const task = isRecord(value) && isRecord(value.task) ? value.task : undefined;
+    const last = row.record.task;
+    assetId = isId(task?.assetId) ? task.assetId : isRecord(last) ? last.assetId : undefined;
+  }
+  // Each field here passed its collection's check or comes from an earlier readable part.
+  return { collection, ...(id !== undefined && { id }), ...(isId(assetId) && { assetId }),
+    parts: row.parts, record: row.record } as UnreadablePictureRecord;
+}
+
+function messageParts(frame: unknown, initialized: boolean) {
+  if (!isRecord(frame)) return;
+  if (frame.type === 'picture' && pictureCollections.every(name => Array.isArray(frame[name]))) {
+    return { snapshot: true, changed: frame, removed: {} };
+  }
+  if (!initialized || frame.type !== 'pictureChange' || !isRecord(frame.changed) || !isRecord(frame.removed)) return;
+  const { changed, removed } = frame;
+  if (!Object.entries(changed).every(([name, rows]) => Object.hasOwn(pictureRecordKeys, name) && Array.isArray(rows)) ||
+      !Object.entries(removed).every(([name, keys]) => Object.hasOwn(pictureRecordKeys, name) && ids(keys))) return;
+  return { snapshot: false, changed, removed };
+}
+
+export function createPictureReplica() {
+  const collections = pictureCollections.map(name => {
+    const records = new Map<string, StoredRow>();
+    const anonymous: UnreadablePictureRecord[] = [];
+    const rows: Row[] = [];
+    const unreadable: UnreadablePictureRecord[] = [];
+    return { name, records, anonymous, rows, unreadable };
+  });
+  let initialized = false;
+
+  return {
+    apply(frame: unknown): PictureResult {
+      const message = messageParts(frame, initialized);
+      // A delta after a missed message cannot restore the copy. Wait for a new snapshot.
+      initialized = message !== undefined;
+      if (!message) return { kind: 'unreadableMessage' };
+      const { snapshot, changed, removed } = message;
+
+      for (const collection of collections) {
+        const { name, records: previous } = collection;
+        const deletions = removed[name];
+        const additions = changed[name];
+        if (!Array.isArray(deletions) && !Array.isArray(additions)) continue;
+        if (snapshot) {
+          collection.records = new Map();
+          collection.anonymous = [];
+        }
+        const { records, anonymous } = collection;
+        if (Array.isArray(deletions)) {
+          for (const id of deletions) if (typeof id === 'string') records.delete(id);
+        }
+        if (Array.isArray(additions)) {
+          for (const value of additions) {
+            const id = pictureRecordKey(name, value);
+            if (id === undefined) anonymous.push(unreadableRecord(name, id, readRow(name, value), value));
+            else {
+              const row = readRow(name, value, previous.get(id)?.record);
+              const issue = row.parts.length ? unreadableRecord(name, id, row, value) : undefined;
+              records.set(id, { record: row.record, complete: row.complete, issue });
+            }
+          }
+        }
+        const rows: Row[] = [];
+        const unreadable: UnreadablePictureRecord[] = [];
+        for (const row of records.values()) {
+          if (row.complete) rows.push(row.record);
+          if (row.issue) unreadable.push(row.issue);
+        }
+        collection.rows = rows;
+        collection.unreadable = unreadable.concat(anonymous);
+      }
+      // The collection table supplies every key and only rows with every required field readable.
+      const picture = Object.fromEntries(collections.map(({ name, rows }) => [name, rows])) as Picture;
+      return { kind: 'applied', picture, unreadable: collections.flatMap(collection => collection.unreadable) };
+    }
+  };
+}

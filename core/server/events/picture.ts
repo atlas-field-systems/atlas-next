@@ -4,6 +4,7 @@ import type { Tasks } from '../tasks/tasks.ts';
 import type { objectRoutes } from '../http/objects.ts';
 import type { geoFeatureRoutes } from '../map/geo-features.ts';
 import type { Observations } from '../observations/observations.ts';
+import { pictureCollections, pictureRecordKey, type PictureCollection } from '../../../shared/picture-replica.ts';
 
 export function pictureReader(contact: GatewayContact, assets: Assets, tasks: Tasks, observations: Observations,
   features: ReturnType<typeof geoFeatureRoutes>, objects: ReturnType<typeof objectRoutes>) {
@@ -22,22 +23,22 @@ export function pictureReader(contact: GatewayContact, assets: Assets, tasks: Ta
 }
 
 export type PictureReader = ReturnType<typeof pictureReader>;
-type Picture = ReturnType<PictureReader>;
-type Collection = keyof Picture;
 
 // Observations, geo features and Objects are stored as immutable records. Compare those
 // by identity so a battery report never serializes the run's entire Observation history.
 // Derived views are recreated and may contain mutable reports, so compare their wire values.
 export function pictureChanges() {
-  const previous = new Map<Collection, Map<string, object | string>>();
-  return (picture: Picture) => {
-    const changed: Partial<Record<Collection, object[]>> = {};
-    const removed: Partial<Record<Collection, string[]>> = {};
-    function compare<T extends object>(name: Collection, rows: T[], key: (row: T) => string, immutable = false) {
+  const previous = new Map<PictureCollection, Map<string, object | string>>();
+  return (picture: Record<PictureCollection, readonly object[]>) => {
+    const changed: Partial<Record<PictureCollection, object[]>> = {};
+    const removed: Partial<Record<PictureCollection, string[]>> = {};
+    for (const name of pictureCollections) {
+      const immutable = name === 'observations' || name === 'geoFeatures' || name === 'objects';
       const before = previous.get(name) ?? new Map<string, object | string>();
       const next = new Map<string, object | string>();
-      for (const row of rows) {
-        const id = key(row);
+      for (const row of picture[name]) {
+        const id = pictureRecordKey(name, row);
+        if (id === undefined) throw new Error('Missing Picture record ID in ' + name);
         const value = immutable ? row : JSON.stringify(row);
         if (before.get(id) !== value) (changed[name] ??= []).push(row);
         next.set(id, value);
@@ -46,13 +47,6 @@ export function pictureChanges() {
       if (before.size) removed[name] = [...before.keys()];
       previous.set(name, next);
     }
-    compare('gateways', picture.gateways, row => row.gatewayId);
-    compare('assets', picture.assets, row => row.assetId);
-    compare('tasks', picture.tasks, row => row.task.taskId);
-    compare('taskQueues', picture.taskQueues, row => row.assetId);
-    compare('observations', picture.observations, row => row.observationId, true);
-    compare('geoFeatures', picture.geoFeatures, row => row.featureId, true);
-    compare('objects', picture.objects, row => row.objectId, true);
     if (Object.keys(changed).length || Object.keys(removed).length) return { changed, removed };
   };
 }
