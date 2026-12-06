@@ -1,13 +1,17 @@
 import asyncio
 import json
 import re
+import ssl
 
 import pytest
+from websockets.asyncio.client import connect
 from websockets.asyncio.server import serve
+from websockets.exceptions import ConnectionClosed
 
 from picture_replica import UnreadablePicture, apply_picture
 from runner import execute
-from scenario import ROOT
+from scenario import ROOT, connect_asset, core, gateway, handshake, hello
+from scenarios.flight import report
 
 ANSWERS = ROOT / "shared/testing/picture-stream.json"
 
@@ -28,38 +32,69 @@ def test_picture_matches_cores_recorded_answers_and_rejects_unreadable_data():
 
 
 @pytest.mark.parametrize(
-    ("pattern", "use_recorded_corruption"),
-    [(r"assets/A1.*reports\.battery", True), ("Invalid JSON", False)],
+    ("corrupted_percent", "pattern"),
+    [("unreadable", r"assets/A1.*reports\.battery"), (float("nan"), "Invalid JSON")],
+    ids=["unreadable-battery", "invalid-json"],
 )
 def test_unreadable_picture_fails_a_running_scenario_without_waiting_for_an_expectation(
-    pattern, use_recorded_corruption
+    tmp_path, corrupted_percent, pattern
 ):
     async def run():
-        answers = json.loads(ANSWERS.read_text())
-        started = asyncio.Event()
+        async def scenario(run):
+            async with run.operator.picture_updates() as next_picture:
+                assert (await next_picture())["assets"] == []
+            async with connect_asset(run.gateway) as asset:
+                await handshake(asset, hello())
+                await report(asset, "battery", {"percent": 50})
+                await asyncio.Future()
 
-        async def scenario(_run):
-            started.set()
-            await asyncio.Future()
+        async with core(tmp_path) as url, gateway(tmp_path, url) as link:
+            tls = ssl.create_default_context(cafile=tmp_path / "cert.pem")
 
-        async def picture_stream(socket):
-            await socket.send(json.dumps(answers[0]["message"]))
-            await started.wait()
-            message = next(
-                entry["message"]
-                for entry in answers
-                if entry.get("unreadable") == ["reports.battery"]
-            )
-            if not use_recorded_corruption:
-                message["changed"]["assets"][0]["reports"]["battery"]["percent"] = (
-                    float("nan")
-                )
-            await socket.send(json.dumps(message))
-            await socket.wait_closed()
+            async def picture_stream(client):
+                request = client.request
+                assert request is not None
+                headers = {
+                    name: request.headers[name]
+                    for name in (
+                        "Atlas-Protocol-Version",
+                        "Authorization",
+                        "X-Atlas-Session",
+                    )
+                    if name in request.headers
+                }
+                async with (
+                    connect(
+                        url.replace("https:", "wss:", 1) + request.path,
+                        ssl=tls,
+                        additional_headers=headers,
+                        max_size=None,
+                    ) as upstream,
+                    asyncio.TaskGroup() as group,
+                ):
 
-        async with serve(picture_stream, "127.0.0.1", 0) as core:
-            endpoint = f"http://127.0.0.1:{core.sockets[0].getsockname()[1]}"
-            with pytest.raises(UnreadablePicture, match=pattern):
-                await asyncio.wait_for(execute(scenario, {}, endpoint, endpoint), 2)
+                    async def close_upstream_with_client():
+                        await client.wait_closed()
+                        await upstream.close()
+
+                    group.create_task(close_upstream_with_client())
+                    try:
+                        async for message in upstream:
+                            frame = json.loads(message)
+                            for asset in frame.get("changed", {}).get("assets", []):
+                                battery = asset["reports"].get("battery")
+                                if battery is not None:
+                                    battery["percent"] = corrupted_percent
+                                    message = json.dumps(frame)
+                            await client.send(message)
+                    except ConnectionClosed:
+                        pass
+                    finally:
+                        await client.close()
+
+            async with serve(picture_stream, "127.0.0.1", 0) as proxy:
+                endpoint = f"http://127.0.0.1:{proxy.sockets[0].getsockname()[1]}"
+                with pytest.raises(UnreadablePicture, match=pattern):
+                    await asyncio.wait_for(execute(scenario, {}, endpoint, link), 2)
 
     asyncio.run(run())
