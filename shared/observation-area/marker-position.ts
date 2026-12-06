@@ -4,12 +4,18 @@ import { closeRing, localProjection, pointInRing, signedArea, wrapLongitude, typ
 
 type MarkerPosition = Pick<Extract<ObservationMeasurement, { type: 'point' }>, 'longitude' | 'latitude'>;
 
+// Allow for floating-point error in the local projection and its inverse.
+const EDGE_TOLERANCE_M = 1e-7;
+
 function strictlyInside([x, y]: LocalPoint, ring: readonly LocalPoint[]): boolean {
   return pointInRing(x, y, ring) && !ring.slice(1).some(([bx, by], index) => {
     const [ax, ay] = ring[index];
-    return x >= Math.min(ax, bx) && x <= Math.max(ax, bx)
-      && y >= Math.min(ay, by) && y <= Math.max(ay, by)
-      && (x - ax) * (by - ay) === (y - ay) * (bx - ax);
+    const dx = bx - ax, dy = by - ay;
+    const length = Math.hypot(dx, dy);
+    const unitX = dx / length, unitY = dy / length;
+    const offsetX = x - ax, offsetY = y - ay;
+    const alongEdge = Math.max(0, Math.min(length, offsetX * unitX + offsetY * unitY));
+    return Math.hypot(offsetX - alongEdge * unitX, offsetY - alongEdge * unitY) <= EDGE_TOLERANCE_M;
   });
 }
 
@@ -72,11 +78,11 @@ function areaMarkerPosition(corners: readonly MarkerPosition[]): MarkerPosition 
   const span = widestInteriorSpan(ring, scanY);
   if (span && strictlyInside(span, ring)) return toPosition(span);
 
-  // If the scan hit a crossing, look between vertex latitudes. Two rows in
+  // If the scan hit a crossing, look between vertex northings. Two rows in
   // each band avoid a crossing that pinches off an otherwise open span.
-  const latitudes = [...new Set(ring.map(([, latitude]) => latitude))].sort((a, b) => a - b);
-  for (let index = 1; index < latitudes.length; index++) {
-    const low = latitudes[index - 1], high = latitudes[index];
+  const northings = [...new Set(ring.map(([, northing]) => northing))].sort((a, b) => a - b);
+  for (let index = 1; index < northings.length; index++) {
+    const low = northings[index - 1], high = northings[index];
     for (const fraction of [1 / 3, 2 / 3]) {
       const point = widestInteriorSpan(ring, low + (high - low) * fraction);
       if (point && strictlyInside(point, ring)) return toPosition(point);

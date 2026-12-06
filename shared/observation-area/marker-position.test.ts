@@ -63,6 +63,13 @@ test('a concave Area keeps its marker out of the cutout', () => {
   assert.ok(latitude < 2 || longitude < 2 || longitude > 4);
 });
 
+test('a concave Area places its marker strictly inside when its centroid is on a corner', () => {
+  const { longitude, latitude } = areaMarker([[-1, 0], [2, 2], [-2, 0], [-2, -2]]);
+  const west = latitude > 0 ? 2 * latitude - 2 : -2;
+  const east = latitude > 0 ? 1.5 * latitude - 1 : latitude / 2 - 1;
+  assert.ok(longitude > west && longitude < east, `expected (${longitude}, ${latitude}) inside the Area`);
+});
+
 test('a self-crossing Area with nearly cancelling lobes still has a bounded marker', () => {
   const { longitude, latitude } = areaMarker([[-73, 42], [-72.99, 42.01], [-73, 42.01], [-72.9899999, 42]]);
   assert.ok(longitude >= -73 && longitude <= -72.9899999);
@@ -73,6 +80,15 @@ test('a symmetric self-crossing Area places its marker inside one lobe', () => {
   const { longitude, latitude } = areaMarker([[0, 0], [4, 4], [0, 4], [4, 0]]);
   assert.ok(latitude > 0 && latitude < 4);
   assert.ok(Math.abs(longitude - 2) < Math.abs(latitude - 2));
+});
+
+test('a self-crossing Area places its marker strictly inside a lobe when its centroid is at the crossing', () => {
+  const { longitude, latitude } = areaMarker([[0, 0], [3, 5], [2, 5], [1, 0]]);
+  const firstEdge = 3 * latitude / 5;
+  const secondEdge = 1 + latitude / 5;
+  assert.ok(latitude > 0 && latitude < 5);
+  assert.ok(longitude > Math.min(firstEdge, secondEdge) && longitude < Math.max(firstEdge, secondEdge),
+    `expected (${longitude}, ${latitude}) strictly inside a lobe`);
 });
 
 test('an antimeridian Area keeps its marker inside the reported corners', () => {
