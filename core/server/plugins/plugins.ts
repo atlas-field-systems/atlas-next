@@ -1,6 +1,7 @@
 import type { IssueId } from '../ids.ts';
 import type { Route } from '../http/routing.ts';
 import type { Observations } from '../observations/observations.ts';
+import { isObservation, validationErrors } from '@atlas/protocol';
 
 export function pluginRoutes(observations: Observations, issueId: IssueId) {
   const plugins = new Set<string>();
@@ -32,6 +33,7 @@ export function pluginRoutes(observations: Observations, issueId: IssueId) {
       const pluginId = identify(header);
       if (!pluginId) return reply(404, { error: 'Unknown Plugin' });
       return withJson(async payload => {
+        if (!isObservation(payload)) return reply(400, { reasons: validationErrors(isObservation) });
         const result = await observations.record({ pluginId }, payload, requireKey);
         reply(result.status, result.body);
       });

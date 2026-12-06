@@ -3,12 +3,12 @@ import type { GatewayContact, GatewayId } from './contact.ts';
 import { readRoutes, type Context, type Route } from '../http/routing.ts';
 import { versionMismatch } from '../http/version.ts';
 import type { Observations } from '../observations/observations.ts';
-import { commandAvailabilityErrors, isAssetRegistration, isCommandAvailability, validate, validationErrors,
+import { commandAvailabilityErrors, isAssetRegistration, validate, validateAssetReport, validationErrors,
   type AssetRegistration } from '@atlas/protocol';
 
 interface AssetRecord extends AssetRegistration {
   assetId: string;
-  reports: { position?: unknown; battery?: unknown; camera?: unknown; settings?: Record<string, unknown> };
+  reports: Record<string, unknown> & { settings?: Record<string, unknown> };
 }
 
 interface AssetEntry {
@@ -100,64 +100,39 @@ export class Assets {
     reply(201, { assetId });
   }
 
-  private requestSetting(assetId: string, payload: unknown, reply: Context['reply']) {
+  private requestSetting(assetId: string, body: unknown, reply: Context['reply']) {
     const entry = this.assets.get(assetId);
     if (!entry) return reply(404, {});
-    const reasons = validate('setting', payload);
-    if (reasons.length) return reply(400, { reasons });
-    const { description } = entry.asset;
-    if (!payload || typeof payload !== 'object' || !('name' in payload) || payload.name !== 'pause' ||
-        !('value' in payload) || typeof payload.value !== 'boolean' ||
-        !description.settings.includes('pause') || !description.reports.includes('setting')) {
-      return reply(400, { error: 'Unsupported Asset setting' });
+    const report = validateAssetReport(entry.asset.description, 'setting', body);
+    if ('reasons' in report) return reply(400, report);
+    if (!('kind' in report) || report.kind !== 'setting') {
+      // Setting requests explain malformed values even if the Asset cannot report the setting.
+      const reasons = validate('setting', body);
+      return reply(400, reasons.length ? { reasons } : { error: 'Unsupported Asset setting' });
     }
-    this.append({ type: 'settingRequested', assetId, payload });
-    entry.requestedPause = { name: payload.name, value: payload.value };
+    this.append({ type: 'settingRequested', assetId, payload: report.payload });
+    entry.requestedPause = report.payload;
     reply(202, {});
   }
 
-  private async report(assetId: string, gatewayId: GatewayId, kind: string, payload: unknown, reply: Context['reply'], requireKey: Context['requireKey']) {
+  private async report(assetId: string, gatewayId: GatewayId, reportKind: string, body: unknown, reply: Context['reply'], requireKey: Context['requireKey']) {
     const entry = this.assets.get(assetId);
     if (!entry) return reply(404, { error: 'Unknown Asset' });
     if (entry.gatewayId !== gatewayId) return reply(403, { error: 'Asset belongs to another gateway' });
     const { asset } = entry;
-    // Every Asset's gateway reports its contact, so contact needs no declaration (D20).
-    if (kind === 'contact') {
-      const reasons = validate('contact', payload);
-      if (reasons.length || !payload || typeof payload !== 'object' || !('inContact' in payload) ||
-          typeof payload.inContact !== 'boolean') return reply(400, { reasons });
-      this.append({ type: 'report', assetId, kind, payload });
-      entry.reportedContact = payload.inContact;
-      return reply(201, {});
-    }
-    if (kind === 'commandAvailability') {
-      if (!isCommandAvailability(payload)) return reply(400, { reasons: validationErrors(isCommandAvailability) });
-      const reasons = commandAvailabilityErrors(asset.description, payload);
-      if (reasons.length) return reply(400, { reasons });
-      this.append({ type: 'report', assetId, kind, payload });
-      asset.availableCommands = payload.availableCommands;
-      return reply(201, {});
-    }
-    if (!asset.description.reports.includes(kind) || (kind !== 'setting' && kind !== 'position' && kind !== 'battery' && kind !== 'observation' && kind !== 'camera')) {
-      return reply(400, { error: 'Unsupported report kind' });
-    }
+    const report = validateAssetReport(asset.description, reportKind, body);
+    if (!('kind' in report)) return reply(400, report);
+    const { kind, payload } = report;
     if (kind === 'observation') {
       const result = await this.observations.record({ assetId }, payload, requireKey);
       return reply(result.status, result.body);
     }
-    const reasons = validate(kind, payload);
-    if (reasons.length) return reply(400, { reasons });
-    const event = { type: 'report', assetId, kind, payload };
-    if (kind === 'setting') {
-      if (!payload || typeof payload !== 'object' || !('name' in payload) || typeof payload.name !== 'string' ||
-          !asset.description.settings.includes(payload.name) || !('value' in payload)) {
-        return reply(400, { error: 'Undeclared Asset setting' });
-      }
-      this.append(event);
-      asset.reports.settings = { ...asset.reports.settings, [payload.name]: payload.value };
-    } else {
-      this.append(event);
-      asset.reports[kind] = payload;
+    this.append({ type: 'report', assetId, kind, payload });
+    switch (kind) {
+      case 'contact': entry.reportedContact = payload.inContact; break;
+      case 'commandAvailability': asset.availableCommands = payload.availableCommands; break;
+      case 'setting': asset.reports.settings = { ...asset.reports.settings, [payload.name]: payload.value }; break;
+      default: asset.reports[kind] = payload;
     }
     reply(201, {});
   }

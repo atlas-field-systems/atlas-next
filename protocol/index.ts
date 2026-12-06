@@ -77,20 +77,70 @@ export type CameraReport = { bearing: number; elevation: number; fovX: number; f
 export const isCameraReport = ajv.compile<CameraReport>(camera);
 
 export const commandOrder = Object.freeze(command.definitions.name.enum);
+export const reportKinds = Object.freeze(assetDescription.properties.reports.items.enum);
 export type AssetDescription = { type: string; commands: string[]; reports: string[]; settings: string[] };
 export type CommandAvailability = { availableCommands: string[] };
 export type AssetRegistration = { description: AssetDescription } & CommandAvailability;
 const isAssetDescription = ajv.compile<AssetDescription>(assetDescription);
 export const isCommandAvailability = ajv.compile<CommandAvailability>(commandAvailability);
 export const isAssetRegistration = ajv.compile<AssetRegistration>(registration);
+const isContact = ajv.compile<{ inContact: boolean }>(contact);
+type Setting = { name: 'pause'; value: boolean };
+const isSetting = ajv.compile<Setting>(setting);
 
 export function commandAvailabilityErrors(description: AssetDescription, { availableCommands }: CommandAvailability): string[] {
   return availableCommands.filter(name => !description.commands.includes(name))
     .map(name => `Available Command ${name} is not in the Asset description`);
 }
 
-const validators = {
+const valueReportValidators = {
+  battery: ajv.compile(battery),
   camera: isCameraReport,
+  position: ajv.compile(position),
+};
+
+type ValueReportKind = keyof typeof valueReportValidators;
+type AssetReportCheck =
+  | { kind: ValueReportKind; payload: unknown }
+  | { kind: 'contact'; payload: { inContact: boolean } }
+  | { kind: 'commandAvailability'; payload: CommandAvailability }
+  | { kind: 'observation'; payload: ObservationIndexFields }
+  | { kind: 'setting'; payload: Setting }
+  | { error: string }
+  | { reasons: string[] };
+
+function isValueReportKind(kind: string): kind is ValueReportKind {
+  return Object.hasOwn(valueReportValidators, kind);
+}
+
+export function validateAssetReport(description: AssetDescription, kind: string, payload: unknown): AssetReportCheck {
+  // The gateway reports contact for every Asset (D20).
+  if (kind === 'contact') {
+    return isContact(payload) ? { kind, payload } : { reasons: validationErrors(isContact) };
+  }
+  if (kind === 'commandAvailability') {
+    if (!isCommandAvailability(payload)) return { reasons: validationErrors(isCommandAvailability) };
+    const reasons = commandAvailabilityErrors(description, payload);
+    return reasons.length ? { reasons } : { kind, payload };
+  }
+  if (!reportKinds.includes(kind) || !description.reports.includes(kind)) return { error: 'Unsupported report kind' };
+  if (kind === 'observation') {
+    return isObservation(payload) ? { kind, payload } : { reasons: validationErrors(isObservation) };
+  }
+  if (kind === 'setting') {
+    if (!isSetting(payload)) return { reasons: validationErrors(isSetting) };
+    if (!description.settings.includes(payload.name)) return { error: 'Undeclared Asset setting' };
+    return { kind, payload };
+  }
+  if (isValueReportKind(kind)) {
+    const check = valueReportValidators[kind];
+    return check(payload) ? { kind, payload } : { reasons: validationErrors(check) };
+  }
+  return { error: 'Unsupported report kind' };
+}
+
+const validators = {
+  ...valueReportValidators,
   openRun: ajv.compile(openRun),
   observation: isObservation,
   observationArea: isObservationAreaSchema,
@@ -102,10 +152,8 @@ const validators = {
   setOperatingAreaRequest: ajv.compile(setOperatingAreaRequest),
   operatingAreaResponse: ajv.compile(operatingAreaResponse),
   adminOperatingAreaResponse: ajv.compile(adminOperatingAreaResponse),
-  setting: ajv.compile(setting),
-  contact: ajv.compile(contact),
-  battery: ajv.compile(battery),
-  position: ajv.compile(position),
+  setting: isSetting,
+  contact: isContact,
   command: ajv.compile(command),
   assetDescription: isAssetDescription,
   commandAvailability: isCommandAvailability,
