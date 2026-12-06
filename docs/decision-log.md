@@ -372,6 +372,7 @@ hold the durable results; this log points to them.
 | D362 | 2026-12-05 | Is the built WebAssembly file committed, or built on every machine? | (Owner) Committed, built with a pinned Rust version. CI rebuilds it and fails if it differs. Running checks or installing the codec never needs Rust | ADR-0028, #155 |
 | D363 | 2026-12-05 | Does the neural work limit (D352) rise after the Rust rewrite (Q265)? | (Owner) Yes, from 64 to 76 tokens once the Pi check (#151) confirms the latency is acceptable. Until then it stays 64. On x86 in Rust the 76-token tail note takes about 3.7 s to encode or decode, and its frame drops from 99 B to 74 B, one packet fewer | #151, #155 |
 | D364 | 2026-12-05 | Does model loading (D351) change with the Rust engine (Q266)? | (Owner) No. Keep `loadNeuralCodec(directory)`, loaded once per process. The package ships the WebAssembly module and callers choose the verified model directory. Loading took about 3 s on x86, down from 15 s | #155 |
+| D365 | 2026-12-06 | Does the #139 text profile need the Pi and captured-traffic check (#151, D330) before adoption? | (Owner) No. Adopt the profile as is without the check, and raise the neural work limit to 76 tokens now (refines D363). Largest corpus record 74 B, two packets at +14 B. The 76-token note takes about 3.7 s to encode on x86 in Rust, slower on a Pi | #139, #151 |
 
 ## Open questions
 

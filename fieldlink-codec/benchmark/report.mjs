@@ -1,9 +1,7 @@
 import assert from 'node:assert/strict';
-import { parseArgs } from 'node:util';
 import { encode, loadNeuralCodec, neuralThreshold } from '@atlas/fieldlink-codec';
 import { records, expectedRecords, literalSizes, modelDirectory, skipModel } from './fixtures.mjs';
 
-const { values } = parseArgs({ options: { 'all-tail-notes': { type: 'boolean' } } });
 const sizes = records.map(record => encode(record).length);
 const notes = records.map(({ kind, payload }, i) => ({
   text: kind === 'observation' ? payload.description : payload.reason,
@@ -32,9 +30,8 @@ function summarize(tier, lengths) {
 }
 const summary = [...summarize('literal', literalSizes), ...summarize('static', sizes)];
 if (!skipModel) {
-  const allTailNotes = values['all-tail-notes'];
-  const codec = loadNeuralCodec(modelDirectory, allTailNotes ? { maxEncodeTokens: Number.MAX_SAFE_INTEGER } : {});
-  console.log(allTailNotes ? 'Work limit raised to cover all tail notes.' : 'Default work limit (64 tokens).');
+  const codec = loadNeuralCodec(modelDirectory);
+  console.log('Default work limit (76 tokens).');
   const tail = [];
   const all = records.map((record, i) => {
     const crossings = codec.neuralThresholdCrossings;
