@@ -74,6 +74,14 @@ input:focus-visible {
 .shell.panel-open {
   grid-template-columns: 50px 296px minmax(0, 1fr);
 }
+.shell:has(> .notice) { grid-template-rows: 42px auto minmax(0, 1fr); }
+.notice {
+  grid-column: 1 / -1;
+  padding: 5px 16px;
+  border-bottom: 1px solid var(--trim);
+}
+.notice button { padding: 2px 0; text-decoration: underline; }
+.picture-stale { filter: grayscale(1); }
 header,
 .panel-head {
   display: flex;
@@ -238,6 +246,9 @@ small {
   padding: 3px 0;
   color: var(--quiet);
 }
+aside > .back-button { margin: 8px 12px 0; }
+.unreadable-item { margin: 8px; overflow-wrap: anywhere; }
+.unreadable-item button { color: inherit; text-align: left; text-decoration: underline; }
 .detail-symbol {
   display: block;
   width: 34px;

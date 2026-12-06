@@ -5,7 +5,7 @@ import { geoLabel, type GeoFeature, type GeoGeometry, saveGeometry } from './geo
 
 export type { GeoFeature, GeoGeometry, GeoKind } from './geo-features';
 
-export type GeoProperties = { name?: string; kind?: 'geo' | 'asset' | 'observation' };
+export type GeoProperties = { name?: string; kind?: 'geo' | 'asset' | 'observation'; unreadable?: string };
 
 export type GeoTool = 'point' | 'area' | Exclude<DrawingTool, 'polygon'>;
 export type GeoEditorState = {
@@ -28,7 +28,7 @@ export interface GeoEditor {
   redo: () => void;
   getState: () => GeoEditorState;
   subscribe: (listener: () => void) => () => boolean;
-  sync: (features: readonly GeoFeature[]) => void;
+  sync: (features: readonly GeoFeature[], unreadable: ReadonlyMap<string, string>) => void;
   destroy: () => void;
 }
 
@@ -96,6 +96,8 @@ export function createGeoEditor(
   let pointRelease: (() => void) | undefined;
   let pointRequest: AbortController | undefined;
   let latest: readonly GeoFeature[] = [];
+  let latestWarnings: ReadonlyMap<string, string> = new Map();
+  let appliedWarnings = latestWarnings;
   let applied = new Map<string, GeoFeature>();
   let tempId: string | undefined;
   let submitting = false;
@@ -132,21 +134,25 @@ export function createGeoEditor(
     }
   });
 
-  function sync(features: readonly GeoFeature[]) {
+  function sync(features: readonly GeoFeature[], warnings: ReadonlyMap<string, string>) {
     latest = features;
+    latestWarnings = warnings;
     if (submitting || drawing.getState().phase === 'pending' || disposed) return;
     const next = new Map(features.map(row => [row.featureId, row]));
-    const changed = features.filter(row => applied.get(row.featureId) !== row);
+    const changed = features.filter(row =>
+      applied.get(row.featureId) !== row || appliedWarnings.get(row.featureId) !== warnings.get(row.featureId));
     const removed = [...applied.keys()].filter(id => !next.has(id));
     applied = next;
+    appliedWarnings = warnings;
     const ordinary: MapFeature<GeoProperties>[] = [];
     for (const row of changed) {
       const name = geoLabel(row);
+      const unreadable = warnings.get(row.featureId);
       const feature: MapFeature<GeoProperties> = {
         type: 'Feature', id: row.featureId, geometry: mapGeometry(row.geometry),
-        properties: { kind: 'geo', name }
+        properties: { kind: 'geo', name, unreadable }
       };
-      const drawing = dateLineDrawing(row.geometry, name);
+      const drawing = dateLineDrawing(row.geometry, unreadable ? name + ' · ' + unreadable : name);
       if (drawing) {
         try {
           viewport.upsert([{ ...feature, drawing }]);
@@ -192,7 +198,7 @@ export function createGeoEditor(
       queueMicrotask(() => {
         if (disposed) return;
         if (temporary && viewport.getFeature(temporary)) viewport.remove([temporary]);
-        sync(latest);
+        sync(latest, latestWarnings);
       });
     }
   });

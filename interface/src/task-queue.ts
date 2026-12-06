@@ -35,7 +35,7 @@ function projectQueues(tasks: readonly TaskRow[], queues: readonly TaskQueue[]) 
     const order = [...(running.get(core.assetId) ?? [])];
     for (const id of core.wanted) {
       const row = byId.get(id);
-      if (row) order.push(row);
+      if (row && row.task.state !== 'running') order.push(row);
     }
     byAsset.set(core.assetId, { core, order });
     routes[core.assetId] = order.flatMap(({ task, requests }, index) =>
@@ -59,7 +59,8 @@ async function write(path: string, method: 'POST' | 'PUT', body: unknown) {
   }
 }
 
-export function useTaskQueue(tasks: readonly TaskRow[], queues: readonly TaskQueue[], connected: boolean) {
+export function useTaskQueue(tasks: readonly TaskRow[], queues: readonly TaskQueue[], connected: boolean,
+  unreadable: { tasks: ReadonlyMap<string, string>; taskQueues: ReadonlyMap<string, string> }) {
   const projection = useMemo(() => projectQueues(tasks, queues), [tasks, queues]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -75,7 +76,7 @@ export function useTaskQueue(tasks: readonly TaskRow[], queues: readonly TaskQue
       .finally(() => { if (--count.current === 0) setBusy(false); });
   }
   const controls = {
-    ...projection, busy, connected,
+    ...projection, busy, connected, unreadable,
     place(asset: Asset, point: Target) {
       const air = asset.description.type === 'fixed-wing' || asset.description.type === 'quadcopter';
       send('/tasks', 'POST', { assetId: asset.assetId,

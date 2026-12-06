@@ -1,4 +1,4 @@
-import type { Asset } from './picture';
+import type { DisplayAsset } from './picture';
 import type { NonPositionCommand, TaskControls } from './task-queue';
 import './asset-controls.css';
 
@@ -8,12 +8,13 @@ function isNonPositionCommand(value: string): value is NonPositionCommand {
   return value === 'return-home' || value === 'takeoff' || value === 'land';
 }
 
-export function AssetControls({ asset, controls }: { asset: Asset; controls: TaskControls }) {
-  const commands = asset.description.commands.filter(isNonPositionCommand);
+export function AssetControls({ asset, controls }: { asset: DisplayAsset; controls: TaskControls }) {
+  const { description } = asset;
+  if (!description) return null;
+  const commands = description.commands.filter(isNonPositionCommand);
   const requested = asset.requestedSettings?.find(setting => setting.name === 'pause');
   const reportedPause = asset.reports.settings?.pause;
-  const supportsPause = asset.description.settings?.includes('pause') &&
-    asset.description.reports?.includes('setting');
+  const supportsPause = description.settings?.includes('pause') && description.reports?.includes('setting');
   const paused = requested?.value ?? (reportedPause === true);
   const awaitingPause = requested?.awaitingAsset === true;
   const disabled = !controls.connected || asset.inContact !== true || controls.busy ||
