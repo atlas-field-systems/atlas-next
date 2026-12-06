@@ -1,9 +1,14 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { emailProblems } from './check-commit-emails.mjs';
 
 const address = (name, domain) => name + '@' + domain;
-const noreply = address('183743141+the-Drunken-coder', 'users.noreply.github.com');
+const noreply = address('1+example', 'users.noreply.github.com');
 const githubNoreply = address('noreply', 'github.com');
 const personal = address('owner', 'mail.test');
 const row = (sha, author, committer) => sha + '\t' + author + '\t' + committer + '\n';
@@ -21,4 +26,23 @@ test('names the commit and role for any other address', () => {
 
 test('rejects lookalike noreply domains', () => {
   assert.equal(emailProblems(row('a1b2c3d4', noreply + '.evil.test', githubNoreply + '.evil.test')).length, 2);
+});
+
+test('checks only the pushed head when the push range has no known base', t => {
+  const repo = mkdtempSync(join(tmpdir(), 'commit-emails-'));
+  t.after(() => rmSync(repo, { recursive: true, force: true }));
+  const git = (email, ...args) => spawnSync('git', args, {
+    cwd: repo, encoding: 'utf8',
+    env: { ...process.env, GIT_AUTHOR_NAME: 'a', GIT_COMMITTER_NAME: 'a', GIT_AUTHOR_EMAIL: email, GIT_COMMITTER_EMAIL: email },
+  });
+  git(noreply, 'init', '-q');
+  git(personal, 'commit', '-q', '--allow-empty', '-m', 'older commit outside the push');
+  git(noreply, 'commit', '-q', '--allow-empty', '-m', 'pushed head');
+  const head = git(noreply, 'rev-parse', 'HEAD').stdout.trim();
+  const script = fileURLToPath(new URL('./check-commit-emails.mjs', import.meta.url));
+  for (const base of ['0'.repeat(40), 'f'.repeat(40)]) {
+    const run = spawnSync(process.execPath, [script, base + '..' + head], { cwd: repo, encoding: 'utf8' });
+    assert.equal(run.status, 0, run.stderr);
+    assert.match(run.stderr, /is not in this clone; checking only/);
+  }
 });
