@@ -15,6 +15,7 @@ import { AssetList } from './AssetList';
 import { commandNames, type Task } from './task-picture';
 import { TaskQueuePanel } from './TaskQueuePanel';
 import { OperatingAreaPanel, useOperatingArea } from './OperatingArea';
+import { Notice } from './Notice';
 
 const navigation = [
   ['list', 'Assets', 'M3 7h18v10H3z M7 12h10'],
@@ -25,7 +26,7 @@ const navigation = [
   ['admin', 'Admin', 'M12 3l8 3v5c0 4.5-3 7.5-8 10-5-2.5-8-5.5-8-10V6z M8.5 12l2.5 2.5 4.5-5']
 ] as const;
 
-type Panel = typeof navigation[number][0] | 'details';
+type Panel = typeof navigation[number][0] | 'details' | 'unreadable';
 
 function contact(asset: Asset) {
   if (asset.inContact === null) return { label: 'Contact unknown', tone: '' };
@@ -40,7 +41,8 @@ function AssetDetails({
   failure,
   coordinateFormat,
   waypoints,
-  heightUnavailable
+  heightUnavailable,
+  unreadable
 }: {
   asset: Asset;
   onBack: () => void;
@@ -50,6 +52,7 @@ function AssetDetails({
   coordinateFormat: MapPreferences['coordinateFormat'];
   waypoints: TaskControls;
   heightUnavailable: boolean;
+  unreadable?: string;
 }) {
   const { position, battery, camera } = asset.reports;
   const link = contact(asset);
@@ -61,6 +64,7 @@ function AssetDetails({
       <img className="detail-symbol" src={assetSymbolUrl(asset.description.type)} alt="" />
       <h2>{assetName(asset)}</h2>
       <p className={link.tone}>{link.label}</p>
+      {unreadable && <p className="warning">{unreadable}</p>}
       {failure && <p className="warning">{commandNames[failure.command.name]} failed · {failure.reason}</p>}
       <dl>
         <dt>Battery</dt>
@@ -100,7 +104,7 @@ export default function App({ isAdmin, onSignOut }: { isAdmin: boolean; onSignOu
   const { preferences, update } = useMapPreferences();
   const basemap = useMemo(() => ({ kind: preferences.basemap, customTileUrl: preferences.customTileUrl }),
     [preferences.basemap, preferences.customTileUrl]);
-  const { assets, observations, geoFeatures, tasks, taskQueues, status, error } = usePicture();
+  const { assets, observations, geoFeatures, tasks, taskQueues, status, error, unreadableAssets, unreadableMessage } = usePicture();
   const taskQueue = useTaskQueue(tasks, taskQueues, status === 'connected');
   // The map owns the selected aircraft's status; Asset details repeats its warning next to the telemetry.
   const [aircraftStatus, setAircraftStatus] = useState<AircraftStatus>();
@@ -124,6 +128,8 @@ export default function App({ isAdmin, onSignOut }: { isAdmin: boolean; onSignOu
   }
   if (selection?.kind === 'asset' && !selected && status === 'connected') setSelection(null);
   const [panel, setPanel] = useState<Panel | null>('list');
+  const affectedAssets = useMemo(() => assets.filter(asset => unreadableAssets.has(asset.assetId)), [assets, unreadableAssets]);
+  if (panel === 'unreadable' && !affectedAssets.length) setPanel('list');
   const area = useOperatingArea(isAdmin && panel === 'admin', preferences.showOperatingArea);
   const [hiddenTypes, setHiddenTypes] = useState<ReadonlySet<ObservationType>>(new Set());
   function toggleObservation(type: ObservationType) {
@@ -146,7 +152,7 @@ export default function App({ isAdmin, onSignOut }: { isAdmin: boolean; onSignOu
     select('geo', id);
     if (id) setPanel('geo');
   }
-  const activeMenu = panel === 'details' ? 'list' : panel;
+  const activeMenu = panel === 'details' || panel === 'unreadable' ? 'list' : panel;
   const panelTitle = navigation.find(([key]) => key === activeMenu)?.[1];
   const visibleObservations = useMemo(() => observations.filter(row => !hiddenTypes.has(row.payload.measurement.type) ||
             (selectedId && row.assetId === selectedId) ||
@@ -165,7 +171,7 @@ export default function App({ isAdmin, onSignOut }: { isAdmin: boolean; onSignOu
     }
     return result;
   }, [tasks]);
-  const attentionIds = useMemo(() => new Set(failed.keys()), [failed]);
+  const attentionIds = useMemo(() => new Set([...failed.keys(), ...unreadableAssets.keys()]), [failed, unreadableAssets]);
   function inspect(id: string) {
     select('asset', id);
     setPanel('details');
@@ -187,6 +193,12 @@ export default function App({ isAdmin, onSignOut }: { isAdmin: boolean; onSignOu
               : 'Reconnecting to Core'}
         </span>
       </header>
+      {(unreadableMessage || affectedAssets.length > 0) && <Notice>
+        {unreadableMessage && <p>Picture stream message unreadable</p>}
+        {affectedAssets.length > 0 && <button onClick={() => setPanel('unreadable')}>
+          {affectedAssets.length === 1 ? '1 item has' : affectedAssets.length + ' items have'} unreadable data
+        </button>}
+      </Notice>}
       <nav aria-label="Map navigation">
         {navigation.filter(([key]) => key !== 'admin' || isAdmin).map(([key, label, path]) => (
           <button
@@ -232,11 +244,13 @@ export default function App({ isAdmin, onSignOut }: { isAdmin: boolean; onSignOu
             <AssetDetails waypoints={taskQueue.controls} asset={selected} coordinateFormat={preferences.coordinateFormat}
               cameraRange={cameraRange} onCameraRange={setCameraRange}
               failure={failed.get(selected.assetId)} onBack={() => setPanel('list')}
-              heightUnavailable={aircraftStatus === 'height-unavailable'} />
+              heightUnavailable={aircraftStatus === 'height-unavailable'} unreadable={unreadableAssets.get(selected.assetId)} />
           )}
-          {(panel === 'list' || (panel === 'details' && !selected)) && (
-            <AssetList coordinateFormat={preferences.coordinateFormat} assets={assets} visible={visible}
-              controls={taskQueue.controls} failed={failed} selectedId={selectedId} inspect={inspect}
+          {panel === 'unreadable' && <button className="back-button" onClick={() => setPanel('list')}>‹ &nbsp; All Assets</button>}
+          {(panel === 'list' || panel === 'unreadable' || (panel === 'details' && !selected)) && (
+            <AssetList key={panel} coordinateFormat={preferences.coordinateFormat} visible={visible}
+              assets={panel === 'unreadable' ? affectedAssets : assets}
+              controls={taskQueue.controls} failed={failed} unreadable={unreadableAssets} selectedId={selectedId} inspect={inspect}
               center={id => map.current?.centerOnAsset(id)} select={selectAsset} />
           )}
         </aside>
