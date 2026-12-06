@@ -35,7 +35,7 @@ function projectQueues(tasks: readonly TaskRow[], queues: readonly TaskQueue[]) 
     const order = [...(running.get(core.assetId) ?? [])];
     for (const id of core.wanted) {
       const row = byId.get(id);
-      if (row && row.task.state !== 'running') order.push(row);
+      if (row?.task.state === 'pending' || row?.task.state === 'queued') order.push(row);
     }
     byAsset.set(core.assetId, { core, order });
     routes[core.assetId] = order.flatMap(({ task, requests }, index) =>

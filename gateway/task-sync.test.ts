@@ -92,15 +92,18 @@ test('unreadable Picture data holds only the affected Asset’s orders and setti
 
   const newTask = { ...task, taskId: 'T3' };
   await send({ type: 'pictureChange', changed: {
-    taskQueues: [queue('A1', 'T3')], tasks: [{ task: { ...newTask, assetId: null }, requests: {} }]
+    assets: [asset('A2', true)], taskQueues: [queue('A1', 'T3')],
+    tasks: [{ task: { ...newTask, assetId: 'A2', command: false }, requests: {} }]
   }, removed: {} }, 'diagnostic');
   assert.equal(first.length, 2);
-  assert.match(diagnostic.mock.calls.map(call => call.arguments.join(' ')).join('\n'), /unreadable.*\bA1\b.*\bT3\b/i);
+  assert.deepEqual(second.at(-1)?.settings, [{ name: 'pause', value: true }]);
+  assert.match(diagnostic.mock.calls.at(-1)?.arguments[0] ?? '', /unreadable.*\bA1\b.*\bT3\b/i);
 
   await send({ type: 'pictureChange', changed: {
-    taskQueues: [queue('A1')], assets: [asset('A1', false), asset('A2', true)]
+    taskQueues: [queue('A1')], assets: [asset('A1', false), asset('A2', false)]
   }, removed: {} }, 'A2');
   assert.equal(first.length, 2);
+  assert.deepEqual(diagnostic.mock.calls.map(call => call.arguments[0].match(/Asset (\w+)/)?.[1]), ['A1', 'A1']);
 
   await send({ type: 'pictureChange', changed: {
     taskQueues: [queue('A1', 'T3')], tasks: [{ task: newTask, requests: {} }]

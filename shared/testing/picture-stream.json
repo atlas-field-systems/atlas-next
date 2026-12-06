@@ -21,9 +21,45 @@
     }
   },
   {
+    "message": {"type":"pictureChange","removed":{},"changed":{
+      "taskQueues": [{"assetId":"A1","queue":["garbled"],"wanted":["T1"],"awaitingAsset":true,"stale":false}]
+    }},
+    "unreadable": ["queue"]
+  },
+  {
+    "message": {"type":"pictureChange","removed":{},"changed":{
+      "taskQueues": [{"assetId":"A1","queue":[],"wanted":["T1","T1"],"awaitingAsset":true,"stale":false}]
+    }},
+    "unreadable": ["wanted"]
+  },
+  {
+    "message": {"type":"pictureChange","removed":{},"changed":{
+      "taskQueues": [{"assetId":"A1","queue":["T1","T1"],"wanted":["T1"],"awaitingAsset":true,"stale":false}]
+    }},
+    "unreadable": ["queue"]
+  },
+  {
+    "message": {"type":"pictureChange","removed":{},"changed":{
+      "taskQueues": [{"assetId":"A1","queue":[],"wanted":["garbled"],"awaitingAsset":true,"stale":false}]
+    }},
+    "unreadable": ["wanted"]
+  },
+  {
     "message": {
       "type": "pictureChange",
       "changed": {
+        "tasks": [{"task":{"taskId":"T1","assetId":"A2","command":{"name":"move-to","latitude":51,"longitude":1},"state":"pending"},"requests":{}}],
+        "taskQueues": [{"assetId":"A1","queue":[],"wanted":["T1"],"awaitingAsset":true,"stale":false}]
+      },
+      "removed": {}
+    },
+    "unreadable": ["task"]
+  },
+  {
+    "message": {
+      "type": "pictureChange",
+      "changed": {
+        "tasks": [{"task":{"taskId":"T1","assetId":"A1","command":{"name":"move-to","latitude":51,"longitude":1},"state":"pending"},"requests":{}}],
         "assets": [{"assetId":"A1","description":{"type":"rover","commands":["move-to"],"reports":["position","battery","observation","setting"],"settings":["pause"]},"availableCommands":["move-to"],"reports":{"position":{"latitude":51,"longitude":1,"altitude":2,"heading":3},"battery":{"percent":41}},"gatewayId":"87d7d058-fa4b-40c9-a4ca-bb28531f7840","inContact":true,"requestedSettings":[]}]
       },
       "removed": {}
