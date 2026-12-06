@@ -31,6 +31,7 @@ type Status = 'connecting' | 'connected' | 'reconnecting' | 'error';
 type PictureState = Pick<Picture, 'assets' | 'observations' | 'geoFeatures' | 'tasks' | 'taskQueues'> & {
   status: Status;
   error?: string;
+  lastUpdatedAt?: number;
   unreadableAssets: ReadonlyMap<string, string>;
   unreadableMessage: boolean;
 };
@@ -97,7 +98,7 @@ export function usePicture(): PictureState {
               part.replace(/^reports\./, '').replace(/[A-Z]/g, letter => ' ' + letter.toLowerCase()) + ' unreadable'
             ).join(' · '));
           }
-          setState({ status: 'connected', assets, observations, geoFeatures, tasks, taskQueues,
+          setState({ status: 'connected', lastUpdatedAt: Date.now(), assets, observations, geoFeatures, tasks, taskQueues,
             unreadableAssets, unreadableMessage: false });
         };
         stream.onclose = () => reconnect();
