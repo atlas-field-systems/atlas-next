@@ -8,24 +8,24 @@ const ring = [[10, 30], [11, 30], [11, 31], [10, 30]];
 const polygon = { type: 'Polygon', coordinates: [ring] };
 const multiPolygon = { type: 'MultiPolygon', coordinates: [[ring], [ring.map(([x, y]) => [x + 2, y])]] };
 const row = { observationId: 'observation-1', assetId: 'sensor', payload: pointObservation };
-let vite, observationRows, groundAreaFeature, bearingGuide, observationFeature;
+let vite, observationHistoryRows, groundAreaFeature, bearingGuide, observationFeature;
 before(async () => {
   vite = await createServer({ configFile: false, server: { middlewareMode: true, ws: false } });
-  ({ observationRows } = await vite.ssrLoadModule('/interface/src/picture.ts'));
+  ({ observationHistoryRows } = await vite.ssrLoadModule('/interface/src/Observations.tsx'));
   ({ groundAreaFeature, bearingGuide } = await vite.ssrLoadModule('/interface/src/ObservationShapes.tsx'));
   ({ observationFeature } = await vite.ssrLoadModule('/interface/src/observation-markers.ts'));
 });
 after(() => vite?.close());
 
-test('Picture accepts either ground-area shape and an omitted area', () => {
+test('Observation history accepts either ground-area shape and an omitted area', () => {
   const rows = [row, { ...row, area: polygon }, { ...row, area: multiPolygon }];
-  assert.deepEqual(observationRows(rows), rows);
+  assert.deepEqual(observationHistoryRows(rows), rows);
 });
 
-test('Picture rejects invalid ground areas', () => {
+test('Observation history rejects invalid ground areas', () => {
   const openRing = [[10, 30], [11, 30], [11, 31], [10, 31]];
   for (const area of [null, { type: 'LineString', coordinates: ring }, { type: 'Polygon', coordinates: [] }, { type: 'Polygon', coordinates: [openRing] }]) {
-    assert.throws(() => observationRows([{ ...row, area }]), /Invalid Observation in Picture/);
+    assert.throws(() => observationHistoryRows([{ ...row, area }]), /Invalid Observation in history/);
   }
 });
 

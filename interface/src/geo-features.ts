@@ -1,25 +1,13 @@
-import { validate } from '../../protocol/index';
+import type { Picture } from '../../shared/picture-replica';
 import { coreFetch } from './auth';
 
-export type GeoKind = 'point' | 'line' | 'area';
-export type GeoGeometry = {
-  kind: GeoKind;
-  vertices: { longitude: number; latitude: number }[];
-  name?: string;
-};
-export type GeoFeature = { featureId: string; geometry: GeoGeometry };
+export type GeoFeature = Picture['geoFeatures'][number];
+export type GeoGeometry = GeoFeature['geometry'];
+export type GeoKind = GeoGeometry['kind'];
 
 export function geoLabel(feature: GeoFeature) {
   const { name, kind } = feature.geometry;
   return name ?? kind[0].toUpperCase() + kind.slice(1) + ' ' + feature.featureId.slice(0, 8);
-}
-
-export function geoRows(value: unknown): GeoFeature[] {
-  if (!Array.isArray(value) || !value.every((row: unknown): row is GeoFeature => {
-    return row !== null && typeof row === 'object' && 'geometry' in row &&
-      row.geometry !== null && validate('geoFeature', row).length === 0;
-  })) throw new Error('Invalid Geo feature in Picture');
-  return value;
 }
 
 export async function saveGeometry(id: string | null, geometry: GeoGeometry | null, signal: AbortSignal): Promise<string> {
