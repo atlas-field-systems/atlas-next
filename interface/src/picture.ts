@@ -5,10 +5,12 @@ import { coreFetch, redirectToLogin } from './auth';
 
 export type Asset = Picture['assets'][number];
 export type AssetType = Asset['description']['type'];
+export type DisplayAsset = Pick<Asset, 'assetId' | 'reports'> &
+  Partial<Pick<Asset, 'description' | 'inContact' | 'requestedSettings'>>;
 export type Observation = Picture['observations'][number];
 
-export function assetName(asset: Asset) {
-  const type = asset.description.type.replace('-', ' ');
+export function assetName(asset: DisplayAsset) {
+  const type = asset.description?.type.replace('-', ' ') ?? 'Asset';
   return type[0].toUpperCase() + type.slice(1) + ' ' + asset.assetId;
 }
 
@@ -114,6 +116,14 @@ export function usePicture() {
   }, []);
   const observations = useMemo(() =>
     state.observations.toSorted((a, b) => b.payload.observedAt.localeCompare(a.payload.observedAt)), [state.observations]);
+  const displayAssets = useMemo((): DisplayAsset[] => {
+    const completeIds = new Set(state.assets.map(asset => asset.assetId));
+    const partialAssets = state.unreadable.flatMap(issue => {
+      if (issue.collection !== 'assets' || issue.id === undefined || completeIds.has(issue.id)) return [];
+      return [{ ...issue.record, assetId: issue.id, reports: issue.record.reports ?? {} }];
+    });
+    return [...state.assets, ...partialAssets];
+  }, [state.assets, state.unreadable]);
   const unreadableById = useMemo(() => {
     const warnings = { assets: new Map<string, string>(), tasks: new Map<string, string>(),
       taskQueues: new Map<string, string>(), observations: new Map<string, string>(), geoFeatures: new Map<string, string>() };
@@ -126,5 +136,5 @@ export function usePicture() {
     }
     return warnings;
   }, [state.unreadable]);
-  return { ...state, observations, unreadableById };
+  return { ...state, displayAssets, observations, unreadableById };
 }

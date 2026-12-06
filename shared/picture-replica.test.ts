@@ -79,6 +79,21 @@ test('an unreadable Task names its Asset and stays reported until it is removed'
   });
 });
 
+test('a known Task keeps its last good owner when an update changes its Asset', () => {
+  const replica = createPictureReplica();
+  const task = { taskId: 'T1', assetId: 'A1', state: 'queued', command: { name: 'return-home' } };
+  const original = { ...picture, tasks: [{ task, requests: {} }] };
+  replica.apply({ type: 'picture', ...original });
+
+  for (const assetId of [null, 'garbled', 'A2']) {
+    const result = replica.apply({ type: 'pictureChange', removed: {},
+      changed: { tasks: [{ task: { ...task, state: 'running', assetId }, requests: {} }] } });
+    assert.equal(result.kind, 'applied');
+    assert.deepEqual(result.picture, original);
+    assert.deepEqual(result.unreadable.map(issue => issue.assetId), ['A1']);
+  }
+});
+
 test('a malformed Picture message leaves the last good values intact and requires a fresh snapshot', () => {
   const replica = createPictureReplica();
   const change = { type: 'pictureChange', changed: { assets: [{ ...asset, reports: {} }] }, removed: {} };
@@ -98,11 +113,13 @@ test('a malformed Picture message leaves the last good values intact and require
 
 test('recorded Core messages rebuild each matching /picture response', () => {
   const replica = createPictureReplica();
-  // The final entry changes one report in a real message to test unreadable data.
+  let expected;
   for (const { message, picture, unreadable } of answerKey) {
+    // Entries that omit a picture leave the previous answer intact.
+    expected = picture ?? expected;
     const result = replica.apply(message);
     assert.equal(result.kind, 'applied');
-    assert.deepEqual(result.picture, picture);
+    assert.deepEqual(result.picture, expected);
     assert.deepEqual(result.unreadable.flatMap(issue => issue.parts), unreadable ?? []);
   }
 });
@@ -110,7 +127,7 @@ test('recorded Core messages rebuild each matching /picture response', () => {
 test('Core change detection and the replica agree on a sequence of Pictures without a socket', () => {
   const changes = pictureChanges();
   const replica = createPictureReplica();
-  const [first, ...rest] = answerKey.filter(entry => !entry.unreadable).map(entry => entry.picture);
+  const [first, ...rest] = answerKey.flatMap(entry => !entry.unreadable && entry.picture ? [entry.picture] : []);
   changes(first);
   assert.deepEqual(replica.apply({ type: 'picture', ...first }), { kind: 'applied', picture: first, unreadable: [] });
 

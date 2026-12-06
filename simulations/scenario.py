@@ -140,12 +140,12 @@ def picture(url: str, directory: Path):
         return json.load(response)
 
 
-def protocol_validator(schema_id: str) -> Draft7Validator:
+def protocol_registry() -> Registry:
     schemas = [
         json.loads(file.read_text())
         for file in (ROOT / "protocol/definitions").rglob("*.json")
     ]
-    registry = Registry().with_resources(
+    return Registry().with_resources(
         [
             (
                 schema["$id"],
@@ -155,6 +155,10 @@ def protocol_validator(schema_id: str) -> Draft7Validator:
             if "$id" in schema
         ]
     )
+
+
+def protocol_validator(schema_id: str) -> Draft7Validator:
+    registry = protocol_registry()
     return Draft7Validator(registry.contents(schema_id), registry=registry)
 
 

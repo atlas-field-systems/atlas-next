@@ -62,6 +62,12 @@ test('unreadable Task and Task queue updates preserve the last visible order and
   assert.equal(await row.getByText('Queued', { exact: true }).isVisible(), true);
   assert.equal(await page.getByRole('status').filter({ hasText: 'Core connected' }).isVisible(), true);
 
+  change({ tasks: [{ task: { ...task, state: 'running' }, requests: {} }] });
+  await row.getByText('Running', { exact: true }).first().waitFor();
+  assert.equal(await row.count(), 1);
+  await taskWarning.waitFor({ state: 'detached' });
+  await queueWarning.waitFor();
+
   change({ tasks: [{ task: { ...task, state: 'running' }, requests: {} }],
     taskQueues: [{ ...queue, queue: [], wanted: [] }] });
   await row.getByText('Running', { exact: true }).waitFor();
@@ -75,7 +81,10 @@ test('new unreadable items are located on the map or listed and counted', async 
   const { page, picture, change } = await openPicture(t);
   const rover = picture.assets.find(asset => asset.description.type === 'rover');
   const weather = picture.observations.find(row => row.payload.description === 'Weather station');
-  const observation = { ...weather, observationId: 'located-report', payload: { ...weather.payload, sensor: null } };
+  const measurement = { type: 'bearing-range', observer: { latitude: 42, longitude: -72.995, altitude: 5 },
+    azimuth: { value: 90, error: 5 }, range: { value: 'unreadable', error: 2 } };
+  const observation = { ...weather, observationId: 'located-report', area: undefined,
+    payload: { ...weather.payload, measurement } };
   const feature = { type: 'geoFeature', featureId: 'north-bank',
     geometry: { kind: 'point', name: null, vertices: [{ latitude: 42.002, longitude: -72.997 }] } };
   const unlocated = { ...feature, featureId: 'bad-location',
@@ -202,6 +211,41 @@ test('an unreadable battery keeps its last value while the Asset moves live', as
   await page.getByRole('button', { name: 'Inspect ' + name }).click();
   await details.getByText('54%', { exact: true }).waitFor();
   assert.equal(await details.getByText(/unreadable/).count(), 0);
+});
+
+test('a new Asset with an unreadable description shows its readable reports', async t => {
+  const { page, picture, changeAssets } = await openPicture(t);
+  const rover = picture.assets.find(asset => asset.description.type === 'rover');
+  const asset = { ...rover, assetId: 'A1001', description: null,
+    reports: { position: { ...rover.reports.position, latitude: 42, longitude: -72.995, heading: 123 },
+      battery: { percent: 56 }, settings: { pause: true } } };
+  changeAssets(asset);
+  await page.getByRole('img', { name: 'Unreadable Asset · A1001', exact: true }).waitFor();
+  await page.getByRole('button', { name: '1 item has unreadable data', exact: true }).click();
+  await page.getByRole('button', { name: 'Inspect Asset A1001', exact: true }).click();
+  const details = page.locator('.asset-details');
+  await details.getByText('description unreadable', { exact: true }).waitFor();
+  await details.getByText('56%', { exact: true }).waitFor();
+  await details.getByText('123°', { exact: true }).waitFor();
+  await details.getByText('Paused', { exact: true }).waitFor();
+  assert.equal(await details.getByRole('region', { name: 'Asset controls' }).count(), 0);
+
+  changeAssets({ ...asset, description: rover.description });
+  await details.getByRole('heading', { name: 'Rover A1001', exact: true }).waitFor();
+  await details.getByText('description unreadable', { exact: true }).waitFor({ state: 'detached' });
+  assert.equal(await details.getByText('56%', { exact: true }).isVisible(), true);
+});
+
+test('Observation history rejects a report with two makers', async t => {
+  const { page, picture, change } = await openPicture(t);
+  const weather = picture.observations.find(row => row.payload.description === 'Weather station');
+  const report = { ...weather, payload: { ...weather.payload, threadId: weather.assetId + '.1' } };
+  await page.route('**/observations/history?*', route => route.fulfill({ json: [{ ...report, pluginId: 'P1' }] }));
+  change({ observations: [report] });
+  await page.getByRole('button', { name: 'Observations', exact: true }).click();
+  await page.getByRole('button', { name: /^Weather station/ }).click();
+  const history = page.getByRole('region', { name: 'Thread history' });
+  await history.getByText('History unavailable', { exact: true }).waitFor();
 });
 
 test('the notice counts affected Assets, opens their list, and clears on recovery', async t => {

@@ -92,5 +92,15 @@
       "objects": [{"type":"object","objectId":"O1","name":"field-notes.txt","size":13,"timestamp":"2026-12-06T08:41:47.505Z","addedBy":"87d7d058-fa4b-40c9-a4ca-bb28531f7840"}]
     },
     "unreadable": ["reports.battery"]
+  },
+  {
+    "message": {
+      "type": "pictureChange",
+      "changed": {
+        "assets": [{"assetId":"A1","description":{"type":"rover","commands":["move-to"],"reports":["position","battery","observation","setting"],"settings":["pause"]},"availableCommands":["move-to"],"reports":{"position":{"latitude":51,"longitude":1,"altitude":1e400,"heading":3},"battery":{"percent":41}},"gatewayId":"87d7d058-fa4b-40c9-a4ca-bb28531f7840","inContact":true,"requestedSettings":[{"name":"pause","value":true,"awaitingAsset":true}]}]
+      },
+      "removed": {}
+    },
+    "unreadable": ["reports.position"]
   }
 ]
