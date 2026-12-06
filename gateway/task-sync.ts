@@ -28,7 +28,7 @@ function assetStates(picture: Picture) {
 }
 
 export function taskSync(coreUrl: string, headers: () => Record<string, string> | undefined, contact: (online: boolean) => void,
-  unknownGateway: (registeredGatewayId: string) => Promise<void>) {
+  unknownGateway: (registeredGatewayId: string) => Promise<void>, diagnostic: (message: string) => void = console.error) {
   const listeners = new Map<string, (state: AssetState) => void>();
   let events: WebSocket | undefined;
   // Core can publish an Asset before the gateway receives its registration reply.
@@ -45,6 +45,8 @@ export function taskSync(coreUrl: string, headers: () => Record<string, string> 
       headers: requestHeaders, maxPayload: 0, handshakeTimeout: 10000
     });
     const replica = createPictureReplica();
+    let reported = new Set<string>();
+    let unreadableTaskOwners = new Map<string, string>();
     events = socket;
     let heartbeat: NodeJS.Timeout | undefined;
     let answered = true;
@@ -83,8 +85,29 @@ export function taskSync(coreUrl: string, headers: () => Record<string, string> 
         const frame: unknown = JSON.parse(data.toString());
         const result = replica.apply(frame);
         if (result.kind === 'unreadableMessage') throw new Error('Invalid Core Picture stream frame');
-        if (result.unreadable.length) throw new Error('Invalid Core Picture stream record');
-        states = assetStates(result.picture);
+        const next = assetStates(result.picture);
+        const problems = new Set<string>();
+        const taskOwners = new Map<string, string>();
+        for (const { assetId, collection, id, parts } of result.unreadable) {
+          let affected = assetId;
+          if (collection === 'tasks' && id !== undefined) {
+            // Keep the owner if the Task leaves its queue before the unreadable record is repaired.
+            affected ??= unreadableTaskOwners.get(id) ?? result.picture.taskQueues
+              .find(({ queue, wanted }) => queue.includes(id) || wanted.includes(id))?.assetId;
+            if (affected !== undefined) taskOwners.set(id, affected);
+          }
+          const owner = affected === undefined ? 'unknown Asset' : 'Asset ' + affected;
+          problems.add(`Unreadable Core Picture stream data for ${owner} (${collection}${id ? ' ' + id : ''}, ${parts.join(', ')})`);
+          if (affected === undefined) continue;
+          // Orders and settings must stay together while any of the Asset's records are unreadable.
+          const lastGood = states.get(affected);
+          if (lastGood) next.set(affected, lastGood);
+          else next.delete(affected);
+        }
+        for (const problem of problems) if (!reported.has(problem)) diagnostic(problem);
+        reported = problems;
+        unreadableTaskOwners = taskOwners;
+        states = next;
         for (const [assetId, listener] of listeners) {
           const state = states.get(assetId);
           if (state) listener(state);

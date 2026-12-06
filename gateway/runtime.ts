@@ -17,7 +17,8 @@ export async function runGateway(file: string, interactive: boolean) {
       contact: assets.inContact(id), tasks: link?.stateFor(id)?.tasks
     }))
   })) : () => {};
-  const core = await startCoreLink({ coreUrl, apiKey, assets, path: file + '.state', retryRegistration: interactive, event });
+  const core = await startCoreLink({ coreUrl, apiKey, assets, path: file + '.state', retryRegistration: interactive,
+    event, diagnostic: interactive ? event : undefined });
   link = core;
   startIp(host, port, secret, toleranceMs, core.registerAsset, (identity, inContact) => {
     assets.setContact(identity, inContact);
