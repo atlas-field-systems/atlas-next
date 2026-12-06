@@ -90,8 +90,9 @@ function ThreadHistory({ row, coordinateFormat }: { row: Observation; coordinate
   </section>;
 }
 
-export function ObservationFeed({ rows, assets, hidden, toggle, preview, selected, select, coordinateFormat = 'dd' }: {
+export function ObservationFeed({ rows, assets, unreadable, hidden, toggle, preview, selected, select, coordinateFormat = 'dd' }: {
   rows: Observation[]; assets: Asset[]; hidden: ReadonlySet<ObservationType>; toggle: (type: ObservationType) => void;
+  unreadable: ReadonlyMap<string, string>;
   preview: (id: string | null) => void; selected: string | null; select: (id: string | null) => void;
   coordinateFormat?: CoordinateFormat;
 }) {
@@ -112,6 +113,7 @@ export function ObservationFeed({ rows, assets, hidden, toggle, preview, selecte
       const key = feedKey(row);
       const active = selected === key;
       const { measurement } = row.payload;
+      const warning = unreadable.get(row.observationId);
       return <li key={key}>
         <button id={'observation-row-' + key} className={'asset-row' + (active ? ' is-selected' : '')} aria-pressed={active}
           onPointerEnter={() => preview(key)} onPointerLeave={() => preview(null)}
@@ -119,6 +121,7 @@ export function ObservationFeed({ rows, assets, hidden, toggle, preview, selecte
           onClick={() => select(active ? null : key)}>
           <span aria-hidden="true" className={'shape-key ' + measurement.type} />
           <span className="observation-text"><b>{observationName(row)}</b>
+          {warning && <small className="warning">{warning}</small>}
           <small>{measurementParts(row.payload, coordinateFormat).map((part, index) =>
             <Fragment key={index}>{index > 0 && ' · '}<span className="reading">{part}</span></Fragment>)}</small>
           <small>{asset ? assetName(asset) : row.assetId ? 'Asset ' + row.assetId : 'Plugin ' + row.pluginId}

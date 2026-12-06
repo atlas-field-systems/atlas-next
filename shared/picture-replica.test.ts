@@ -32,7 +32,8 @@ test('an unreadable Asset report retains its last good value while other parts u
   const updatedAsset = { ...asset, reports: { position, battery: { percent: 60 } } };
   const updatedPicture = { ...picture, assets: [updatedAsset] };
   const change = { ...asset, reports: { position, battery: { percent: 'unreadable' } } };
-  const unreadable = [{ collection: 'assets', id: 'A1', assetId: 'A1', parts: ['reports.battery'], record: updatedAsset }];
+  const unreadable = [{ collection: 'assets', id: 'A1', assetId: 'A1', parts: ['reports.battery'], record: updatedAsset,
+    location: { kind: 'coordinates', latitude: 51, longitude: 2 } }];
 
   assert.deepEqual(replica.apply({ type: 'pictureChange', changed: { assets: [change] }, removed: {} }), {
     kind: 'applied', picture: updatedPicture, unreadable
@@ -51,11 +52,12 @@ test('new unreadable records retain readable identity and location even without 
   const { description: _description, ...withoutDescription } = asset;
   const known = { ...withoutDescription, description: false };
   const { assetId: _assetId, ...anonymous } = withoutDescription;
+  const location = { kind: 'coordinates', latitude: 51, longitude: 1 };
 
   assert.deepEqual(replica.apply({ type: 'picture', ...picture, assets: [known, anonymous, null] }), {
     kind: 'applied', picture, unreadable: [
-      { collection: 'assets', id: 'A1', assetId: 'A1', parts: ['description'], record: withoutDescription },
-      { collection: 'assets', parts: ['assetId', 'description'], record: anonymous },
+      { collection: 'assets', id: 'A1', assetId: 'A1', parts: ['description'], record: withoutDescription, location },
+      { collection: 'assets', parts: ['assetId', 'description'], record: anonymous, location },
       { collection: 'assets', parts: ['record'], record: {} }
     ]
   });

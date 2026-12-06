@@ -15,8 +15,9 @@ const tools: { kind: GeoTool; label: string; hint: string }[] = [
 ];
 const metres = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
 
-export function GeoPanel({ features, selectedId, select, editor, connected }: {
+export function GeoPanel({ features, unreadable, selectedId, select, editor, connected }: {
   features: GeoFeature[];
+  unreadable: ReadonlyMap<string, string>;
   selectedId: string | null;
   select: (id: string | null) => void;
   editor: GeoEditor | null;
@@ -74,7 +75,8 @@ export function GeoPanel({ features, selectedId, select, editor, connected }: {
     <ul aria-label="Geo features">{features.map(row =>
       <li key={row.featureId}><button className={'asset-row' + (row === selected ? ' is-selected' : '')}
         aria-pressed={row === selected} disabled={drawing} onClick={() => select(row.featureId)}>
-        <span><b>{geoLabel(row)}</b><small>{row.geometry.kind}</small></span>
+        <span><b>{geoLabel(row)}</b><small>{row.geometry.kind}</small>
+          {unreadable.has(row.featureId) && <small className="warning">{unreadable.get(row.featureId)}</small>}</span>
       </button></li>
     )}</ul>
     {!features.length && !drawing && <p>No Geo features yet</p>}

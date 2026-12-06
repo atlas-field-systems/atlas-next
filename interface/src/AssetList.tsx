@@ -52,6 +52,8 @@ export function AssetList({ coordinateFormat, assets, selectedId, visible, faile
         const active = asset.assetId === selectedId;
         const offMap = Boolean(visible && !visible.includes(asset.assetId));
         const warning = unreadable.get(asset.assetId);
+        const shownTask = failed.get(asset.assetId) ?? controls.byAsset.get(asset.assetId)?.order[0]?.task;
+        const taskWarning = shownTask && controls.unreadable.tasks.get(shownTask.taskId);
         return (
           <li
             key={asset.assetId}
@@ -76,6 +78,7 @@ export function AssetList({ coordinateFormat, assets, selectedId, visible, faile
                   {summary(asset)}
                 </small>
                 {warning && <small className="warning">{warning}</small>}
+                {taskWarning && <small className="warning">{taskWarning}</small>}
                 {offMap && <span className="off-map">Off map</span>}
               </span>
             </button>

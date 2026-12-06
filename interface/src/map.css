@@ -258,3 +258,11 @@
 .map-camera-status.is-height-unavailable::before {
   color: var(--warning);
 }
+.unreadable-map-marker {
+  background: var(--base);
+  border: 1px solid currentColor;
+  border-radius: 3px;
+  padding: 2px 5px;
+  font-size: 12px;
+  pointer-events: none;
+}
