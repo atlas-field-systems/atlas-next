@@ -23,12 +23,16 @@ export default tseslint.config({ ignores: ['simulations/.venv/**', 'fieldlink-co
     'no-restricted-imports': ['error', ...['node:fs', 'fs'].map(name => ({
       name, importNames: ['renameSync'],
       message: 'Use writeFileAtomic, publishFile or renameDurable from shared/atomic-file.ts. A bare renameSync can lose the file after a crash.'
-    }))]
+    }))],
+    'no-restricted-properties': ['error', {
+      property: 'renameSync',
+      message: 'Use writeFileAtomic, publishFile or renameDurable from shared/atomic-file.ts. A bare renameSync can lose the file after a crash.'
+    }]
   }
 }, {
   files: ['shared/geodesy.ts'],
   rules: { 'no-restricted-syntax': 'off' }
 }, {
   files: ['shared/atomic-file.ts'],
-  rules: { 'no-restricted-imports': 'off' }
+  rules: { 'no-restricted-imports': 'off', 'no-restricted-properties': 'off' }
 });

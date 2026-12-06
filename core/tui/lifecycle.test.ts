@@ -16,6 +16,7 @@ import { ApiKeys } from '../server/admin/api-keys.ts';
 import { createTestDirectory, eventLogEntries, parseJson, setupAdmin, startTestCore } from '../server/testing/harness.ts';
 import { Installation } from './lifecycle.ts';
 import { isRecord } from '../../shared/record.ts';
+import { renameDurable } from '../../shared/atomic-file.ts';
 
 test('Core serves authenticated HTTPS from Compose and stops on request', async t => {
   try {
@@ -280,7 +281,7 @@ test('Failed Plugin installation leaves no key and keeps other manifests', async
           if (scenario === 'busy commit after replacement') {
             const edited = manifest + '.edited';
             writeFileSync(edited, replacement);
-            fs.renameSync(edited, manifest);
+            renameDurable(edited, manifest);
           }
           if (scenario === 'busy commit during settings edit') {
             assert.throws(() => new Installation(dir).setPluginSettings('sensor', { changed: true }), /Plugin key is not active/);

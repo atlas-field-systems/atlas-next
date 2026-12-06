@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -46,4 +46,18 @@ test('renameDurable moves a file between directories', t => {
   renameDurable(join(dir, 'a', 'file'), join(dir, 'b', 'file'));
   assert.equal(readFileSync(join(dir, 'b', 'file'), 'utf8'), 'x');
   assert.deepEqual(readdirSync(join(dir, 'a')), []);
+});
+
+test('renameDurable reports the move as done when the directory cannot be synced afterwards', t => {
+  const dir = directory(t);
+  const from = join(dir, 'upload.tmp');
+  const writeOnly = join(dir, 'objects');
+  mkdirSync(writeOnly);
+  writeFileSync(from, 'object');
+  // Without read permission the directory can still take the file but cannot be opened to sync.
+  chmodSync(writeOnly, 0o300);
+  try { renameDurable(from, join(writeOnly, 'object')); }
+  finally { chmodSync(writeOnly, 0o700); }
+  assert.equal(existsSync(from), false);
+  assert.equal(readFileSync(join(writeOnly, 'object'), 'utf8'), 'object');
 });

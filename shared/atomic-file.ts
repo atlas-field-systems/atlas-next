@@ -9,11 +9,15 @@ function syncPath(path: string) {
 }
 
 // Moves a file and makes the new name survive a crash. Windows cannot fsync a directory.
+// Throws only when the file did not move: callers treat a throw as "nothing changed", so once the rename
+// has happened a failed directory sync is ignored rather than reported as a failed move.
 export function renameDurable(from: string, to: string) {
   renameSync(from, to);
   if (process.platform === 'win32') return;
-  syncPath(dirname(to));
-  if (dirname(from) !== dirname(to)) syncPath(dirname(from));
+  for (const dir of new Set([dirname(to), dirname(from)])) {
+    try { syncPath(dir); }
+    catch { /* The move stands; only its durability across a crash is unconfirmed. */ }
+  }
 }
 
 // Makes a finished temporary file the contents of `path`, whole or not at all, even across a crash.
