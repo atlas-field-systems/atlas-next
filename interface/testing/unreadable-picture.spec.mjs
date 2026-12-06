@@ -38,6 +38,41 @@ async function openPicture(t, onReconnect) {
   })) };
 }
 
+test('the picture stays grey until a fresh snapshot arrives after a disconnect', { timeout: 30000 }, async t => {
+  const reconnect = Promise.withResolvers();
+  const { page, picture, socket, changeAssets } = await openPicture(t, reconnect.resolve);
+  const rover = picture.assets.find(asset => asset.description.type === 'rover');
+  const lastUpdate = Date.now() + 60_000;
+  await page.clock.setFixedTime(lastUpdate);
+  changeAssets({ ...rover, reports: { ...rover.reports, battery: { percent: 56 } } });
+  await page.getByRole('button', { name: 'Inspect Rover ' + rover.assetId }).click();
+  const panel = page.getByRole('complementary', { name: 'Assets panel' });
+  const map = page.getByRole('region', { name: 'Map', exact: true }).and(page.locator('section'));
+  const battery = panel.getByText('56%', { exact: true });
+  await battery.waitFor();
+
+  await page.clock.setFixedTime(lastUpdate + 40_000);
+  await socket.close();
+  const notice = page.getByRole('status').filter({ hasText: 'Lost connection to Core' });
+  await notice.getByText('Lost connection to Core, last update 40s ago', { exact: true }).waitFor();
+  assert.equal(await map.evaluate(element => getComputedStyle(element).filter), 'grayscale(1)');
+  assert.equal(await panel.evaluate(element => getComputedStyle(element).filter), 'grayscale(1)');
+  assert.equal(await battery.isVisible(), true);
+
+  const retry = await reconnect.promise;
+  await page.clock.setFixedTime(lastUpdate + 41_000);
+  await notice.getByText('Lost connection to Core, last update 41s ago', { exact: true }).waitFor();
+  assert.equal(await map.evaluate(element => getComputedStyle(element).filter), 'grayscale(1)');
+  assert.equal(await battery.isVisible(), true);
+
+  const recovered = { ...rover, reports: { ...rover.reports, battery: { percent: 37 } } };
+  retry.send(JSON.stringify({ ...picture, assets: picture.assets.map(asset => asset === rover ? recovered : asset) }));
+  await panel.getByText('37%', { exact: true }).waitFor();
+  assert.equal(await notice.isVisible(), false);
+  assert.equal(await map.evaluate(element => getComputedStyle(element).filter), 'none');
+  assert.equal(await panel.evaluate(element => getComputedStyle(element).filter), 'none');
+});
+
 test('an unreadable battery keeps its last value while the Asset moves live', async t => {
   const { page, picture, changeAssets } = await openPicture(t);
   const rover = picture.assets.find(asset => asset.description.type === 'rover');
