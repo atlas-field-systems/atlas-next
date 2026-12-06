@@ -1,11 +1,13 @@
-import type { Asset } from './picture';
+import type { DisplayAsset } from './picture';
 import type { TaskControls } from './task-queue';
 import type { CoordinateFormat } from '@ridgeline/map';
 import { formatPosition } from './preferences';
 
 import { commandNames } from './task-picture';
 
-export function TaskQueuePanel({ asset, controls, coordinateFormat = 'dd' }: { asset: Asset; controls: TaskControls; coordinateFormat?: CoordinateFormat }) {
+export function TaskQueuePanel({ asset, controls, coordinateFormat = 'dd' }: {
+  asset: Pick<DisplayAsset, 'assetId' | 'inContact'>; controls: TaskControls; coordinateFormat?: CoordinateFormat
+}) {
   const view = controls.byAsset.get(asset.assetId);
   const stale = !controls.connected || view?.core.stale;
   const queueWarning = controls.unreadable.taskQueues.get(asset.assetId);

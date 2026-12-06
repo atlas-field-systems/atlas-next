@@ -1,5 +1,6 @@
 import asyncio
 import json
+import re
 
 import pytest
 from websockets.asyncio.server import serve
@@ -14,13 +15,16 @@ ANSWERS = ROOT / "shared/testing/picture-stream.json"
 def test_picture_matches_cores_recorded_answers_and_rejects_unreadable_data():
     answers = json.loads(ANSWERS.read_text())
     picture = None
+    expected = None
     for entry in answers:
+        expected = entry.get("picture", expected)
         if entry.get("unreadable"):
-            with pytest.raises(UnreadablePicture, match=r"assets/A1.*reports\.battery"):
+            part = re.escape(entry["unreadable"][0])
+            with pytest.raises(UnreadablePicture, match=rf"assets/A1.*{part}"):
                 apply_picture(picture, entry["message"])
         else:
             picture = apply_picture(picture, entry["message"])
-        assert picture == entry["picture"]
+        assert picture == expected
 
 
 @pytest.mark.parametrize(
@@ -41,7 +45,11 @@ def test_unreadable_picture_fails_a_running_scenario_without_waiting_for_an_expe
         async def picture_stream(socket):
             await socket.send(json.dumps(answers[0]["message"]))
             await started.wait()
-            message = answers[-1]["message"]
+            message = next(
+                entry["message"]
+                for entry in answers
+                if entry.get("unreadable") == ["reports.battery"]
+            )
             if not use_recorded_corruption:
                 message["changed"]["assets"][0]["reports"]["battery"]["percent"] = (
                     float("nan")

@@ -1,14 +1,23 @@
 import json
 from datetime import datetime
 from functools import cache
+from math import isfinite
 
-from jsonschema import Draft7Validator, FormatChecker
+from jsonschema import Draft7Validator, FormatChecker, validators
 
-from scenario import ROOT, protocol_validator
+from scenario import ROOT, protocol_registry
 
 
 class UnreadablePicture(ValueError):
     pass
+
+
+def is_finite_number(value):
+    try:
+        return isfinite(value)
+    except OverflowError:
+        # A JSON integer this large also overflows a JavaScript number.
+        return False
 
 
 RECORD_KEYS = {
@@ -116,13 +125,25 @@ def row_validators():
             datetime.strptime(stamp, "%Y-%m-%dT%H:%M:%S.%fZ")
         return True
 
-    protocol = protocol_validator("urn:atlas:command")
-    validators = {
-        name: protocol.evolve(schema=schema, format_checker=formats)
+    number_types = Draft7Validator.TYPE_CHECKER
+    picture_validator = validators.extend(
+        Draft7Validator,
+        type_checker=number_types.redefine_many(
+            {
+                kind: lambda _checker, value, kind=kind: (
+                    number_types.is_type(value, kind) and is_finite_number(value)
+                )
+                for kind in ("number", "integer")
+            }
+        ),
+    )
+    registry = protocol_registry()
+    readers = {
+        name: picture_validator(schema, registry=registry, format_checker=formats)
         for name, schema in descriptions.items()
     }
-    validators["geoFeatures"] = Draft7Validator(geo_feature)
-    return validators
+    readers["geoFeatures"] = picture_validator(geo_feature)
+    return readers
 
 
 def read_records(collection, rows):

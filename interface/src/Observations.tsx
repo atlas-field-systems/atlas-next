@@ -2,6 +2,7 @@ import { Fragment, useEffect, useRef, useState } from 'react';
 import { assetName, feedKey, observationName, observationLabels, type ObservationType, type Asset, type Observation } from './picture';
 import { coreFetch } from './auth';
 import { isObservation, isObservationArea } from '../../protocol/index';
+import { hasObservationMaker } from '../../shared/picture-replica';
 import { isRecord } from '../../shared/record';
 import type { CoordinateFormat } from '@ridgeline/map';
 import { formatPosition } from './preferences';
@@ -36,7 +37,7 @@ async function download(id: string) {
 export function observationHistoryRows(value: unknown): Observation[] {
   if (!Array.isArray(value) || !value.every((row: unknown): row is Observation =>
     isRecord(row) && typeof row.observationId === 'string' &&
-    (typeof row.assetId === 'string' || typeof row.pluginId === 'string') && isObservation(row.payload) &&
+    hasObservationMaker(row) && isObservation(row.payload) &&
     (row.area === undefined || isObservationArea(row.area))
   )) throw new Error('Invalid Observation in history');
   return value;

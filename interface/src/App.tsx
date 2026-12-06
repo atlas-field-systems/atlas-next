@@ -2,7 +2,8 @@ import { useMemo, useRef, useState } from 'react';
 import { AssetMap, type AssetMapHandle } from './AssetMap';
 import { assetSymbolUrl } from './asset-symbols';
 import { aircraftStatusText, type AircraftStatus } from './aircraft';
-import { type ObservationType, assetName, feedKey, pictureRecordLabels, usePicture, type Asset, type DisplayedUnreadableRecord } from './picture';
+import { type ObservationType, assetName, feedKey, pictureRecordLabels, usePicture,
+  type DisplayAsset, type DisplayedUnreadableRecord } from './picture';
 import { observationAnchor } from './observation-markers';
 
 import { useTaskQueue, type TaskControls } from './task-queue';
@@ -29,8 +30,8 @@ const navigation = [
 
 type Panel = typeof navigation[number][0] | 'details' | 'unreadable';
 
-function contact(asset: Asset) {
-  if (asset.inContact === null) return { label: 'Contact unknown', tone: '' };
+function contact(asset: DisplayAsset) {
+  if (asset.inContact == null) return { label: 'Contact unknown', tone: '' };
   return asset.inContact ? { label: 'In contact', tone: 'contact-ok' } : { label: 'Out of contact', tone: 'warning' };
 }
 
@@ -45,7 +46,7 @@ function AssetDetails({
   heightUnavailable,
   unreadable
 }: {
-  asset: Asset;
+  asset: DisplayAsset;
   onBack: () => void;
   cameraRange?: number;
   onCameraRange: (range: number | undefined) => void;
@@ -55,14 +56,14 @@ function AssetDetails({
   heightUnavailable: boolean;
   unreadable?: string;
 }) {
-  const { position, battery, camera } = asset.reports;
+  const { position, battery, camera, settings } = asset.reports;
   const link = contact(asset);
   return (
     <section className="asset-details">
       <button className="back-button" onClick={onBack}>
         ‹ &nbsp; All Assets
       </button>
-      <img className="detail-symbol" src={assetSymbolUrl(asset.description.type)} alt="" />
+      {asset.description && <img className="detail-symbol" src={assetSymbolUrl(asset.description.type)} alt="" />}
       <h2>{assetName(asset)}</h2>
       <p className={link.tone}>{link.label}</p>
       {unreadable && <p className="warning">{unreadable}</p>}
@@ -82,6 +83,9 @@ function AssetDetails({
           <dt>Camera elevation</dt><dd>{camera.elevation}°</dd>
           <dt>Camera FOV</dt><dd>{camera.fovX}° × {camera.fovY}°</dd>
         </>}
+        {!asset.description && settings?.pause !== undefined && <>
+          <dt>Pause</dt><dd>{settings.pause ? 'Paused' : 'Ready'}</dd>
+        </>}
       </dl>
       {heightUnavailable && <p className="detail-note"><span aria-hidden="true">●</span> {aircraftStatusText['height-unavailable']}</p>}
       {camera && <label className="camera-range">Camera display range (m)
@@ -93,7 +97,7 @@ function AssetDetails({
           onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur(); }} />
       </label>}
       <AssetControls asset={asset} controls={waypoints} />
-      {(asset.description.commands.length > 0 || waypoints.unreadable.taskQueues.has(asset.assetId) ||
+      {(Boolean(asset.description?.commands.length) || waypoints.unreadable.taskQueues.has(asset.assetId) ||
         Boolean(waypoints.byAsset.get(asset.assetId)?.order.length)) && (
         <TaskQueuePanel asset={asset} controls={waypoints} coordinateFormat={coordinateFormat} />
       )}
@@ -107,7 +111,7 @@ export default function App({ isAdmin, onSignOut }: { isAdmin: boolean; onSignOu
   const { preferences, update } = useMapPreferences();
   const basemap = useMemo(() => ({ kind: preferences.basemap, customTileUrl: preferences.customTileUrl }),
     [preferences.basemap, preferences.customTileUrl]);
-  const { assets, observations, geoFeatures, tasks, taskQueues, status, error, lastUpdatedAt,
+  const { assets, displayAssets, observations, geoFeatures, tasks, taskQueues, status, error, lastUpdatedAt,
     unreadable, unreadableById, unreadableMessage } = usePicture();
   const stalePicture = status !== 'connected' && lastUpdatedAt !== undefined;
   const unreadableAssets = unreadableById.assets;
@@ -120,7 +124,7 @@ export default function App({ isAdmin, onSignOut }: { isAdmin: boolean; onSignOu
     setSelection(current => id ? { kind, id } : current?.kind === kind ? null : current);
   }
   const selectAsset = (id: string | null) => id ? select('asset', id) : setSelection(null);
-  const selected = selection?.kind === 'asset' ? assets.find(asset => asset.assetId === selection.id) : undefined;
+  const selected = selection?.kind === 'asset' ? displayAssets.find(asset => asset.assetId === selection.id) : undefined;
   const selectedId = selected?.assetId ?? null;
   const configuredRange = selected ? preferences.cameraRanges[selected.assetId] : undefined;
   const cameraRange = typeof configuredRange === 'number' ? configuredRange
@@ -134,7 +138,7 @@ export default function App({ isAdmin, onSignOut }: { isAdmin: boolean; onSignOu
   }
   if (selection?.kind === 'asset' && !selected && status === 'connected') setSelection(null);
   const [panel, setPanel] = useState<Panel | null>('list');
-  const affectedAssets = useMemo(() => assets.filter(asset => unreadableAssets.has(asset.assetId)), [assets, unreadableAssets]);
+  const affectedAssets = useMemo(() => displayAssets.filter(asset => unreadableAssets.has(asset.assetId)), [displayAssets, unreadableAssets]);
   if (panel === 'unreadable' && !unreadable.length) setPanel('list');
   const area = useOperatingArea(isAdmin && panel === 'admin', preferences.showOperatingArea);
   const [hiddenTypes, setHiddenTypes] = useState<ReadonlySet<ObservationType>>(new Set());
@@ -206,6 +210,11 @@ export default function App({ isAdmin, onSignOut }: { isAdmin: boolean; onSignOu
   function inspect(id: string) {
     select('asset', id);
     setPanel('details');
+  }
+  function centerAsset(id: string) {
+    const fallback = unreadableItems.find(({ issue }) => issue.collection === 'assets' && issue.id === id)?.position;
+    if (fallback) map.current?.centerOn(fallback);
+    else map.current?.centerOnAsset(id);
   }
   function issueAction(issue: DisplayedUnreadableRecord) {
     const { collection, id } = issue;
@@ -306,9 +315,9 @@ export default function App({ isAdmin, onSignOut }: { isAdmin: boolean; onSignOu
           </ul>}
           {(panel === 'list' || (panel === 'unreadable' && affectedAssets.length > 0) || (panel === 'details' && !selected)) && (
             <AssetList key={panel} coordinateFormat={preferences.coordinateFormat} visible={visible}
-              assets={panel === 'unreadable' ? affectedAssets : assets}
+              assets={panel === 'unreadable' ? affectedAssets : displayAssets}
               controls={taskQueue.controls} failed={failed} unreadable={unreadableAssets} selectedId={selectedId} inspect={inspect}
-              center={id => map.current?.centerOnAsset(id)} select={selectAsset} />
+              center={centerAsset} select={selectAsset} />
           )}
         </aside>
       )}

@@ -41,9 +41,6 @@ A run with the `open` Core setting on: no API keys or logins, and every caller a
 The shared picture as Core serves it live: the whole picture when a program connects, then every changed record.
 _Avoid_: feed, subscription, live picture
 
-**Picture stream replica**:
-A client's copy of the shared picture. It applies snapshots and changes, retains the last readable value for an unreadable part, and reports which records and parts need attention (D368, D369, D371).
-
 **Diagnostic log**:
 A program's own log for debugging. Not a shared record and not part of the event log.
 _Avoid_: debug log, trace

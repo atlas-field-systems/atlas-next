@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { once } from 'node:events';
+import { EventEmitter, once } from 'node:events';
 import test, { type TestContext } from 'node:test';
 import { WebSocketServer, type WebSocket } from 'ws';
 import type { Picture } from '../shared/picture-replica.ts';
@@ -24,39 +24,33 @@ test('Task sync reconnects when a Picture change arrives before the snapshot', {
   t.after(() => stream.close());
   const socket = await connected;
   const nextConnection = once(server, 'connection');
-  const outcome = Promise.race([
-    once(socket, 'close').then(() => 'closed'),
-    once(socket, 'pong').then(() => 'pong')
-  ]);
+  const closed = once(socket, 'close');
 
   socket.send(JSON.stringify({ type: 'pictureChange', changed: {}, removed: {} }));
-  // A pong proves the gateway processed the change and kept the connection open.
-  socket.ping();
-  assert.equal(await outcome, 'closed');
+  await closed;
   await nextConnection;
 });
 
 test('unreadable Picture data holds only the affected Asset’s orders and settings until recovery', { timeout: 5000 }, async t => {
   const { server, url } = await fakeCore(t);
-  const diagnostic = t.mock.method(console, 'error', () => {});
+  const outcomes = new EventEmitter();
+  const diagnostic = t.mock.fn((message: string) => outcomes.emit('diagnostic', message));
   const connected = new Promise<WebSocket>(resolve => server.once('connection', resolve));
-  const stream = taskSync(url, () => ({}), () => {}, async () => {});
+  const stream = taskSync(url, () => ({}), () => {}, async () => {}, diagnostic);
   t.after(() => stream.close());
   const socket = await connected;
   const closed = once(socket, 'close').then(() => 'closed');
-  async function send(frame: unknown) {
-    const pong = once(socket, 'pong').then(() => 'pong');
+  async function send(frame: unknown, expected: 'A1' | 'A2' | 'diagnostic') {
+    const outcome = once(outcomes, expected).then(() => expected);
     socket.send(JSON.stringify(frame));
-    // The pong follows processing of the frame on this same connection.
-    socket.ping();
-    assert.equal(await Promise.race([closed, pong]), 'pong');
+    assert.equal(await Promise.race([closed, outcome]), expected);
   }
 
   const first: AssetState[] = [];
   const second: AssetState[] = [];
   const signal = AbortSignal.timeout(5000);
-  stream.subscribe('A1', state => first.push(state), signal);
-  stream.subscribe('A2', state => second.push(state), signal);
+  stream.subscribe('A1', state => { first.push(state); outcomes.emit('A1'); }, signal);
+  stream.subscribe('A2', state => { second.push(state); outcomes.emit('A2'); }, signal);
 
   function asset(assetId: string, pause: boolean): Picture['assets'][number] {
     return { assetId, gatewayId: 'gateway', inContact: true, availableCommands: ['move-to'], reports: {},
@@ -69,7 +63,7 @@ test('unreadable Picture data holds only the affected Asset’s orders and setti
   const task = { taskId: 'T1', assetId: 'A1', state: 'pending', command: { name: 'move-to', latitude: 51, longitude: 1 } };
   await send({ type: 'picture', assets: [asset('A1', false), asset('A2', false)],
     tasks: [{ task, requests: {} }], taskQueues: [queue('A1', 'T1'), queue('A2')],
-    gateways: [], observations: [], geoFeatures: [], objects: [] });
+    gateways: [], observations: [], geoFeatures: [], objects: [] }, 'A2');
   assert.deepEqual(first, [{ wantedOrder: ['T1'], settings: [{ name: 'pause', value: false }], tasks: [
     { task: { taskId: 'T1', state: 'pending', command: { name: 'move-to', latitude: 51, longitude: 1 } }, requests: {} }
   ] }]);
@@ -78,19 +72,20 @@ test('unreadable Picture data holds only the affected Asset’s orders and setti
   const otherTask = { ...task, taskId: 'T2', assetId: 'A2' };
   await send({ type: 'pictureChange', changed: {
     assets: [asset('A1', true), asset('A2', true)], taskQueues: [queue('A1'), queue('A2', 'T2')],
-    tasks: [{ task: { ...task, command: false }, requests: {} }, { task: otherTask, requests: {} }]
-  }, removed: {} });
+    tasks: [{ task: { ...task, assetId: 'A2', command: false }, requests: {} }, { task: otherTask, requests: {} }]
+  }, removed: {} }, 'diagnostic');
   assert.equal(first.length, 1);
   assert.deepEqual(second.at(-1), { wantedOrder: ['T2'], settings: [{ name: 'pause', value: true }], tasks: [
     { task: { taskId: 'T2', state: 'pending', command: { name: 'move-to', latitude: 51, longitude: 1 } }, requests: {} }
   ] });
   assert.match(diagnostic.mock.calls.map(call => call.arguments.join(' ')).join('\n'), /unreadable.*\bA1\b/i);
+  assert.doesNotMatch(diagnostic.mock.calls.map(call => call.arguments.join(' ')).join('\n'), /unreadable.*\bA2\b/i);
 
-  await send({ type: 'pictureChange', changed: { assets: [asset('A2', false)] }, removed: {} });
+  await send({ type: 'pictureChange', changed: { assets: [asset('A2', false)] }, removed: {} }, 'A2');
   assert.equal(first.length, 1);
   assert.deepEqual(second.at(-1)?.settings, [{ name: 'pause', value: false }]);
 
-  await send({ type: 'pictureChange', changed: { tasks: [{ task: { ...task, state: 'done' }, requests: {} }] }, removed: {} });
+  await send({ type: 'pictureChange', changed: { tasks: [{ task: { ...task, state: 'done' }, requests: {} }] }, removed: {} }, 'A1');
   assert.deepEqual(first.slice(1), [{ wantedOrder: [], settings: [{ name: 'pause', value: true }], tasks: [
     { task: { taskId: 'T1', state: 'done', command: { name: 'move-to', latitude: 51, longitude: 1 } }, requests: {} }
   ] }]);
@@ -98,16 +93,18 @@ test('unreadable Picture data holds only the affected Asset’s orders and setti
   const newTask = { ...task, taskId: 'T3' };
   await send({ type: 'pictureChange', changed: {
     taskQueues: [queue('A1', 'T3')], tasks: [{ task: { ...newTask, assetId: null }, requests: {} }]
-  }, removed: {} });
+  }, removed: {} }, 'diagnostic');
   assert.equal(first.length, 2);
   assert.match(diagnostic.mock.calls.map(call => call.arguments.join(' ')).join('\n'), /unreadable.*\bA1\b.*\bT3\b/i);
 
-  await send({ type: 'pictureChange', changed: { taskQueues: [queue('A1')], assets: [asset('A1', false)] }, removed: {} });
+  await send({ type: 'pictureChange', changed: {
+    taskQueues: [queue('A1')], assets: [asset('A1', false), asset('A2', true)]
+  }, removed: {} }, 'A2');
   assert.equal(first.length, 2);
 
   await send({ type: 'pictureChange', changed: {
     taskQueues: [queue('A1', 'T3')], tasks: [{ task: newTask, requests: {} }]
-  }, removed: {} });
+  }, removed: {} }, 'A1');
   assert.deepEqual(first.at(-1)?.wantedOrder, ['T3']);
   assert.deepEqual(first.at(-1)?.settings, [{ name: 'pause', value: false }]);
 });

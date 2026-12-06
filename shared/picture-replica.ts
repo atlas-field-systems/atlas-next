@@ -1,4 +1,4 @@
-import { isCameraReport, isCommandAvailability, isObjectId, isObservation, isObservationArea, validate,
+import { isAssetId, isCameraReport, isCommandAvailability, isObjectId, isObservation, isObservationArea, validate,
   type AssetDescription, type CameraReport, type ObservationArea, type ObservationIndexFields } from '@atlas/protocol';
 import { isRecord } from './record.ts';
 
@@ -63,6 +63,10 @@ export const pictureCollections = Object.freeze(Object.keys(pictureRecordKeys) a
 
 function isId(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0;
+}
+
+export function hasObservationMaker({ assetId, pluginId }: Row): boolean {
+  return (isId(assetId) && pluginId === undefined) || (isId(pluginId) && assetId === undefined);
 }
 
 export function pictureRecordKey(collection: PictureCollection, row: unknown): string | undefined {
@@ -167,17 +171,19 @@ function readFields(fields: Fields, row: Row, previous: Row, prefix = ''): ReadR
 function readRow(collection: PictureCollection, value: unknown, previous: Row = {}): ReadRow {
   if (!isRecord(value)) return { record: {}, complete: false, parts: ['record'] };
   const result = readFields(fields[collection], value, previous);
-  if (collection === 'observations') {
-    const { assetId, pluginId } = value;
-    const validMaker = (isId(assetId) && pluginId === undefined) || (isId(pluginId) && assetId === undefined);
-    if (!validMaker) {
-      result.parts.push('maker');
-      delete result.record.assetId;
-      delete result.record.pluginId;
-      if (isId(previous.assetId)) result.record.assetId = previous.assetId;
-      else if (isId(previous.pluginId)) result.record.pluginId = previous.pluginId;
-      else result.complete = false;
-    }
+  // A Task stays with the Asset it was sent to.
+  if (collection === 'tasks' && isRecord(previous.task) && isRecord(result.record.task) &&
+      result.record.task.assetId !== previous.task.assetId) {
+    result.record.task = previous.task;
+    result.parts.push('task');
+  }
+  if (collection === 'observations' && !hasObservationMaker(value)) {
+    result.parts.push('maker');
+    delete result.record.assetId;
+    delete result.record.pluginId;
+    if (isId(previous.assetId)) result.record.assetId = previous.assetId;
+    else if (isId(previous.pluginId)) result.record.pluginId = previous.pluginId;
+    else result.complete = false;
   }
   return result;
 }
@@ -227,7 +233,8 @@ function unreadableLocation(collection: PictureCollection, record: Row, value: u
         if (isObservation(candidate)) return { kind: 'measurement', measurement: candidate.measurement };
         const point = measurement.type === 'point' ? readCoordinates(measurement)
           : measurement.type === 'area' ? firstReadableCoordinate(measurement.corners)
-          : measurement.type === 'bearing' || measurement.type === 'range' ? readCoordinates(measurement.observer)
+          : measurement.type === 'bearing' || measurement.type === 'range' || measurement.type === 'bearing-range'
+            ? readCoordinates(measurement.observer)
           : undefined;
         if (point) return point;
       }
@@ -245,8 +252,8 @@ function unreadableRecord(collection: PictureCollection, id: string | undefined,
   let assetId = row.record.assetId;
   if (collection === 'tasks') {
     const task = isRecord(value) && isRecord(value.task) ? value.task : undefined;
-    const last = row.record.task;
-    assetId = isId(task?.assetId) ? task.assetId : isRecord(last) ? last.assetId : undefined;
+    const retained = row.record.task;
+    assetId = isRecord(retained) ? retained.assetId : isAssetId(task?.assetId) ? task.assetId : undefined;
   }
   const location = unreadableLocation(collection, row.record, value);
   // Each field here passed its collection's check or comes from an earlier readable part.
