@@ -18,6 +18,7 @@ interface Options {
   assets: GatewayAssets;
   retryRegistration: boolean;
   event(message: string): void;
+  diagnostic?(message: string): void;
 }
 
 type CoreRun =
@@ -44,7 +45,7 @@ function savedRegistration({ description, availableCommands }: Record<string, un
   return registration;
 }
 
-export async function startCoreLink({ coreUrl, apiKey, path, assets, retryRegistration, event }: Options) {
+export async function startCoreLink({ coreUrl, apiKey, path, assets, retryRegistration, event, diagnostic }: Options) {
   let savedGatewayId: string | undefined;
   let run: CoreRun;
   const attempts = new Map<string, RegistrationAttempt>();
@@ -240,7 +241,7 @@ export async function startCoreLink({ coreUrl, apiKey, path, assets, retryRegist
     if (connected === online) return;
     connected = online;
     event(online ? 'Core connected' : 'Core disconnected');
-  }, recoverRun);
+  }, recoverRun, diagnostic);
   async function recoverRun(rejectedId: string) {
     if (run.kind === 'registering' || run.kind === 'restoring') return run.ready;
     if (run.gatewayId === rejectedId) return beginRecovery(rejectedId, false);
