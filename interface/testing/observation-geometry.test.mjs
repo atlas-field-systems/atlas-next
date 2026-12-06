@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { areaCenter, elevationGeometry } from '../src/observation-geometry.ts';
+import { elevationGeometry } from '../src/observation-geometry.ts';
 
 const observer = {
   longitude: -72.995, latitude: 42.0004,
@@ -31,6 +31,11 @@ test('bearing + range with no Core area has no sector guide', () => {
   assert.deepEqual(elevationGeometry(measurement, options), []);
 });
 
+test('bearing + range with no terrain has no guide lines', () => {
+  const area = { type: 'Polygon', coordinates: [north] };
+  assert.deepEqual(elevationGeometry(measurement, { ...options, area, terrain: undefined }), []);
+});
+
 test('bearing + range guides stop where a ridge blocks the line of sight', () => {
   const ridgeEast = observer.longitude + 0.0008;
   const ridge = ([longitude]) => longitude > observer.longitude + 0.0005 && longitude < ridgeEast ? 600 : 400;
@@ -44,22 +49,4 @@ test('descending bearing guides terminate at the surface without continuing unde
   const points = elevationGeometry(measurement, { altitude: 480, metresPerPixel: 3, key: 'observation-1', terrain });
   assert.equal(points.filter(point => point.properties.altitude === 400.25).length, 3);
   assert.ok(points.every(point => point.properties.altitude >= 400));
-});
-
-test('a schema-valid self-crossing Area still has a bounded marker', () => {
-  const corners = [[-73, 42], [-72.99, 42.01], [-73, 42.01], [-72.9899999, 42]]
-    .map(([longitude, latitude]) => ({ longitude, latitude }));
-  const { longitude, latitude } = areaCenter(corners);
-  assert.ok(longitude >= -73 && longitude <= -72.9899999);
-  assert.ok(latitude >= 42 && latitude <= 42.01);
-});
-
-test('an antimeridian Area keeps its marker inside the reported corners', () => {
-  const corners = [[179.9, 10], [-179.7, 10], [-179.7, 11], [179.9, 11]]
-    .map(([longitude, latitude]) => ({ longitude, latitude }));
-  for (const ring of [corners, corners.slice(1).concat(corners[0])]) {
-    const { longitude, latitude } = areaCenter(ring);
-    assert.ok(longitude > 179.9 || longitude < -179.7);
-    assert.ok(latitude > 10 && latitude < 11);
-  }
 });

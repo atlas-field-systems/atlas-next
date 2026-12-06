@@ -1,8 +1,7 @@
-import { geographicDestination, type MapFeature } from '@ridgeline/map';
-import { areaCenter } from './observation-geometry';
+import type { MapFeature } from '@ridgeline/map';
+import { observationMarkerPosition } from '../../shared/observation-area/marker-position.ts';
 import { terrainAltitude } from './geoid';
 import { feedKey, observationName, type Observation, type ObservationType } from './picture';
-import { DEG_TO_RAD } from '../../shared/geodesy.ts';
 
 export const observationColors = {
   point: '#ecd097', bearing: '#e9be7b', 'bearing-range': '#8bdccf', range: '#c0b9ed', area: '#c5d995'
@@ -33,28 +32,11 @@ export async function observationIconDefinition(type: ObservationType, focused: 
   return { image, url: image.src, pixelRatio: 2 };
 }
 
-type Coordinates = { longitude: number; latitude: number };
-type Measurement = Observation['payload']['measurement'];
-
 export function altitudeAnchor({ payload: { measurement } }: Observation) {
   if (measurement.type === 'point' && measurement.altitude) return measurement;
   if ('azimuth' in measurement) {
     return measurement.observer;
   }
-}
-
-export function observationAnchor(measurement: Measurement): Coordinates {
-  if (measurement.type === 'area') return areaCenter(measurement.corners);
-  if (measurement.type === 'point') return measurement;
-  if (measurement.type !== 'bearing-range' || measurement.azimuth.error >= 180) return measurement.observer;
-  const { observer, azimuth, elevation, range } = measurement;
-  if (Math.abs(observer.latitude) === 90) return observer;
-  // The marker represents the nominal reading. Core supplies the uncertainty area.
-  const inclination = (elevation?.value ?? 0) * DEG_TO_RAD;
-  const [longitude, latitude] = geographicDestination(
-    [observer.longitude, observer.latitude], range.value * Math.cos(inclination), azimuth.value
-  );
-  return { longitude, latitude };
 }
 
 export function observationFeatureId(row: Observation) {
@@ -65,7 +47,7 @@ export function observationFeature(row: Observation, focused: boolean): MapFeatu
   kind: 'observation'; name: string; icon: string; observationKey: string;
 }> {
   const { measurement } = row.payload;
-  const position = observationAnchor(measurement);
+  const position = observationMarkerPosition(measurement);
   const reading = measurement.type === 'point' ? measurement.altitude
     : measurement.type === 'bearing' ? measurement.observer.altitude : undefined;
   const altitude = reading && terrainAltitude({ ...position, altitude: reading.value });
