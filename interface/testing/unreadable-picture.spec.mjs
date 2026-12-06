@@ -275,7 +275,8 @@ test('Observation history rejects a report with two makers', async t => {
   change({ observations: [report] });
   await page.getByRole('button', { name: 'Observations', exact: true }).click();
   await page.getByRole('button', { name: /^Weather station/ }).click();
-  const history = page.getByRole('region', { name: 'Thread history' });
+  const history = page.getByRole('listitem').filter({ hasText: 'Weather station' })
+    .getByRole('region', { name: 'Thread history' });
   await history.getByText('History unavailable', { exact: true }).waitFor();
 });
 
