@@ -11,16 +11,9 @@ const browser = await chromium.launch({
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   let connection;
-  let rover;
   await page.routeWebSocket(/\/events\?/, (route) => {
     connection = route;
-    const core = route.connectToServer();
-    core.onMessage(frame => {
-      const picture = JSON.parse(frame);
-      if (picture.type === 'picture')
-        rover = picture.assets.find(asset => asset.description.type === 'rover');
-      route.send(frame);
-    });
+    route.connectToServer();
   });
   await setInitialMapPreferences(page);
   await page.goto(new URL('/map', origin).href);
@@ -52,17 +45,6 @@ try {
   await page.getByRole('status').filter({ hasText: 'Core connected' }).waitFor();
   await page.getByRole('heading', { name, exact: true }).waitFor();
   console.log('Verified map inspection, selection after reopening, and Picture reconnection.');
-
-  connection.send(JSON.stringify({
-    type: 'pictureChange',
-    changed: { assets: [{ ...rover, reports: { ...rover.reports, battery: { percent: 101 } } }] },
-    removed: {}
-  }));
-  await page.getByRole('status').filter({ hasText: 'Reconnecting' }).waitFor({ timeout: 5000 });
-  await page.getByRole('heading', { name, exact: true }).waitFor();
-  assert.match(await page.locator('.asset-details').innerText(), /Battery\s+(?:\d{1,2}|100)%/);
-  await page.getByRole('status').filter({ hasText: 'Core connected' }).waitFor();
-  console.log('Verified an invalid Asset battery report keeps the last picture until a fresh snapshot.');
 } finally {
   await browser.close();
 }

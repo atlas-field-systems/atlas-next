@@ -31,12 +31,16 @@ type Status = 'connecting' | 'connected' | 'reconnecting' | 'error';
 type PictureState = Pick<Picture, 'assets' | 'observations' | 'geoFeatures' | 'tasks' | 'taskQueues'> & {
   status: Status;
   error?: string;
+  unreadableAssets: ReadonlyMap<string, string>;
+  unreadableMessage: boolean;
 };
 
 export function usePicture(): PictureState {
-  const [state, setState] = useState<PictureState>({ assets: [], observations: [], geoFeatures: [], tasks: [], taskQueues: [], status: 'connecting' });
+  const [state, setState] = useState<PictureState>({ assets: [], observations: [], geoFeatures: [], tasks: [], taskQueues: [],
+    status: 'connecting', unreadableAssets: new Map(), unreadableMessage: false });
   useEffect(() => {
     const controller = new AbortController();
+    const replica = createPictureReplica();
     let socket: WebSocket | undefined;
     let retry: ReturnType<typeof setTimeout>;
     function reconnect(error?: string) {
@@ -63,23 +67,38 @@ export function usePicture(): PictureState {
         url.searchParams.set('ticket', ticket.ticket);
         const stream = new WebSocket(url);
         socket = stream;
-        const replica = createPictureReplica();
+        let awaitingSnapshot = true;
         stream.onmessage = (event) => {
-          if (controller.signal.aborted) return;
+          if (controller.signal.aborted || stream.readyState !== WebSocket.OPEN) return;
+          let message: unknown;
           try {
-            const message: unknown = JSON.parse(String(event.data));
-            const result = replica.apply(message);
-            // Keep the existing reconnect behavior for unreadable records the Command Interface shows.
-            if (result.kind === 'unreadableMessage' ||
-              result.unreadable.some(({ collection }) => collection !== 'gateways' && collection !== 'objects')) {
-              stream.close();
-              return;
-            }
-            const { assets, observations, geoFeatures, tasks, taskQueues } = result.picture;
-            setState({ status: 'connected', assets, observations, geoFeatures, tasks, taskQueues });
+            message = JSON.parse(String(event.data));
           } catch {
-            stream.close();
+            // The replica handles invalid JSON as an unreadable message.
           }
+          // Each connection starts with a snapshot, even when the replica has earlier values.
+          const result = replica.apply(awaitingSnapshot && (!isRecord(message) || message.type !== 'picture') ? undefined : message);
+          if (result.kind === 'unreadableMessage') {
+            setState(previous => ({ ...previous, status: 'reconnecting', unreadableMessage: true }));
+            stream.close();
+            return;
+          }
+          // #179 extends per-record recovery to the other displayed collections.
+          if (result.unreadable.some(({ collection }) => collection !== 'assets' && collection !== 'gateways' && collection !== 'objects')) {
+            stream.close();
+            return;
+          }
+          awaitingSnapshot = false;
+          const { assets, observations, geoFeatures, tasks, taskQueues } = result.picture;
+          const unreadableAssets = new Map<string, string>();
+          for (const { collection, id, parts } of result.unreadable) {
+            if (collection !== 'assets' || id === undefined) continue;
+            unreadableAssets.set(id, parts.map(part =>
+              part.replace(/^reports\./, '').replace(/[A-Z]/g, letter => ' ' + letter.toLowerCase()) + ' unreadable'
+            ).join(' · '));
+          }
+          setState({ status: 'connected', assets, observations, geoFeatures, tasks, taskQueues,
+            unreadableAssets, unreadableMessage: false });
         };
         stream.onclose = () => reconnect();
       } catch (error) {

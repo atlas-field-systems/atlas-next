@@ -5,12 +5,13 @@ import { assetName, type Asset } from './picture';
 import { commandNames, type Task } from './task-picture';
 import type { TaskControls } from './task-queue';
 
-export function AssetList({ coordinateFormat, assets, selectedId, visible, failed, controls, select, inspect, center }: {
+export function AssetList({ coordinateFormat, assets, selectedId, visible, failed, unreadable, controls, select, inspect, center }: {
   coordinateFormat: MapPreferences['coordinateFormat'];
   assets: readonly Asset[];
   selectedId: string | null;
   visible?: readonly string[];
   failed: ReadonlyMap<string, Task>;
+  unreadable: ReadonlyMap<string, string>;
   controls: TaskControls;
   select: (id: string) => void;
   inspect: (id: string) => void;
@@ -50,6 +51,7 @@ export function AssetList({ coordinateFormat, assets, selectedId, visible, faile
       {rows.map((asset, i) => {
         const active = asset.assetId === selectedId;
         const offMap = Boolean(visible && !visible.includes(asset.assetId));
+        const warning = unreadable.get(asset.assetId);
         return (
           <li
             key={asset.assetId}
@@ -73,6 +75,7 @@ export function AssetList({ coordinateFormat, assets, selectedId, visible, faile
                 <small className={needsAttention(asset) ? 'warning' : ''}>
                   {summary(asset)}
                 </small>
+                {warning && <small className="warning">{warning}</small>}
                 {offMap && <span className="off-map">Off map</span>}
               </span>
             </button>
