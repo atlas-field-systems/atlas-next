@@ -8,7 +8,7 @@ if [ -n "${ATLAS_TEST_ARTIFACT_DIR:-}" ]; then
     'From the repository root, run:' \
     '  npm ci' \
     '  uv run --script fieldlink-codec/fetch-model.py' \
-    '  npm run check:node' \
+    '  npm run test:node' \
     'To rerun a single file from node.xml, run node --test <repository-relative file>.' \
     > "$ATLAS_TEST_ARTIFACT_DIR/rerun-node.txt"
   set -- --test-reporter=spec --test-reporter-destination=stdout \

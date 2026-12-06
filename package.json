@@ -14,7 +14,9 @@
   },
   "scripts": {
     "check": "npm run check:node && npm run check:python",
-    "check:node": "npm run build -w @atlas/fieldlink-codec && tsc --noEmit && npm run build -w interface && eslint . && node scripts/check-text.mjs && node scripts/check-duplicate-helpers.mjs && sh scripts/test-node.sh",
+    "check:node": "npm run check:static && sh scripts/test-node.sh",
+    "check:static": "npm run build -w @atlas/fieldlink-codec && tsc --noEmit && npm run build -w interface && eslint . && node scripts/check-text.mjs && node scripts/check-duplicate-helpers.mjs",
+    "test:node": "npm run build -w @atlas/fieldlink-codec && sh scripts/test-node.sh",
     "check:python": "sh scripts/check-python.sh",
     "check:browser": "bash interface/testing/run-browser-suite.sh"
   },

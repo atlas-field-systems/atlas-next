@@ -10,7 +10,7 @@ import vectors from '../fieldlink-codec/neural/tail-vectors.json' with { type: '
 test('a packed Fieldlink codec works outside the workspace', async t => {
   const cwd = mkdtempSync(join(tmpdir(), 'atlas-fieldlink-package-'));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
-  // check:node has already built the package.
+  // check:node and test:node build the package first.
   const tarball = execFileSync('npm', ['pack', '-w', '@atlas/fieldlink-codec', '--ignore-scripts',
     '--silent', '--pack-destination', cwd], { encoding: 'utf8' }).trim();
   writeFileSync(join(cwd, 'package.json'), '{"private":true}');

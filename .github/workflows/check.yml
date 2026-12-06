@@ -1,7 +1,7 @@
 name: Check
 on: [push, pull_request]
 jobs:
-  check:
+  check-static:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -12,6 +12,16 @@ jobs:
       - name: Verify the committed Fieldlink inference module
         run: sh fieldlink-codec/neural/rust/build-wasm.sh --check
       - run: npm ci
+      - run: npm run check:static
+  check-node-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
       - uses: astral-sh/setup-uv@v7
       - uses: actions/cache@v4
         with:
@@ -21,7 +31,7 @@ jobs:
         run: uv run --script fieldlink-codec/fetch-model.py
       - name: Verify Docker is available for the Compose test
         run: docker info && docker compose version
-      - run: npm run check:node
+      - run: npm run test:node
         env:
           ATLAS_TEST_ARTIFACT_DIR: ${{ runner.temp }}/atlas-node-tests
           ATLAS_NEURAL_MODEL_DIR: ${{ github.workspace }}/fieldlink-codec/.model
@@ -66,8 +76,12 @@ jobs:
           path: ${{ runner.temp }}/atlas-python-tests
   check-interface:
     runs-on: ubuntu-latest
-    # The browser suite takes 8 to 12 minutes on hosted runners. Leave headroom.
+    # Each shard starts its own fresh demo, so shards never share state.
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -80,10 +94,11 @@ jobs:
       - name: Run the full interface browser suite
         env:
           ATLAS_TEST_ARTIFACT_DIR: ${{ runner.temp }}/atlas-interface-tests
+          ATLAS_BROWSER_SHARD: ${{ matrix.shard }}/3
           NO_COLOR: "1"
         run: npm run check:browser
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: atlas-interface-tests
+          name: atlas-interface-tests-${{ matrix.shard }}
           path: ${{ runner.temp }}/atlas-interface-tests
