@@ -394,6 +394,9 @@ hold the durable results; this log points to them.
 | D384 | 2026-12-06 | Should Core say why it closed a live stream? | (Owner) Yes, as a separate Protocol change after #167. Exact close reasons need owner approval | #183 |
 | D385 | 2026-12-06 | How do HTTP and the WebSocket answer when Core briefly cannot read its key list or gateway records? | (Owner) Both answer 503 "try again shortly", and Core still writes it to the Diagnostic log. Replaces HTTP's 500 | #167 |
 | D386 | 2026-12-06 | Do HTTP and the WebSocket word the same rejection the same way? | (Owner) Yes, one message per rejection from the shared admission module | #167 |
+| D387 | 2026-12-06 | Should Core also serve an Observation's marker position and guide line endpoints? | (Owner) No. Core serves only the Observation ground area, for consistency and speed. Each client or Plugin works out its own marker position and guide lines, using its own terrain; screens may differ slightly where a guide meets a hill. Updates ADR-0026's stopgap note | ADR-0026, #171 |
+| D388 | 2026-12-06 | What does the Command Interface show for an Observation before terrain has loaded? | (Owner) The marker and ground area. Guide lines that need terrain stay hidden until it loads | #171 |
+| D389 | 2026-12-06 | How do Plugins get the same Observation marker position as the Command Interface? | (Owner) From shared code they can reuse, not from Core. The short Bearing elevation guide stays screen artwork in the Command Interface (D258) | #171 |
 
 ## Open questions
 
