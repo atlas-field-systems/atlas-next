@@ -79,17 +79,15 @@ test('a requested encode limit above 104 still sends longer notes without infere
   assert.equal(codec.neuralEncodeCalls, 0);
 });
 
-test('the default work limit keeps the 76-token note static and accepts a neural frame from a peer', { skip: skipModel }, () => {
+test('the default work limit encodes the 76-token note as a neural frame (D365)', { skip: skipModel }, () => {
   const codec = loadNeuralCodec(modelDirectory);
   const record = records[2976];
-  const lower = encode(record);
-  assert.equal(lower.length, 99);
+  assert.equal(encode(record).length, 99);
   const frame = codec.encode(record);
-  assert.deepEqual(frame, lower);
-  assert.equal(codec.neuralEncodeCalls, 0);
-  assert.equal(codec.neuralThresholdCrossings, 1);
-  assert.deepEqual(decode(frame), record);
-  assert.deepEqual(codec.decode(Buffer.from(vectors['2976'], 'hex')), record);
+  assert.deepEqual(Buffer.from(frame), Buffer.from(vectors['2976'], 'hex'));
+  assert.equal(frame.length, 64);
+  assert.equal(codec.neuralEncodeCalls, 1);
+  assert.deepEqual(codec.decode(frame), record);
 });
 
 test('a zero work limit counts tail notes without running the model', { skip: skipModel }, () => {
@@ -132,7 +130,7 @@ test('a long digit run falls back within the work of sending the lower tier', { 
 });
 
 test('all corpus records round-trip with independent neural tail frames and no growth', { skip: skipModel }, () => {
-  const codec = loadNeuralCodec(modelDirectory, { maxEncodeTokens: 76 });
+  const codec = loadNeuralCodec(modelDirectory);
   // Reference arithmetic wires (full360) with #148 headers, tier 1 and the research bounded ending.
   const expected = new Map(Object.entries(vectors).map(([i, hex]) => [Number(i), Buffer.from(hex, 'hex')]));
   let largestFrame = 0;

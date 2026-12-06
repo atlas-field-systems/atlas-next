@@ -178,7 +178,7 @@ function createCodec(profile?: NeuralProfile) {
 
 export const { encode, decode } = createCodec();
 
-export function loadNeuralCodec(modelDirectory: string, { maxEncodeTokens = 64 }: { maxEncodeTokens?: number } = {}) {
+export function loadNeuralCodec(modelDirectory: string, { maxEncodeTokens = 76 }: { maxEncodeTokens?: number } = {}) {
   if (!Number.isSafeInteger(maxEncodeTokens) || maxEncodeTokens < 0) {
     throw new RangeError('maxEncodeTokens must be a nonnegative safe integer');
   }
