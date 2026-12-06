@@ -14,5 +14,5 @@ We chose this over each client working the area out itself. The Command Interfac
 - The Protocol gains a Core-made area beside each Observation. Its shape needs the owner's approval before it lands.
 - Core needs terrain and a geoid model to turn the WGS84 ellipsoid altitudes in Observations (D199) into heights above the ground.
 - The Observation record itself stays raw and is never rewritten (D51).
-- The Command Interface keeps only drawing and screen-scale artwork, such as how far an open-ended Bearing guide reaches (D258). Its own ground-range calculation is a stopgap until Core serves the area.
+- Core serves only the area. Each client draws it and works out its own marker position and guide lines from its own terrain, such as how far an open-ended Bearing guide reaches (D258, D387).
 - Part of the deferred fusion work (D212) moves earlier: the terrain lookup and the area geometry.
