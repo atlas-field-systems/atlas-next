@@ -82,12 +82,13 @@ test('unreadable Task and Task queue updates preserve the last visible order and
   await page.getByRole('button', { name: /unreadable data/ }).waitFor({ state: 'detached' });
 });
 
-test('reordering with an unreadable Wanted order skips Tasks that finished', async t => {
+test('reordering with an unreadable Wanted order skips finished Tasks and keeps unreadable ones', async t => {
   const { page, picture, change } = await openPicture(t);
   const { assetId } = picture.assets.find(asset => asset.description.type === 'rover');
   const tasks = ['T2001', 'T2002', 'T2003'].map((taskId, index) =>
     ({ taskId, assetId, command: { name: 'move-to', latitude: 42 + index / 1000, longitude: -72.995 }, state: 'queued' }));
-  const ids = tasks.map(task => task.taskId);
+  const garbled = { ...tasks[0], taskId: 'T2000', state: 'unknown-state' };
+  const ids = ['T2000', ...tasks.map(task => task.taskId)];
   const queue = { assetId, queue: ids, wanted: ids, awaitingAsset: false, stale: false };
   const writes = [];
   await page.route(/\/assets\/[^/]+\/queue$/, route => {
@@ -95,7 +96,7 @@ test('reordering with an unreadable Wanted order skips Tasks that finished', asy
     return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
   });
   await page.getByRole('button', { name: 'Inspect Rover ' + assetId }).click();
-  change({ tasks: tasks.map(task => ({ task, requests: {} })), taskQueues: [queue] });
+  change({ tasks: [garbled, ...tasks].map(task => ({ task, requests: {} })), taskQueues: [queue] });
   const panel = page.getByRole('region', { name: 'Task queue' });
   await panel.getByRole('button', { name: 'Move Task 3 down' }).waitFor();
 
@@ -104,7 +105,7 @@ test('reordering with an unreadable Wanted order skips Tasks that finished', asy
   assert.equal(await panel.getByRole('button', { name: 'Move Task 2 down' }).isDisabled(), true);
   await panel.getByRole('button', { name: 'Move Task 1 down' }).click();
   for (let tries = 0; !writes.length && tries < 50; tries++) await page.waitForTimeout(100);
-  assert.deepEqual(writes, [{ queue: ['T2003', 'T2001'] }]);
+  assert.deepEqual(writes, [{ queue: ['T2000', 'T2003', 'T2001'] }]);
 });
 
 test('new unreadable items are located on the map or listed and counted', async t => {

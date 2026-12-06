@@ -19,6 +19,8 @@ interface AssetQueue {
   order: TaskRow[];
   // The pending and queued Task IDs the panel shows, in Wanted order.
   wanted: string[];
+  // The last readable Wanted order without Tasks known to have finished.
+  waiting: string[];
   core: TaskQueue;
 }
 
@@ -40,7 +42,8 @@ function projectQueues(tasks: readonly TaskRow[], queues: readonly TaskQueue[]) 
       if (row?.task.state === 'pending' || row?.task.state === 'queued') order.push(row);
     }
     const wanted = order.filter(row => row.task.state !== 'running').map(row => row.task.taskId);
-    byAsset.set(core.assetId, { core, order, wanted });
+    const finished = (id: string) => ['done', 'failed', 'cancelled'].includes(byId.get(id)?.task.state ?? '');
+    byAsset.set(core.assetId, { core, order, wanted, waiting: core.wanted.filter(id => !finished(id)) });
     routes[core.assetId] = order.flatMap(({ task, requests }, index) =>
       task.command.name === 'move-to'
         ? [{ ...task.command, id: task.taskId, number: index + 1, running: task.state === 'running',
@@ -95,12 +98,15 @@ export function useTaskQueue(tasks: readonly TaskRow[], queues: readonly TaskQue
       send('/tasks/' + encodeURIComponent(id) + '/cancel', 'POST', {});
     },
     reorder(assetId: string, id: string, step: -1 | 1) {
-      const wanted = projection.byAsset.get(assetId)?.wanted;
-      if (!wanted) return;
-      const index = wanted.indexOf(id);
-      const neighbor = index + step;
-      if (index < 0 || neighbor < 0 || neighbor >= wanted.length) return;
-      const order = [...wanted];
+      const view = projection.byAsset.get(assetId);
+      if (!view) return;
+      // Pick neighbors among the Tasks the panel shows, but keep unreadable waiting Tasks in place.
+      const shown = view.wanted.indexOf(id);
+      const other = shown < 0 ? undefined : view.wanted[shown + step];
+      const order = [...view.waiting];
+      const index = order.indexOf(id);
+      const neighbor = order.indexOf(other);
+      if (other === undefined || index < 0 || neighbor < 0) return;
       [order[index], order[neighbor]] = [order[neighbor], order[index]];
       send('/assets/' + encodeURIComponent(assetId) + '/queue', 'PUT', { queue: order });
     }
