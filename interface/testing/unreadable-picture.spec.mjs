@@ -68,10 +68,15 @@ test('unreadable Task and Task queue updates preserve the last visible order and
   await taskWarning.waitFor({ state: 'detached' });
   await queueWarning.waitFor();
 
-  change({ tasks: [{ task: { ...task, state: 'running' }, requests: {} }],
-    taskQueues: [{ ...queue, queue: [], wanted: [] }] });
-  await row.getByText('Running', { exact: true }).waitFor();
-  await taskWarning.waitFor({ state: 'detached' });
+  const waypoint = page.getByRole('img', { name: 'Waypoint 1', exact: true });
+  await waypoint.waitFor();
+  change({ tasks: [{ task: { ...task, state: 'done' }, requests: {} }],
+    taskQueues: [{ ...queue, queue: [], wanted: null }] });
+  await panel.getByText('No active or queued Tasks', { exact: true }).waitFor();
+  await waypoint.waitFor({ state: 'detached' });
+  await queueWarning.waitFor();
+
+  change({ taskQueues: [{ ...queue, queue: [], wanted: [] }] });
   await queueWarning.waitFor({ state: 'detached' });
   await mapWarning.waitFor({ state: 'detached' });
   await page.getByRole('button', { name: /unreadable data/ }).waitFor({ state: 'detached' });

@@ -52,7 +52,7 @@ def row_validators():
 
     identifier = {"type": "string", "minLength": 1}
     boolean = {"type": "boolean"}
-    order = {"type": "array", "items": identifier}
+    order = definition("tasks/task-queue")["properties"]["queue"]
     geo_feature = definition("map/geo-feature")
     geo_feature["properties"]["geometry"]["type"] = "object"
     geo_feature["additionalProperties"] = True
@@ -146,7 +146,7 @@ def row_validators():
     return readers
 
 
-def read_records(collection, rows):
+def read_records(collection, rows, previous_records):
     if not isinstance(rows, list):
         raise UnreadablePicture(f"Unreadable Picture stream collection {collection}")
     validator = row_validators()[collection]
@@ -158,6 +158,15 @@ def read_records(collection, rows):
             raise UnreadablePicture(
                 f"Unreadable Picture stream record {collection}/{key or '?'} at {path}: {error.message}"
             )
+        if collection == "tasks":
+            previous = previous_records.get(key)
+            if (
+                previous is not None
+                and row["task"]["assetId"] != previous["task"]["assetId"]
+            ):
+                raise UnreadablePicture(
+                    f"Unreadable Picture stream record {collection}/{key} at task.assetId: Task owner changed"
+                )
         if collection == "observations" and "area" in row:
             area = row["area"]
             polygons = (
@@ -176,8 +185,15 @@ def apply_picture(picture, frame):
     if not isinstance(frame, dict):
         raise UnreadablePicture("Unreadable Picture stream message")
     if frame.get("type") == "picture":
+        previous_tasks = (
+            {record_id("tasks", row): row for row in picture["tasks"]}
+            if picture is not None
+            else {}
+        )
         return {
-            name: list(dict(read_records(name, frame.get(name))).values())
+            name: list(
+                dict(read_records(name, frame.get(name), previous_tasks)).values()
+            )
             for name in RECORD_KEYS
         }
     if frame.get("type") != "pictureChange" or picture is None:
@@ -201,6 +217,6 @@ def apply_picture(picture, frame):
         records = {record_id(collection, row): row for row in picture[collection]}
         for key in deletions:
             records.pop(key, None)
-        records.update(read_records(collection, changed.get(collection, [])))
+        records.update(read_records(collection, changed.get(collection, []), records))
         current[collection] = list(records.values())
     return current

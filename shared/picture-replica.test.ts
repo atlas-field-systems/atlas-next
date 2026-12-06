@@ -74,15 +74,20 @@ test('an unreadable Task names its Asset and stays reported until it is removed'
   assert.deepEqual(replica.apply({ type: 'pictureChange', changed: {}, removed: {} }), {
     kind: 'applied', picture, unreadable
   });
+  const queue = { assetId: 'A2', queue: ['T1'], wanted: [], awaitingAsset: false, stale: false };
+  assert.deepEqual(replica.apply({ type: 'pictureChange', changed: { taskQueues: [queue] }, removed: {} }), {
+    kind: 'applied', picture: { ...picture, taskQueues: [queue] }, unreadable: [{ ...unreadable[0], assetId: 'A2' }]
+  });
   assert.deepEqual(replica.apply({ type: 'pictureChange', changed: {}, removed: { tasks: ['T1'] } }), {
-    kind: 'applied', picture, unreadable: []
+    kind: 'applied', picture: { ...picture, taskQueues: [queue] }, unreadable: []
   });
 });
 
 test('a known Task keeps its last good owner when an update changes its Asset', () => {
   const replica = createPictureReplica();
   const task = { taskId: 'T1', assetId: 'A1', state: 'queued', command: { name: 'return-home' } };
-  const original = { ...picture, tasks: [{ task, requests: {} }] };
+  const queue = { assetId: 'A2', queue: [], wanted: ['T1'], awaitingAsset: true, stale: false };
+  const original = { ...picture, tasks: [{ task, requests: {} }], taskQueues: [queue] };
   replica.apply({ type: 'picture', ...original });
 
   for (const assetId of [null, 'garbled', 'A2']) {

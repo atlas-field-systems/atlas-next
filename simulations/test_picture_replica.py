@@ -20,7 +20,7 @@ def test_picture_matches_cores_recorded_answers_and_rejects_unreadable_data():
         expected = entry.get("picture", expected)
         if entry.get("unreadable"):
             part = re.escape(entry["unreadable"][0])
-            with pytest.raises(UnreadablePicture, match=rf"assets/A1.*{part}"):
+            with pytest.raises(UnreadablePicture, match=rf" at {part}[.:]"):
                 apply_picture(picture, entry["message"])
         else:
             picture = apply_picture(picture, entry["message"])

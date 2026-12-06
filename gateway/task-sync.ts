@@ -46,7 +46,6 @@ export function taskSync(coreUrl: string, headers: () => Record<string, string> 
     });
     const replica = createPictureReplica();
     let reported = new Set<string>();
-    let unreadableTaskOwners = new Map<string, string>();
     events = socket;
     let heartbeat: NodeJS.Timeout | undefined;
     let answered = true;
@@ -87,26 +86,17 @@ export function taskSync(coreUrl: string, headers: () => Record<string, string> 
         if (result.kind === 'unreadableMessage') throw new Error('Invalid Core Picture stream frame');
         const next = assetStates(result.picture);
         const problems = new Set<string>();
-        const taskOwners = new Map<string, string>();
         for (const { assetId, collection, id, parts } of result.unreadable) {
-          let affected = assetId;
-          if (collection === 'tasks' && id !== undefined) {
-            // Keep the owner if the Task leaves its queue before the unreadable record is repaired.
-            affected ??= unreadableTaskOwners.get(id) ?? result.picture.taskQueues
-              .find(({ queue, wanted }) => queue.includes(id) || wanted.includes(id))?.assetId;
-            if (affected !== undefined) taskOwners.set(id, affected);
-          }
-          const owner = affected === undefined ? 'unknown Asset' : 'Asset ' + affected;
+          const owner = assetId === undefined ? 'unknown Asset' : 'Asset ' + assetId;
           problems.add(`Unreadable Core Picture stream data for ${owner} (${collection}${id ? ' ' + id : ''}, ${parts.join(', ')})`);
-          if (affected === undefined) continue;
+          if (assetId === undefined) continue;
           // Orders and settings must stay together while any of the Asset's records are unreadable.
-          const lastGood = states.get(affected);
-          if (lastGood) next.set(affected, lastGood);
-          else next.delete(affected);
+          const lastGood = states.get(assetId);
+          if (lastGood) next.set(assetId, lastGood);
+          else next.delete(assetId);
         }
         for (const problem of problems) if (!reported.has(problem)) diagnostic(problem);
         reported = problems;
-        unreadableTaskOwners = taskOwners;
         states = next;
         for (const [assetId, listener] of listeners) {
           const state = states.get(assetId);

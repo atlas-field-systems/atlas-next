@@ -86,6 +86,7 @@ const boolean = (value: unknown) => typeof value === 'boolean';
 const contact = (value: unknown) => value === null || boolean(value);
 const ids = (value: unknown) => Array.isArray(value) && value.every(isId);
 const protocol = (kind: Parameters<typeof validate>[0]): Check => value => validate(kind, value).length === 0;
+const taskOrder = required(queue => validate('taskQueue', { assetId: 'A1', queue }).length === 0);
 
 const fields = {
   gateways: { gatewayId: required(isId), inContact: required(boolean) },
@@ -106,7 +107,7 @@ const fields = {
     stale: optional(boolean)
   },
   taskQueues: {
-    assetId: required(isId), queue: required(ids), wanted: required(ids), awaitingAsset: required(boolean), stale: required(boolean)
+    assetId: required(isId), queue: taskOrder, wanted: taskOrder, awaitingAsset: required(boolean), stale: required(boolean)
   },
   observations: {
     observationId: required(isId), payload: required(isObservation), area: optional(isObservationArea)
@@ -282,6 +283,7 @@ export function createPictureReplica() {
     return { name, records, anonymous, rows, unreadable };
   });
   let initialized = false;
+  let unreadableTaskOwners = new Map<string, string>();
 
   return {
     apply(frame: unknown): PictureResult {
@@ -326,7 +328,21 @@ export function createPictureReplica() {
       }
       // The collection table supplies every key and only rows with every required field readable.
       const picture = Object.fromEntries(collections.map(({ name, rows }) => [name, rows])) as Picture;
-      return { kind: 'applied', picture, unreadable: collections.flatMap(collection => collection.unreadable) };
+      const issues = collections.flatMap(collection => collection.unreadable);
+      const queues = [...picture.taskQueues, ...issues.flatMap(issue => issue.collection === 'taskQueues' ? [issue.record] : [])];
+      const taskOwners = new Map<string, string>();
+      const unreadable = issues.map(issue => {
+        const { collection, id } = issue;
+        if (collection !== 'tasks' || id === undefined) return issue;
+        // Keep a trusted owner if the Task leaves its queue before the record is repaired.
+        const owner = issue.record.task?.assetId ?? queues.find(({ assetId, queue, wanted }) =>
+          assetId !== undefined && (queue?.includes(id) || wanted?.includes(id)))?.assetId ?? unreadableTaskOwners.get(id);
+        if (owner === undefined) return issue;
+        taskOwners.set(id, owner);
+        return { ...issue, assetId: owner };
+      });
+      unreadableTaskOwners = taskOwners;
+      return { kind: 'applied', picture, unreadable };
     }
   };
 }
