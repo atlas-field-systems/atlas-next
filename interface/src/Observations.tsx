@@ -1,6 +1,8 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
-import { assetName, feedKey, observationName, observationLabels, type ObservationType, observationRows, type Asset, type Observation } from './picture';
+import { assetName, feedKey, observationName, observationLabels, type ObservationType, type Asset, type Observation } from './picture';
 import { coreFetch } from './auth';
+import { isObservation, isObservationArea } from '../../protocol/index';
+import { isRecord } from '../../shared/record';
 import type { CoordinateFormat } from '@ridgeline/map';
 import { formatPosition } from './preferences';
 
@@ -31,6 +33,15 @@ async function download(id: string) {
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
 
+export function observationHistoryRows(value: unknown): Observation[] {
+  if (!Array.isArray(value) || !value.every((row: unknown): row is Observation =>
+    isRecord(row) && typeof row.observationId === 'string' &&
+    (typeof row.assetId === 'string' || typeof row.pluginId === 'string') && isObservation(row.payload) &&
+    (row.area === undefined || isObservationArea(row.area))
+  )) throw new Error('Invalid Observation in history');
+  return value;
+}
+
 function ThreadHistory({ row, coordinateFormat }: { row: Observation; coordinateFormat: CoordinateFormat }) {
   const [samples, setSamples] = useState<Observation[]>([]);
   const [error, setError] = useState(false);
@@ -53,7 +64,7 @@ function ThreadHistory({ row, coordinateFormat }: { row: Observation; coordinate
         try {
           const response = await coreFetch(path, { signal: controller.signal });
           if (!response.ok) throw new Error('History unavailable');
-          const history = observationRows(await response.json());
+          const history = observationHistoryRows(await response.json());
           if (!controller.signal.aborted) {
             setSamples(history);
             setError(false);
