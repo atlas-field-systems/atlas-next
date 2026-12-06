@@ -246,6 +246,8 @@ small {
   color: var(--quiet);
 }
 aside > .back-button { margin: 8px 12px 0; }
+.unreadable-item { margin: 8px; overflow-wrap: anywhere; }
+.unreadable-item button { color: inherit; text-align: left; text-decoration: underline; }
 .detail-symbol {
   display: block;
   width: 34px;

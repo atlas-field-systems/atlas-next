@@ -2,7 +2,8 @@ import { useMemo, useRef, useState } from 'react';
 import { AssetMap, type AssetMapHandle } from './AssetMap';
 import { assetSymbolUrl } from './asset-symbols';
 import { aircraftStatusText, type AircraftStatus } from './aircraft';
-import { type ObservationType, assetName, feedKey, usePicture, type Asset } from './picture';
+import { type ObservationType, assetName, feedKey, pictureRecordLabels, usePicture, type Asset, type DisplayedUnreadableRecord } from './picture';
+import { observationAnchor } from './observation-markers';
 
 import { useTaskQueue, type TaskControls } from './task-queue';
 import { GeoPanel } from './GeoPanel';
@@ -65,7 +66,8 @@ function AssetDetails({
       <h2>{assetName(asset)}</h2>
       <p className={link.tone}>{link.label}</p>
       {unreadable && <p className="warning">{unreadable}</p>}
-      {failure && <p className="warning">{commandNames[failure.command.name]} failed · {failure.reason}</p>}
+      {failure && <p className="warning">{commandNames[failure.command.name]} failed · {failure.reason}
+        {waypoints.unreadable.tasks.has(failure.taskId) && ' · Task unreadable'}</p>}
       <dl>
         <dt>Battery</dt>
         <dd>{battery ? Math.round(battery.percent) + '%' : 'Unreported'}</dd>
@@ -91,7 +93,8 @@ function AssetDetails({
           onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur(); }} />
       </label>}
       <AssetControls asset={asset} controls={waypoints} />
-      {(asset.description.commands.length > 0 || Boolean(waypoints.byAsset.get(asset.assetId)?.order.length)) && (
+      {(asset.description.commands.length > 0 || waypoints.unreadable.taskQueues.has(asset.assetId) ||
+        Boolean(waypoints.byAsset.get(asset.assetId)?.order.length)) && (
         <TaskQueuePanel asset={asset} controls={waypoints} coordinateFormat={coordinateFormat} />
       )}
       <small>Asset ID</small>
@@ -104,8 +107,9 @@ export default function App({ isAdmin, onSignOut }: { isAdmin: boolean; onSignOu
   const { preferences, update } = useMapPreferences();
   const basemap = useMemo(() => ({ kind: preferences.basemap, customTileUrl: preferences.customTileUrl }),
     [preferences.basemap, preferences.customTileUrl]);
-  const { assets, observations, geoFeatures, tasks, taskQueues, status, error, unreadableAssets, unreadableMessage } = usePicture();
-  const taskQueue = useTaskQueue(tasks, taskQueues, status === 'connected');
+  const { assets, observations, geoFeatures, tasks, taskQueues, status, error, unreadable, unreadableById, unreadableMessage } = usePicture();
+  const unreadableAssets = unreadableById.assets;
+  const taskQueue = useTaskQueue(tasks, taskQueues, status === 'connected', unreadableById);
   // The map owns the selected aircraft's status; Asset details repeats its warning next to the telemetry.
   const [aircraftStatus, setAircraftStatus] = useState<AircraftStatus>();
   // One thing is selected at a time: an Asset, a Geo feature or an Observation.
@@ -129,7 +133,7 @@ export default function App({ isAdmin, onSignOut }: { isAdmin: boolean; onSignOu
   if (selection?.kind === 'asset' && !selected && status === 'connected') setSelection(null);
   const [panel, setPanel] = useState<Panel | null>('list');
   const affectedAssets = useMemo(() => assets.filter(asset => unreadableAssets.has(asset.assetId)), [assets, unreadableAssets]);
-  if (panel === 'unreadable' && !affectedAssets.length) setPanel('list');
+  if (panel === 'unreadable' && !unreadable.length) setPanel('list');
   const area = useOperatingArea(isAdmin && panel === 'admin', preferences.showOperatingArea);
   const [hiddenTypes, setHiddenTypes] = useState<ReadonlySet<ObservationType>>(new Set());
   function toggleObservation(type: ObservationType) {
@@ -153,7 +157,6 @@ export default function App({ isAdmin, onSignOut }: { isAdmin: boolean; onSignOu
     if (id) setPanel('geo');
   }
   const activeMenu = panel === 'details' || panel === 'unreadable' ? 'list' : panel;
-  const panelTitle = navigation.find(([key]) => key === activeMenu)?.[1];
   const visibleObservations = useMemo(() => observations.filter(row => !hiddenTypes.has(row.payload.measurement.type) ||
             (selectedId && row.assetId === selectedId) ||
             (panel === 'observations' && (feedKey(row) === preview || feedKey(row) === observation))),
@@ -172,9 +175,50 @@ export default function App({ isAdmin, onSignOut }: { isAdmin: boolean; onSignOu
     return result;
   }, [tasks]);
   const attentionIds = useMemo(() => new Set([...failed.keys(), ...unreadableAssets.keys()]), [failed, unreadableAssets]);
+  const unreadableItems = useMemo(() => {
+    if (!unreadable.length) return [];
+    const onMap = {
+      assets: new Set(assets.filter(asset => asset.reports.position).map(asset => asset.assetId)),
+      tasks: new Set(assets.flatMap(asset => asset.reports.position
+        ? (taskQueue.controls.routes[asset.assetId] ?? []).map(waypoint => waypoint.id) : [])),
+      taskQueues: new Set<string>(),
+      observations: new Set(observations.map(row => row.observationId)),
+      geoFeatures: new Set(geoFeatures.map(row => row.featureId))
+    };
+    return unreadable.map((issue, index) => {
+      const { collection, id, location } = issue;
+      const position = location && (id === undefined || !onMap[collection].has(id))
+        ? location.kind === 'measurement' ? observationAnchor(location.measurement) : location
+        : undefined;
+      return {
+        issue, position, key: JSON.stringify([collection, id ?? index]),
+        label: 'Unreadable ' + pictureRecordLabels[collection] + (id ? ' · ' + id : '')
+      };
+    });
+  }, [unreadable, assets, observations, geoFeatures, taskQueue.controls.routes]);
+  const listedIssues = unreadableItems.filter(({ issue }) =>
+    issue.collection !== 'assets' || !affectedAssets.some(asset => asset.assetId === issue.id));
+  const panelTitle = panel === 'unreadable' && listedIssues.length ? 'Unreadable items'
+    : navigation.find(([key]) => key === activeMenu)?.[1];
   function inspect(id: string) {
     select('asset', id);
     setPanel('details');
+  }
+  function issueAction(issue: DisplayedUnreadableRecord) {
+    const { collection, id } = issue;
+    if (collection === 'observations') {
+      const report = observations.find(row => row.observationId === id);
+      if (report) return () => showObservation(feedKey(report));
+    }
+    if (collection === 'geoFeatures' && id && geoFeatures.some(row => row.featureId === id)) return () => showGeo(id);
+    const assetId = collection === 'tasks' ? issue.record.task?.assetId ?? issue.assetId : issue.assetId;
+    if (assetId && assets.some(asset => asset.assetId === assetId)) {
+      const order = taskQueue.controls.byAsset.get(assetId)?.order;
+      if (collection === 'taskQueues' || (collection === 'tasks' &&
+        (order?.some(({ task }) => task.taskId === id) || failed.get(assetId)?.taskId === id))) {
+        return () => inspect(assetId);
+      }
+    }
   }
   return (
     <main className={'shell' + (panel ? ' panel-open' : '')}>
@@ -193,10 +237,10 @@ export default function App({ isAdmin, onSignOut }: { isAdmin: boolean; onSignOu
               : 'Reconnecting to Core'}
         </span>
       </header>
-      {(unreadableMessage || affectedAssets.length > 0) && <Notice>
+      {(unreadableMessage || unreadable.length > 0) && <Notice>
         {unreadableMessage && <p>Picture stream message unreadable</p>}
-        {affectedAssets.length > 0 && <button onClick={() => setPanel('unreadable')}>
-          {affectedAssets.length === 1 ? '1 item has' : affectedAssets.length + ' items have'} unreadable data
+        {unreadable.length > 0 && <button onClick={() => setPanel('unreadable')}>
+          {unreadable.length === 1 ? '1 item has' : unreadable.length + ' items have'} unreadable data
         </button>}
       </Notice>}
       <nav aria-label="Map navigation">
@@ -231,11 +275,12 @@ export default function App({ isAdmin, onSignOut }: { isAdmin: boolean; onSignOu
           </div>
           {panel === 'tracks' && <p className="empty">Track display is in development.</p>}
           {panel === 'geo' && (
-            <GeoPanel editor={geoEditor} features={geoFeatures} selectedId={geoId}
+            <GeoPanel editor={geoEditor} features={geoFeatures} unreadable={unreadableById.geoFeatures} selectedId={geoId}
               select={showGeo} connected={status === 'connected'} />
           )}
           {panel === 'observations' && (
-            <ObservationFeed coordinateFormat={preferences.coordinateFormat} rows={observations} assets={assets} hidden={hiddenTypes}
+            <ObservationFeed coordinateFormat={preferences.coordinateFormat} rows={observations} assets={assets}
+              unreadable={unreadableById.observations} hidden={hiddenTypes}
               toggle={toggleObservation} preview={setPreview} selected={observation} select={showObservation} />
           )}
           {panel === 'settings' && <Settings preferences={preferences} update={update} onSignOut={onSignOut} />}
@@ -247,7 +292,15 @@ export default function App({ isAdmin, onSignOut }: { isAdmin: boolean; onSignOu
               heightUnavailable={aircraftStatus === 'height-unavailable'} unreadable={unreadableAssets.get(selected.assetId)} />
           )}
           {panel === 'unreadable' && <button className="back-button" onClick={() => setPanel('list')}>‹ &nbsp; All Assets</button>}
-          {(panel === 'list' || panel === 'unreadable' || (panel === 'details' && !selected)) && (
+          {panel === 'unreadable' && listedIssues.length > 0 && <ul aria-label="Unreadable items">
+            {listedIssues.map(({ issue, label, key, position }) => {
+              const open = position ? () => map.current?.centerOn(position) : issueAction(issue);
+              return <li key={key} className="unreadable-item warning">
+                {open ? <button onClick={open}>{label}</button> : label}
+              </li>;
+            })}
+          </ul>}
+          {(panel === 'list' || (panel === 'unreadable' && affectedAssets.length > 0) || (panel === 'details' && !selected)) && (
             <AssetList key={panel} coordinateFormat={preferences.coordinateFormat} visible={visible}
               assets={panel === 'unreadable' ? affectedAssets : assets}
               controls={taskQueue.controls} failed={failed} unreadable={unreadableAssets} selectedId={selectedId} inspect={inspect}
@@ -278,11 +331,14 @@ export default function App({ isAdmin, onSignOut }: { isAdmin: boolean; onSignOu
           onAircraftStatus={setAircraftStatus}
           basemapPreference={basemap}
           geoFeatures={geoFeatures}
+          unreadableGeoFeatures={unreadableById.geoFeatures}
           selectedGeoId={geoId}
           onGeoSelect={showGeo}
           onGeoOpen={() => { setSelection(null); setPanel('geo'); }}
           onGeoEditor={setGeoEditor}
           observations={visibleObservations}
+          unreadableObservations={unreadableById.observations}
+          unreadableItems={unreadableItems}
           focusedObservations={focusedObservations}
           selectedObservation={observation}
           onObservationSelect={showObservation}

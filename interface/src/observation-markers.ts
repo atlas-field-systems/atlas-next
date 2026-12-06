@@ -43,7 +43,7 @@ export function altitudeAnchor({ payload: { measurement } }: Observation) {
   }
 }
 
-function observationAnchor(measurement: Measurement): Coordinates {
+export function observationAnchor(measurement: Measurement): Coordinates {
   if (measurement.type === 'area') return areaCenter(measurement.corners);
   if (measurement.type === 'point') return measurement;
   if (measurement.type !== 'bearing-range' || measurement.azimuth.error >= 180) return measurement.observer;

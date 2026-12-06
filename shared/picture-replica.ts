@@ -125,8 +125,13 @@ export type UnreadablePictureRecord = {
     assetId?: string;
     parts: readonly string[];
     record: Readonly<Partial<PictureRecord[Collection]>>;
+    location?: PictureRecordLocation;
   }
 }[PictureCollection];
+
+type PictureRecordLocation =
+  | { kind: 'coordinates'; latitude: number; longitude: number }
+  | { kind: 'measurement'; measurement: ObservationIndexFields['measurement'] };
 
 export type PictureResult = { kind: 'applied'; picture: Picture; unreadable: UnreadablePictureRecord[] } |
   { kind: 'unreadableMessage' };
@@ -177,6 +182,65 @@ function readRow(collection: PictureCollection, value: unknown, previous: Row = 
   return result;
 }
 
+function readCoordinates(value: unknown): Extract<PictureRecordLocation, { kind: 'coordinates' }> | undefined {
+  if (!isRecord(value)) return;
+  const { latitude, longitude } = value;
+  if (typeof latitude === 'number' && Math.abs(latitude) <= 90 &&
+      typeof longitude === 'number' && Math.abs(longitude) <= 180) {
+    return { kind: 'coordinates', latitude, longitude };
+  }
+}
+
+function firstReadableCoordinate(value: unknown) {
+  if (!Array.isArray(value)) return;
+  for (const vertex of value) {
+    const point = readCoordinates(vertex);
+    if (point) return point;
+  }
+}
+
+function unreadableLocation(collection: PictureCollection, record: Row, value: unknown): PictureRecordLocation | undefined {
+  if (!isRecord(value)) return;
+  switch (collection) {
+    case 'assets': {
+      const last = record.reports;
+      return (isRecord(last) ? readCoordinates(last.position) : undefined) ??
+        (isRecord(value.reports) ? readCoordinates(value.reports.position) : undefined);
+    }
+    case 'tasks': {
+      const task = record.task ?? value.task;
+      const command = isRecord(task) ? task.command : undefined;
+      if (isRecord(command) && command.name === 'move-to') return readCoordinates(command);
+      return;
+    }
+    case 'geoFeatures': {
+      const geometry = record.geometry ?? value.geometry;
+      if (isRecord(geometry)) return firstReadableCoordinate(geometry.vertices);
+      return;
+    }
+    case 'observations': {
+      const payload = record.payload ?? value.payload;
+      if (isRecord(payload) && isRecord(payload.measurement)) {
+        const { measurement } = payload;
+        // Check the reported measurement independently of the Observation metadata.
+        const candidate = { measurement, observedAt: '1970-01-01T00:00:00.000Z', detectedKind: 'unknown', sensor: 'other' };
+        if (isObservation(candidate)) return { kind: 'measurement', measurement: candidate.measurement };
+        const point = measurement.type === 'point' ? readCoordinates(measurement)
+          : measurement.type === 'area' ? firstReadableCoordinate(measurement.corners)
+          : measurement.type === 'bearing' || measurement.type === 'range' ? readCoordinates(measurement.observer)
+          : undefined;
+        if (point) return point;
+      }
+      if (isObservationArea(record.area)) {
+        const polygon = record.area.type === 'Polygon' ? record.area.coordinates : record.area.coordinates[0];
+        const [longitude, latitude] = polygon[0][0];
+        return { kind: 'coordinates', latitude, longitude };
+      }
+      return;
+    }
+  }
+}
+
 function unreadableRecord(collection: PictureCollection, id: string | undefined, row: ReadRow, value: unknown): UnreadablePictureRecord {
   let assetId = row.record.assetId;
   if (collection === 'tasks') {
@@ -184,9 +248,10 @@ function unreadableRecord(collection: PictureCollection, id: string | undefined,
     const last = row.record.task;
     assetId = isId(task?.assetId) ? task.assetId : isRecord(last) ? last.assetId : undefined;
   }
+  const location = unreadableLocation(collection, row.record, value);
   // Each field here passed its collection's check or comes from an earlier readable part.
   return { collection, ...(id !== undefined && { id }), ...(isId(assetId) && { assetId }),
-    parts: row.parts, record: row.record } as UnreadablePictureRecord;
+    parts: row.parts, record: row.record, ...(location && { location }) } as UnreadablePictureRecord;
 }
 
 function messageParts(frame: unknown, initialized: boolean) {

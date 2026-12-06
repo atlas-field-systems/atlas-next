@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { createPictureReplica, type Picture } from '../../shared/picture-replica';
+import { createPictureReplica, type Picture, type UnreadablePictureRecord } from '../../shared/picture-replica';
 import { isRecord } from '../../shared/record';
 import { coreFetch, redirectToLogin } from './auth';
 
@@ -28,16 +28,21 @@ export function feedKey(row: Observation) {
 }
 
 type Status = 'connecting' | 'connected' | 'reconnecting' | 'error';
+export type DisplayedUnreadableRecord = Exclude<UnreadablePictureRecord, { collection: 'gateways' | 'objects' }>;
 type PictureState = Pick<Picture, 'assets' | 'observations' | 'geoFeatures' | 'tasks' | 'taskQueues'> & {
   status: Status;
   error?: string;
-  unreadableAssets: ReadonlyMap<string, string>;
+  unreadable: readonly DisplayedUnreadableRecord[];
   unreadableMessage: boolean;
 };
 
-export function usePicture(): PictureState {
+export const pictureRecordLabels = {
+  assets: 'Asset', tasks: 'Task', taskQueues: 'Task queue', observations: 'Observation', geoFeatures: 'Geo feature'
+} satisfies Record<DisplayedUnreadableRecord['collection'], string>;
+
+export function usePicture() {
   const [state, setState] = useState<PictureState>({ assets: [], observations: [], geoFeatures: [], tasks: [], taskQueues: [],
-    status: 'connecting', unreadableAssets: new Map(), unreadableMessage: false });
+    status: 'connecting', unreadable: [], unreadableMessage: false });
   useEffect(() => {
     const controller = new AbortController();
     const replica = createPictureReplica();
@@ -83,22 +88,15 @@ export function usePicture(): PictureState {
             stream.close();
             return;
           }
-          // #179 extends per-record recovery to the other displayed collections.
-          if (result.unreadable.some(({ collection }) => collection !== 'assets' && collection !== 'gateways' && collection !== 'objects')) {
-            stream.close();
-            return;
-          }
           awaitingSnapshot = false;
           const { assets, observations, geoFeatures, tasks, taskQueues } = result.picture;
-          const unreadableAssets = new Map<string, string>();
-          for (const { collection, id, parts } of result.unreadable) {
-            if (collection !== 'assets' || id === undefined) continue;
-            unreadableAssets.set(id, parts.map(part =>
-              part.replace(/^reports\./, '').replace(/[A-Z]/g, letter => ' ' + letter.toLowerCase()) + ' unreadable'
-            ).join(' · '));
-          }
-          setState({ status: 'connected', assets, observations, geoFeatures, tasks, taskQueues,
-            unreadableAssets, unreadableMessage: false });
+          const issues = result.unreadable.filter(issue => issue.collection !== 'gateways' && issue.collection !== 'objects');
+          setState(previous => {
+            const sameIssues = issues.length === previous.unreadable.length &&
+              issues.every((issue, index) => issue === previous.unreadable[index]);
+            return { status: 'connected', assets, observations, geoFeatures, tasks, taskQueues,
+              unreadable: sameIssues ? previous.unreadable : issues, unreadableMessage: false };
+          });
         };
         stream.onclose = () => reconnect();
       } catch (error) {
@@ -114,5 +112,17 @@ export function usePicture(): PictureState {
   }, []);
   const observations = useMemo(() =>
     state.observations.toSorted((a, b) => b.payload.observedAt.localeCompare(a.payload.observedAt)), [state.observations]);
-  return { ...state, observations };
+  const unreadableById = useMemo(() => {
+    const warnings = { assets: new Map<string, string>(), tasks: new Map<string, string>(),
+      taskQueues: new Map<string, string>(), observations: new Map<string, string>(), geoFeatures: new Map<string, string>() };
+    for (const { collection, id, parts } of state.unreadable) {
+      if (id === undefined) continue;
+      const label = collection === 'assets' ? parts.map(part =>
+        part.replace(/^reports\./, '').replace(/[A-Z]/g, letter => ' ' + letter.toLowerCase()) + ' unreadable'
+      ).join(' · ') : pictureRecordLabels[collection] + ' unreadable';
+      warnings[collection].set(id, label);
+    }
+    return warnings;
+  }, [state.unreadable]);
+  return { ...state, observations, unreadableById };
 }

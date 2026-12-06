@@ -24,11 +24,14 @@ import type { AreaCentre, OperatingArea } from '../../shared/map-geometry';
 
 export interface AssetMapProps {
   geoFeatures?: readonly GeoFeature[];
+  unreadableGeoFeatures: ReadonlyMap<string, string>;
   selectedGeoId?: string | null;
   onGeoSelect?: (featureId: string | null) => void;
   onGeoOpen?: () => void;
   onGeoEditor?: (editor: GeoEditor | null) => void;
   observations: Observation[];
+  unreadableObservations: ReadonlyMap<string, string>;
+  unreadableItems: readonly { label: string; position?: { longitude: number; latitude: number } }[];
   selectedObservation?: string | null;
   onObservationSelect: (key: string) => void;
   focusedObservations: readonly string[];
@@ -56,6 +59,7 @@ export interface AssetMapProps {
 
 export interface AssetMapHandle {
   centerOnAsset: (assetId: string) => void;
+  centerOn: (position: { longitude: number; latitude: number }) => void;
 }
 
 type AssetFeatureProperties = {
@@ -65,7 +69,12 @@ type AssetFeatureProperties = {
   icon?: string;
   kind?: 'asset' | 'geo' | 'observation';
   observationKey?: string;
+  unreadable?: string;
 };
+
+function mapFeatureName({ name, unreadable }: AssetFeatureProperties) {
+  return [name, unreadable].filter(Boolean).join(' · ');
+}
 
 const outlineId = 'atlas-operating-area';
 
@@ -110,10 +119,13 @@ export const AssetMap = forwardRef<AssetMapHandle, AssetMapProps>(function Asset
   {
     assets,
     observations,
+    unreadableObservations,
+    unreadableItems,
     focusedObservations,
     selectedObservation,
     onObservationSelect,
     geoFeatures = [],
+    unreadableGeoFeatures,
     selectedGeoId,
     onGeoSelect,
     onGeoEditor,
@@ -187,6 +199,9 @@ export const AssetMap = forwardRef<AssetMapHandle, AssetMapProps>(function Asset
   useImperativeHandle(
     ref,
     () => ({
+      centerOn({ longitude, latitude }) {
+        viewportRef.current?.setCamera({ center: [longitude, latitude] }, { duration: 0 });
+      },
       centerOnAsset(assetId) {
         const feature = viewportRef.current?.getFeature(assetId);
         if (feature?.geometry.type === 'Point') {
@@ -214,7 +229,7 @@ export const AssetMap = forwardRef<AssetMapHandle, AssetMapProps>(function Asset
       fetchElevation: fetchCoreElevation,
       hillshadeOptions: { intensity: 0.2, shadowColor: '#202b24', highlightColor: '#b1b6a3' },
       camera: { center: [-98.5795, 39.8283], zoom: 3.2 },
-      name: (feature) => feature.properties.name ?? '',
+      name: (feature) => mapFeatureName(feature.properties),
       style: (feature) => ({
         ...(feature.properties.kind === 'geo' && geoMapStyle),
         icon: feature.properties.icon ?? '',
@@ -222,11 +237,12 @@ export const AssetMap = forwardRef<AssetMapHandle, AssetMapProps>(function Asset
         ...(feature.properties.kind !== 'geo' && { circleVisible: false, pickRadius: 12 }),
         ...(feature.properties.kind === 'observation' && { color: '#8bdccf' }),
         label: feature.properties.kind !== 'asset'
-          ? feature.properties.name ?? ''
+          ? mapFeatureName(feature.properties)
           : labelsRef.current ? `${feature.properties.inContact === false || feature.properties.attention ? '⚠ ' : ''}${feature.properties.name ?? ''}` : '',
         labelStyle: {
           size: 11,
-          color: feature.properties.kind === 'observation' ? '#ddede7' : feature.properties.inContact === false ? '#e5b76a' : '#f5f2e9',
+          color: feature.properties.unreadable || feature.properties.inContact === false ? '#e5b76a'
+            : feature.properties.kind === 'observation' ? '#ddede7' : '#f5f2e9',
           haloColor: '#151918',
           haloWidth: 3,
           offset: [0, 1.4]
@@ -456,8 +472,8 @@ export const AssetMap = forwardRef<AssetMapHandle, AssetMapProps>(function Asset
   useEffect(() => {
     const viewport = viewportRef.current;
     if (!viewport) return;
-    geoEditorRef.current?.sync(geoFeatures);
-  }, [geoFeatures, map]);
+    geoEditorRef.current?.sync(geoFeatures, unreadableGeoFeatures);
+  }, [geoFeatures, unreadableGeoFeatures, map]);
 
   useEffect(() => {
     const viewport = viewportRef.current;
@@ -493,9 +509,10 @@ export const AssetMap = forwardRef<AssetMapHandle, AssetMapProps>(function Asset
     }
   }, [assets, selectedAssetId, hoveredId, attentionIds, showAssetLabels, showAircraft3d, cameraTerrainVisibility, selectedCameraRange, altitudeRevision]);
 
-  const observationFeatures = useMemo(() => observations.map(row => observationFeature(row,
-    focusedObservations.includes(feedKey(row)) || hoveredId === observationFeatureId(row)
-  )), [observations, focusedObservations, hoveredId, altitudeRevision]);
+  const observationFeatures = useMemo(() => observations.map(row => {
+    const feature = observationFeature(row, focusedObservations.includes(feedKey(row)) || hoveredId === observationFeatureId(row));
+    return { ...feature, properties: { ...feature.properties, unreadable: unreadableObservations.get(row.observationId) } };
+  }), [observations, unreadableObservations, focusedObservations, hoveredId, altitudeRevision]);
   useEffect(() => {
     const viewport = viewportRef.current;
     if (!viewport) return;
@@ -503,7 +520,21 @@ export const AssetMap = forwardRef<AssetMapHandle, AssetMapProps>(function Asset
     viewport.remove(viewport.getFeatures().filter(feature =>
       feature.properties.kind === 'observation' && !valid.has(feature.id)).map(feature => feature.id));
     viewport.upsert(observationFeatures);
-  }, [observationFeatures]);
+  }, [map, observationFeatures]);
+
+  useEffect(() => {
+    if (!map) return;
+    const markers = unreadableItems.flatMap(({ label, position }) => {
+      if (!position) return [];
+      const element = document.createElement('span');
+      element.className = 'unreadable-map-marker warning';
+      element.textContent = label;
+      element.setAttribute('role', 'img');
+      element.setAttribute('aria-label', label);
+      return [new Marker({ element, anchor: 'bottom' }).setLngLat([position.longitude, position.latitude]).addTo(map)];
+    });
+    return () => markers.forEach(marker => marker.remove());
+  }, [map, unreadableItems]);
 
   const selectedObservationId = selectedObservation
     ? observationFeatures.find(feature => feature.properties.observationKey === selectedObservation)?.id : undefined;

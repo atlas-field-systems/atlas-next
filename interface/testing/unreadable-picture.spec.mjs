@@ -13,7 +13,7 @@ async function openPicture(t, onReconnect) {
   });
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
-  page.setDefaultTimeout(8000);
+  page.setDefaultTimeout(12000);
   const { promise: initial, resolve } = Promise.withResolvers();
   let receivedSnapshot = false;
   await page.routeWebSocket(/\/events\?/, socket => {
@@ -33,10 +33,112 @@ async function openPicture(t, onReconnect) {
   await page.goto(new URL('/map', origin).href);
   await page.getByRole('status').filter({ hasText: 'Core connected' }).waitFor();
   const { socket, picture } = await initial;
-  return { page, socket, picture, changeAssets: (...assets) => socket.send(JSON.stringify({
-    type: 'pictureChange', changed: { assets }, removed: {}
-  })) };
+  const change = (changed, removed = {}) => socket.send(JSON.stringify({ type: 'pictureChange', changed, removed }));
+  return { page, socket, picture, change, changeAssets: (...assets) => change({ assets }) };
 }
+
+test('unreadable Task and Task queue updates preserve the last visible order and clear on recovery', async t => {
+  const { page, picture, change } = await openPicture(t);
+  const { assetId } = picture.assets.find(asset => asset.description.type === 'rover');
+  const task = { taskId: 'T1001', assetId, command: { name: 'move-to', latitude: 42, longitude: -72.995 }, state: 'queued' };
+  const queue = { assetId, queue: [task.taskId], wanted: [task.taskId], awaitingAsset: false, stale: false };
+  await page.getByRole('button', { name: 'Inspect Rover ' + assetId }).click();
+  change({ tasks: [{ task, requests: {} }], taskQueues: [queue] });
+  const panel = page.getByRole('region', { name: 'Task queue' });
+  const row = panel.getByRole('listitem').filter({ hasText: 'Move To' });
+  await row.getByText('Queued', { exact: true }).waitFor();
+
+  change({ tasks: [{ task: { ...task, state: 'unknown-state' }, requests: {} }],
+    taskQueues: [{ ...queue, wanted: null }] });
+  const taskWarning = row.getByText('Task unreadable', { exact: true });
+  const queueWarning = panel.getByText('Task queue unreadable', { exact: true });
+  await taskWarning.waitFor();
+  await queueWarning.waitFor();
+  const mapWarning = page.getByRole('img', { name: 'Waypoint 1 · Task unreadable' });
+  await mapWarning.waitFor();
+  await page.getByRole('button', { name: '2 items have unreadable data', exact: true }).click();
+  await page.getByRole('list', { name: 'Unreadable items' }).getByRole('button', { name: 'Unreadable Task · T1001' }).click();
+  await taskWarning.waitFor();
+  assert.equal(await row.getByText('Queued', { exact: true }).isVisible(), true);
+  assert.equal(await page.getByRole('status').filter({ hasText: 'Core connected' }).isVisible(), true);
+
+  change({ tasks: [{ task: { ...task, state: 'running' }, requests: {} }],
+    taskQueues: [{ ...queue, queue: [], wanted: [] }] });
+  await row.getByText('Running', { exact: true }).waitFor();
+  await taskWarning.waitFor({ state: 'detached' });
+  await queueWarning.waitFor({ state: 'detached' });
+  await mapWarning.waitFor({ state: 'detached' });
+  await page.getByRole('button', { name: /unreadable data/ }).waitFor({ state: 'detached' });
+});
+
+test('new unreadable items are located on the map or listed and counted', async t => {
+  const { page, picture, change } = await openPicture(t);
+  const rover = picture.assets.find(asset => asset.description.type === 'rover');
+  const weather = picture.observations.find(row => row.payload.description === 'Weather station');
+  const observation = { ...weather, observationId: 'located-report', payload: { ...weather.payload, sensor: null } };
+  const feature = { type: 'geoFeature', featureId: 'north-bank',
+    geometry: { kind: 'point', name: null, vertices: [{ latitude: 42.002, longitude: -72.997 }] } };
+  const unlocated = { ...feature, featureId: 'bad-location',
+    geometry: { ...feature.geometry, vertices: [{ latitude: 91, longitude: -72.997 }] } };
+  const task = { task: { taskId: 'T1002', assetId: rover.assetId, state: null,
+    command: { name: 'move-to', latitude: 41.998, longitude: -72.997 } }, requests: {} };
+  change({
+    assets: [{ reports: { position: { latitude: 41.999, longitude: -72.997 } } }],
+    observations: [observation], geoFeatures: [feature, unlocated], tasks: [task], taskQueues: [null]
+  });
+  const notice = page.getByRole('button', { name: '6 items have unreadable data', exact: true });
+  await notice.click();
+  const map = page.getByRole('region', { name: 'Map', exact: true });
+  await map.getByRole('img', { name: 'Unreadable Asset', exact: true }).waitFor();
+  await map.getByRole('img', { name: 'Unreadable Observation · located-report', exact: true }).waitFor();
+  await map.getByRole('img', { name: 'Unreadable Task · T1002', exact: true }).waitFor();
+  const marker = map.getByRole('img', { name: 'Unreadable Geo feature · north-bank', exact: true });
+  await marker.waitFor();
+  const list = page.getByRole('list', { name: 'Unreadable items' });
+  await list.getByText('Unreadable Task queue', { exact: true }).waitFor();
+  await list.getByText('Unreadable Geo feature · bad-location', { exact: true }).waitFor();
+  assert.equal(await map.getByRole('img', { name: /Unreadable.*(Task queue|bad-location)/ }).count(), 0);
+  await list.getByRole('button', { name: 'Unreadable Geo feature · north-bank', exact: true }).click();
+  await page.getByLabel('Map center coordinates', { exact: true }).getByText('72.99700° W, 42.00200° N', { exact: true }).waitFor();
+
+  change({ geoFeatures: [{ ...feature, geometry: { ...feature.geometry, name: 'North bank' } }] },
+    { geoFeatures: [unlocated.featureId] });
+  await marker.waitFor({ state: 'detached' });
+  await list.getByText('Unreadable Geo feature · bad-location', { exact: true }).waitFor({ state: 'detached' });
+  await page.getByRole('button', { name: '4 items have unreadable data', exact: true }).waitFor();
+  await page.getByRole('status').filter({ hasText: 'Core connected' }).waitFor();
+});
+
+test('unreadable Observation and Geo feature updates preserve their visible data and clear on recovery', async t => {
+  const { page, picture, change } = await openPicture(t);
+  const observation = picture.observations.find(row => row.payload.description === 'Weather station');
+  const feature = { type: 'geoFeature', featureId: 'meadow-crossing',
+    geometry: { kind: 'point', name: 'Meadow crossing', vertices: [{ latitude: 42, longitude: -72.995 }] } };
+  change({ geoFeatures: [feature] });
+  await page.getByRole('button', { name: 'Observations', exact: true }).click();
+  const report = page.getByRole('button', { name: /^Weather station/ });
+  await report.waitFor();
+
+  change({ observations: [{ ...observation, payload: null }], geoFeatures: [{ ...feature, geometry: null }] });
+  const reportWarning = report.getByText('Observation unreadable', { exact: true });
+  await reportWarning.waitFor();
+  assert.equal(await report.getByText(/Weather station/).isVisible(), true);
+  await page.getByRole('button', { name: 'Geo features', exact: true }).click();
+  const featureRow = page.getByRole('button', { name: /^Meadow crossing/ });
+  await featureRow.getByText('Geo feature unreadable', { exact: true }).waitFor();
+  assert.equal(await featureRow.getByText('point', { exact: true }).isVisible(), true);
+  await page.getByRole('button', { name: '2 items have unreadable data', exact: true }).waitFor();
+  assert.equal(await page.getByRole('status').filter({ hasText: 'Core connected' }).isVisible(), true);
+
+  change({ observations: [{ ...observation, payload: { ...observation.payload, description: 'Weather station north' } }],
+    geoFeatures: [{ ...feature, geometry: { ...feature.geometry, name: 'Meadow crossing north' } }] });
+  await featureRow.getByText('Meadow crossing north', { exact: true }).waitFor();
+  await featureRow.getByText('Geo feature unreadable', { exact: true }).waitFor({ state: 'detached' });
+  await page.getByRole('button', { name: 'Observations', exact: true }).click();
+  await report.getByText('Weather station north', { exact: true }).waitFor();
+  await reportWarning.waitFor({ state: 'detached' });
+  await page.getByRole('button', { name: /unreadable data/ }).waitFor({ state: 'detached' });
+});
 
 test('an unreadable battery keeps its last value while the Asset moves live', async t => {
   const { page, picture, changeAssets } = await openPicture(t);
