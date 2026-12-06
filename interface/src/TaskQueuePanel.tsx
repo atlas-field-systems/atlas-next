@@ -23,7 +23,7 @@ export function TaskQueuePanel({ asset, controls, coordinateFormat = 'dd' }: {
       <ol>{view?.order.map(({ task, requests }, index) => {
         const { command } = task;
         const number = index + 1;
-        const slot = view.core.wanted.indexOf(task.taskId);
+        const slot = view.wanted.indexOf(task.taskId);
         const reported = view.core.queue.indexOf(task.taskId);
         const taskWarning = controls.unreadable.tasks.get(task.taskId);
         return <li key={task.taskId}>
@@ -40,7 +40,7 @@ export function TaskQueuePanel({ asset, controls, coordinateFormat = 'dd' }: {
           <div className="task-actions">
             {slot >= 0 && <>
               <button disabled={!canReorder || slot === 0} aria-label={'Move Task ' + number + ' up'} onClick={() => controls.reorder(asset.assetId, task.taskId, -1)}>↑</button>
-              <button disabled={!canReorder || slot === view.core.wanted.length - 1} aria-label={'Move Task ' + number + ' down'} onClick={() => controls.reorder(asset.assetId, task.taskId, 1)}>↓</button>
+              <button disabled={!canReorder || slot === view.wanted.length - 1} aria-label={'Move Task ' + number + ' down'} onClick={() => controls.reorder(asset.assetId, task.taskId, 1)}>↓</button>
             </>}
             <button disabled={!canCancel || requests.cancelRequested} aria-label={'Cancel Task ' + number}
               onClick={() => controls.cancel(task.taskId)}>×</button>

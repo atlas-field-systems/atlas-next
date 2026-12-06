@@ -17,6 +17,8 @@ export interface Waypoint {
 type Target = Pick<Waypoint, 'latitude' | 'longitude'>;
 interface AssetQueue {
   order: TaskRow[];
+  // The pending and queued Task IDs the panel shows, in Wanted order.
+  wanted: string[];
   core: TaskQueue;
 }
 
@@ -37,7 +39,8 @@ function projectQueues(tasks: readonly TaskRow[], queues: readonly TaskQueue[]) 
       const row = byId.get(id);
       if (row?.task.state === 'pending' || row?.task.state === 'queued') order.push(row);
     }
-    byAsset.set(core.assetId, { core, order });
+    const wanted = order.filter(row => row.task.state !== 'running').map(row => row.task.taskId);
+    byAsset.set(core.assetId, { core, order, wanted });
     routes[core.assetId] = order.flatMap(({ task, requests }, index) =>
       task.command.name === 'move-to'
         ? [{ ...task.command, id: task.taskId, number: index + 1, running: task.state === 'running',
@@ -92,7 +95,7 @@ export function useTaskQueue(tasks: readonly TaskRow[], queues: readonly TaskQue
       send('/tasks/' + encodeURIComponent(id) + '/cancel', 'POST', {});
     },
     reorder(assetId: string, id: string, step: -1 | 1) {
-      const wanted = projection.byAsset.get(assetId)?.core.wanted;
+      const wanted = projection.byAsset.get(assetId)?.wanted;
       if (!wanted) return;
       const index = wanted.indexOf(id);
       const neighbor = index + step;
