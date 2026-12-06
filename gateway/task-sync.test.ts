@@ -1,113 +1,192 @@
 import assert from 'node:assert/strict';
-import { EventEmitter, once } from 'node:events';
+import { EventEmitter, on, once } from 'node:events';
 import test, { type TestContext } from 'node:test';
-import { WebSocketServer, type WebSocket } from 'ws';
-import type { Picture } from '../shared/picture-replica.ts';
+import { WebSocket, WebSocketServer } from 'ws';
+import { protocolVersion } from '@atlas/protocol';
+import { parseJson, startTestCore } from '../core/server/testing/harness.ts';
+import { isRecord } from '../shared/record.ts';
 import { taskSync, type AssetState } from './task-sync.ts';
 
-async function fakeCore(t: TestContext) {
+type TestCore = Awaited<ReturnType<typeof startTestCore>>;
+type TestGateway = Awaited<ReturnType<TestCore['registerGateway']>>;
+
+async function startPictureProxy(t: TestContext, core: TestCore, rewrite: (frame: string) => string) {
   const server = new WebSocketServer({ host: '127.0.0.1', port: 0 });
   t.after(() => {
     for (const socket of server.clients) socket.terminate();
-    return new Promise<void>(resolve => server.close(() => resolve()));
+    return new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  });
+  server.on('connection', (downstream, request) => {
+    const headers: Record<string, string> = {};
+    for (const name of ['authorization', 'atlas-gateway-id', 'atlas-protocol-version']) {
+      const value = request.headers[name];
+      if (typeof value === 'string') headers[name] = value;
+    }
+    const upstream = new WebSocket(new URL(request.url ?? '/', core.url), { headers, ca: core.cert });
+    downstream.on('close', () => upstream.terminate()).on('error', () => downstream.terminate());
+    upstream.on('close', () => downstream.terminate()).on('error', () => upstream.terminate());
+    upstream.on('message', frame => {
+      if (downstream.readyState === WebSocket.OPEN) downstream.send(rewrite(frame.toString()));
+    });
   });
   await once(server, 'listening');
   const address = server.address();
   assert.ok(address && typeof address !== 'string');
-  return { server, url: 'http://127.0.0.1:' + address.port };
+  return {
+    url: 'http://127.0.0.1:' + address.port,
+    inject(frame: string) {
+      const [socket] = server.clients;
+      assert.equal(server.clients.size, 1);
+      assert.equal(socket?.readyState, WebSocket.OPEN);
+      socket.send(frame);
+    }
+  };
 }
 
-test('Task sync reconnects when a Picture change arrives before the snapshot', { timeout: 5000 }, async t => {
-  const { server, url } = await fakeCore(t);
-  const connected = new Promise<WebSocket>(resolve => server.once('connection', resolve));
-  const stream = taskSync(url, () => ({}), () => {}, async () => {});
-  t.after(() => stream.close());
-  const socket = await connected;
-  const nextConnection = once(server, 'connection');
-  const closed = once(socket, 'close');
+function gatewayHeaders(core: TestCore, gateway: TestGateway) {
+  return { authorization: 'Bearer ' + core.apiKey, 'atlas-gateway-id': gateway.gatewayId, 'atlas-protocol-version': protocolVersion };
+}
 
-  socket.send(JSON.stringify({ type: 'pictureChange', changed: {}, removed: {} }));
-  await closed;
-  await nextConnection;
+async function registerRover(gateway: TestGateway) {
+  const description = { type: 'rover', commands: ['move-to'], reports: ['setting'], settings: ['pause'] };
+  const { status, body } = await gateway.register({ description, availableCommands: description.commands });
+  assert.equal(status, 201);
+  assert.ok(isRecord(body) && typeof body.assetId === 'string');
+  return body.assetId;
+}
+
+test('Task sync reconnects when a Picture change arrives before the snapshot', { timeout: 10000 }, async t => {
+  const core = await startTestCore(t);
+  const gateway = await core.registerGateway();
+  const assetId = await registerRover(gateway);
+  let replaceSnapshot = true;
+  const proxy = await startPictureProxy(t, core, frame => {
+    if (!replaceSnapshot) return frame;
+    replaceSnapshot = false;
+    return JSON.stringify({ type: 'pictureChange', changed: {}, removed: {} });
+  });
+
+  const contacts: boolean[] = [];
+  const delivered = Promise.withResolvers<AssetState>();
+  const stream = taskSync(proxy.url, () => gatewayHeaders(core, gateway), online => contacts.push(online), async () => {});
+  t.after(() => stream.close());
+  stream.subscribe(assetId, delivered.resolve, t.signal);
+
+  assert.deepEqual(await delivered.promise, { wantedOrder: [], settings: [], tasks: [] });
+  assert.deepEqual(contacts, [true, false, true]);
 });
 
-test('unreadable Picture data holds only the affected Asset’s orders and settings until recovery', { timeout: 5000 }, async t => {
-  const { server, url } = await fakeCore(t);
-  const outcomes = new EventEmitter();
-  const diagnostic = t.mock.fn((message: string) => outcomes.emit('diagnostic', message));
-  const connected = new Promise<WebSocket>(resolve => server.once('connection', resolve));
-  const stream = taskSync(url, () => ({}), () => {}, async () => {}, diagnostic);
+test('unreadable Picture data holds only the affected Asset’s orders and settings until recovery', { timeout: 10000 }, async t => {
+  const core = await startTestCore(t);
+  const gateway = await core.registerGateway();
+  const affected = await registerRover(gateway);
+  const healthy = await registerRover(gateway);
+  const operator = core.commandInterface;
+  const command = { name: 'move-to', latitude: 51, longitude: 1 };
+  const pause = (value: boolean) => ({ name: 'pause', value });
+  async function requestPause(assetId: string, value: boolean) {
+    assert.equal((await operator.send('/assets/' + assetId + '/settings', pause(value))).status, 202);
+  }
+  async function createTask(assetId: string) {
+    const { status, body } = await operator.send('/tasks', { assetId, command });
+    assert.equal(status, 201);
+    assert.ok(isRecord(body) && typeof body.taskId === 'string');
+    return body.taskId;
+  }
+
+  const firstTask = await createTask(affected);
+  await requestPause(affected, false);
+  await requestPause(healthy, false);
+
+  let readableNewTaskChange: string | undefined;
+  const proxy = await startPictureProxy(t, core, frame => {
+    const change = parseJson(frame);
+    if (!isRecord(change) || change.type !== 'pictureChange' || !isRecord(change.changed) ||
+        !Array.isArray(change.changed.tasks)) return frame;
+
+    const tasks: unknown[] = change.changed.tasks;
+    let changed = false;
+    const damaged = tasks.map(row => {
+      if (!isRecord(row) || !isRecord(row.task) || row.task.assetId !== affected) return row;
+      const { task } = row;
+      if (task.state === 'pending') readableNewTaskChange = frame;
+      else if (task.taskId !== firstTask || task.state !== 'running') return row;
+      changed = true;
+      return { ...row, task: { ...task, assetId: healthy, command: false } };
+    });
+    return changed ? JSON.stringify({ ...change, changed: { ...change.changed, tasks: damaged } }) : frame;
+  });
+
+  const disconnected = new AbortController();
+  const signal = AbortSignal.any([disconnected.signal, t.signal]);
+  const deliveries = new EventEmitter();
+  const affectedUpdates = on(deliveries, affected, { signal });
+  const healthyUpdates = on(deliveries, healthy, { signal });
+  const affectedStates: AssetState[] = [];
+  const healthyStates: AssetState[] = [];
+  const diagnostics: string[] = [];
+  const stream = taskSync(proxy.url, () => gatewayHeaders(core, gateway), online => {
+    if (!online) disconnected.abort(new Error('Picture stream disconnected during Task synchronization'));
+  }, async () => {}, message => diagnostics.push(message));
   t.after(() => stream.close());
-  const socket = await connected;
-  const closed = once(socket, 'close').then(() => 'closed');
-  async function send(frame: unknown, expected: 'A1' | 'A2' | 'diagnostic') {
-    const outcome = once(outcomes, expected).then(() => expected);
-    socket.send(JSON.stringify(frame));
-    assert.equal(await Promise.race([closed, outcome]), expected);
-  }
+  stream.subscribe(affected, state => { affectedStates.push(state); deliveries.emit(affected); }, signal);
+  stream.subscribe(healthy, state => { healthyStates.push(state); deliveries.emit(healthy); }, signal);
 
-  const first: AssetState[] = [];
-  const second: AssetState[] = [];
-  const signal = AbortSignal.timeout(5000);
-  stream.subscribe('A1', state => { first.push(state); outcomes.emit('A1'); }, signal);
-  stream.subscribe('A2', state => { second.push(state); outcomes.emit('A2'); }, signal);
-
-  function asset(assetId: string, pause: boolean): Picture['assets'][number] {
-    return { assetId, gatewayId: 'gateway', inContact: true, availableCommands: ['move-to'], reports: {},
-      description: { type: 'rover', commands: ['move-to'], reports: ['setting'], settings: ['pause'] },
-      requestedSettings: [{ name: 'pause', value: pause, awaitingAsset: true }] };
-  }
-  function queue(assetId: string, ...wanted: string[]): Picture['taskQueues'][number] {
-    return { assetId, wanted, queue: [], awaitingAsset: true, stale: false };
-  }
-  const task = { taskId: 'T1', assetId: 'A1', state: 'pending', command: { name: 'move-to', latitude: 51, longitude: 1 } };
-  await send({ type: 'picture', assets: [asset('A1', false), asset('A2', false)],
-    tasks: [{ task, requests: {} }], taskQueues: [queue('A1', 'T1'), queue('A2')],
-    gateways: [], observations: [], geoFeatures: [], objects: [] }, 'A2');
-  assert.deepEqual(first, [{ wantedOrder: ['T1'], settings: [{ name: 'pause', value: false }], tasks: [
-    { task: { taskId: 'T1', state: 'pending', command: { name: 'move-to', latitude: 51, longitude: 1 } }, requests: {} }
+  await affectedUpdates.next();
+  await healthyUpdates.next();
+  assert.deepEqual(affectedStates, [{ wantedOrder: [firstTask], settings: [pause(false)], tasks: [
+    { task: { taskId: firstTask, state: 'pending', command }, requests: {} }
   ] }]);
-  assert.deepEqual(second, [{ wantedOrder: [], settings: [{ name: 'pause', value: false }], tasks: [] }]);
+  assert.deepEqual(healthyStates, [{ wantedOrder: [], settings: [pause(false)], tasks: [] }]);
 
-  const otherTask = { ...task, taskId: 'T2', assetId: 'A2' };
-  await send({ type: 'pictureChange', changed: {
-    assets: [asset('A1', true), asset('A2', true)], taskQueues: [queue('A1'), queue('A2', 'T2')],
-    tasks: [{ task: { ...task, assetId: 'A2', command: false }, requests: {} }, { task: otherTask, requests: {} }]
-  }, removed: {} }, 'diagnostic');
-  assert.equal(first.length, 1);
-  assert.deepEqual(second.at(-1), { wantedOrder: ['T2'], settings: [{ name: 'pause', value: true }], tasks: [
-    { task: { taskId: 'T2', state: 'pending', command: { name: 'move-to', latitude: 51, longitude: 1 } }, requests: {} }
+  const reports = '/tasks/' + firstTask + '/reports';
+  assert.equal((await gateway.send(reports, { state: 'running' })).status, 200);
+  await requestPause(affected, true);
+  // The healthy Asset's next delivery proves the preceding changes were processed.
+  const otherTask = await createTask(healthy);
+  await healthyUpdates.next();
+  await requestPause(healthy, true);
+  await healthyUpdates.next();
+  assert.equal(affectedStates.length, 1);
+  assert.deepEqual(healthyStates.at(-1), { wantedOrder: [otherTask], settings: [pause(true)], tasks: [
+    { task: { taskId: otherTask, state: 'pending', command }, requests: {} }
   ] });
-  assert.match(diagnostic.mock.calls.map(call => call.arguments.join(' ')).join('\n'), /unreadable.*\bA1\b/i);
-  assert.doesNotMatch(diagnostic.mock.calls.map(call => call.arguments.join(' ')).join('\n'), /unreadable.*\bA2\b/i);
+  assert.equal(diagnostics.length, 1);
+  assert.match(diagnostics[0], new RegExp('unreadable.*\\b' + affected + '\\b', 'i'));
 
-  await send({ type: 'pictureChange', changed: { assets: [asset('A2', false)] }, removed: {} }, 'A2');
-  assert.equal(first.length, 1);
-  assert.deepEqual(second.at(-1)?.settings, [{ name: 'pause', value: false }]);
+  await requestPause(healthy, false);
+  await healthyUpdates.next();
+  assert.equal(affectedStates.length, 1);
+  assert.deepEqual(healthyStates.at(-1)?.settings, [pause(false)]);
 
-  await send({ type: 'pictureChange', changed: { tasks: [{ task: { ...task, state: 'done' }, requests: {} }] }, removed: {} }, 'A1');
-  assert.deepEqual(first.slice(1), [{ wantedOrder: [], settings: [{ name: 'pause', value: true }], tasks: [
-    { task: { taskId: 'T1', state: 'done', command: { name: 'move-to', latitude: 51, longitude: 1 } }, requests: {} }
+  assert.equal((await gateway.send(reports, { state: 'done' })).status, 200);
+  await affectedUpdates.next();
+  const completedTask = { task: { taskId: firstTask, state: 'done', command }, requests: {} };
+  assert.deepEqual(affectedStates.slice(1), [{ wantedOrder: [], settings: [pause(true)], tasks: [completedTask] }]);
+  const emptyQueue = await operator.send('/task-queues/' + affected);
+  assert.equal(emptyQueue.status, 200);
+
+  const newTask = await createTask(affected);
+  await requestPause(healthy, true);
+  await healthyUpdates.next();
+  assert.equal(affectedStates.length, 2);
+  assert.deepEqual(healthyStates.at(-1)?.settings, [pause(true)]);
+  assert.match(diagnostics.at(-1) ?? '', new RegExp('unreadable.*\\b' + affected + '\\b.*\\b' + newTask + '\\b', 'i'));
+
+  // Temporarily replay the empty queue while the new Task is still unreadable.
+  proxy.inject(JSON.stringify({ type: 'pictureChange', changed: { taskQueues: [emptyQueue.body] }, removed: {} }));
+  await requestPause(affected, false);
+  await requestPause(healthy, false);
+  await healthyUpdates.next();
+  assert.equal(affectedStates.length, 2);
+  assert.deepEqual(healthyStates.at(-1)?.settings, [pause(false)]);
+  assert.deepEqual(diagnostics.map(message => message.match(/Asset (\w+)/)?.[1]), [affected, affected]);
+
+  assert.ok(readableNewTaskChange);
+  proxy.inject(readableNewTaskChange);
+  await affectedUpdates.next();
+  assert.deepEqual(affectedStates.slice(2), [{ wantedOrder: [newTask], settings: [pause(false)], tasks: [
+    completedTask, { task: { taskId: newTask, state: 'pending', command }, requests: {} }
   ] }]);
-
-  const newTask = { ...task, taskId: 'T3' };
-  await send({ type: 'pictureChange', changed: {
-    assets: [asset('A2', true)], taskQueues: [queue('A1', 'T3')],
-    tasks: [{ task: { ...newTask, assetId: 'A2', command: false }, requests: {} }]
-  }, removed: {} }, 'diagnostic');
-  assert.equal(first.length, 2);
-  assert.deepEqual(second.at(-1)?.settings, [{ name: 'pause', value: true }]);
-  assert.match(diagnostic.mock.calls.at(-1)?.arguments[0] ?? '', /unreadable.*\bA1\b.*\bT3\b/i);
-
-  await send({ type: 'pictureChange', changed: {
-    taskQueues: [queue('A1')], assets: [asset('A1', false), asset('A2', false)]
-  }, removed: {} }, 'A2');
-  assert.equal(first.length, 2);
-  assert.deepEqual(diagnostic.mock.calls.map(call => call.arguments[0].match(/Asset (\w+)/)?.[1]), ['A1', 'A1']);
-
-  await send({ type: 'pictureChange', changed: {
-    taskQueues: [queue('A1', 'T3')], tasks: [{ task: newTask, requests: {} }]
-  }, removed: {} }, 'A1');
-  assert.deepEqual(first.at(-1)?.wantedOrder, ['T3']);
-  assert.deepEqual(first.at(-1)?.settings, [{ name: 'pause', value: false }]);
+  assert.equal(disconnected.signal.aborted, false);
 });
