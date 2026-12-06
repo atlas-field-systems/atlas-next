@@ -10,7 +10,7 @@ dependencies = [
 ]
 
 [dependency-groups]
-dev = ["ruff", "pytest", "pyright"]
+dev = ["ruff", "pytest", "pytest-xdist", "pyright"]
 
 [tool.pyright]
 venvPath = "."

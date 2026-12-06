@@ -7,8 +7,8 @@ import pytest
 from runner import discover, scenario_completions
 
 EXPLORATORY_SCENARIOS: set[str] = set()
-_unverified = pytest.StashKey[set[str]]()
 _completed = pytest.StashKey[set[str]]()
+_verified = pytest.StashKey[set[str]]()
 
 
 @pytest.fixture(autouse=True)
@@ -32,6 +32,13 @@ def pytest_addoption(parser: pytest.Parser) -> None:
     )
 
 
+def pytest_configure(config: pytest.Config) -> None:
+    if config.getoption("--check-scenario-coverage") and not config.getoption(
+        "collectonly"
+    ):
+        config.stash[_verified] = set()
+
+
 def pytest_collection_finish(session: pytest.Session) -> None:
     if not session.config.getoption("--check-scenario-coverage"):
         return
@@ -41,8 +48,6 @@ def pytest_collection_finish(session: pytest.Session) -> None:
         message = "Unclassified Scenarios: " + ", ".join(sorted(missing))
         _record_coverage(message)
         raise pytest.UsageError(message)
-    if not session.config.getoption("collectonly"):
-        session.config.stash[_unverified] = required
 
 
 def _scenarios(item: pytest.Item) -> Iterator[str]:
@@ -52,7 +57,7 @@ def _scenarios(item: pytest.Item) -> Iterator[str]:
 
 @pytest.hookimpl(wrapper=True)
 def pytest_runtest_call(item: pytest.Item):
-    if _unverified not in item.config.stash:
+    if _verified not in item.config.stash:
         return (yield)
     completed: set[str] = set()
     item.stash[_completed] = completed
@@ -68,22 +73,34 @@ def pytest_runtest_makereport(
     item: pytest.Item,
 ) -> Generator[None, pytest.TestReport, pytest.TestReport]:
     report = yield
-    if report.when == "call" and report.passed and _unverified in item.config.stash:
+    if report.when == "call" and report.passed and _verified in item.config.stash:
         completed = item.stash.get(_completed, set())
-        item.config.stash[_unverified].difference_update(
-            completed.intersection(_scenarios(item))
-        )
+        item.config.stash[_verified].update(completed.intersection(_scenarios(item)))
     return report
+
+
+@pytest.hookimpl(optionalhook=True)
+def pytest_testnodedown(node, error) -> None:
+    if _verified in node.config.stash:
+        node.config.stash[_verified].update(
+            node.workeroutput.get("completed_scenarios", [])
+        )
 
 
 @pytest.hookimpl(wrapper=True)
 def pytest_runtestloop(session: pytest.Session) -> Generator[None, bool, bool]:
     result = yield
-    if _unverified in session.config.stash:
-        missing = session.config.stash[_unverified]
-        if missing:
-            message = "Scenarios without a passing test: " + ", ".join(sorted(missing))
-            _record_coverage(message)
-            pytest.exit(message, returncode=pytest.ExitCode.TESTS_FAILED)
-        _record_coverage("Every required Scenario completed in a passing test.")
+    config = session.config
+    if _verified not in config.stash:
+        return result
+    workeroutput = getattr(config, "workeroutput", None)
+    if workeroutput is not None:
+        workeroutput["completed_scenarios"] = sorted(config.stash[_verified])
+        return result
+    missing = set(discover()) - EXPLORATORY_SCENARIOS - config.stash[_verified]
+    if missing:
+        message = "Scenarios without a passing test: " + ", ".join(sorted(missing))
+        _record_coverage(message)
+        pytest.exit(message, returncode=pytest.ExitCode.TESTS_FAILED)
+    _record_coverage("Every required Scenario completed in a passing test.")
     return result
