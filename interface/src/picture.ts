@@ -32,6 +32,7 @@ export type DisplayedUnreadableRecord = Exclude<UnreadablePictureRecord, { colle
 type PictureState = Pick<Picture, 'assets' | 'observations' | 'geoFeatures' | 'tasks' | 'taskQueues'> & {
   status: Status;
   error?: string;
+  lastUpdatedAt?: number;
   unreadable: readonly DisplayedUnreadableRecord[];
   unreadableMessage: boolean;
 };
@@ -91,10 +92,11 @@ export function usePicture() {
           awaitingSnapshot = false;
           const { assets, observations, geoFeatures, tasks, taskQueues } = result.picture;
           const issues = result.unreadable.filter(issue => issue.collection !== 'gateways' && issue.collection !== 'objects');
+          const lastUpdatedAt = Date.now();
           setState(previous => {
             const sameIssues = issues.length === previous.unreadable.length &&
               issues.every((issue, index) => issue === previous.unreadable[index]);
-            return { status: 'connected', assets, observations, geoFeatures, tasks, taskQueues,
+            return { status: 'connected', lastUpdatedAt, assets, observations, geoFeatures, tasks, taskQueues,
               unreadable: sameIssues ? previous.unreadable : issues, unreadableMessage: false };
           });
         };

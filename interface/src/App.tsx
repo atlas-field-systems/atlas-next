@@ -16,7 +16,7 @@ import { AssetList } from './AssetList';
 import { commandNames, type Task } from './task-picture';
 import { TaskQueuePanel } from './TaskQueuePanel';
 import { OperatingAreaPanel, useOperatingArea } from './OperatingArea';
-import { Notice } from './Notice';
+import { LostConnectionMessage, Notice } from './Notice';
 
 const navigation = [
   ['list', 'Assets', 'M3 7h18v10H3z M7 12h10'],
@@ -107,7 +107,9 @@ export default function App({ isAdmin, onSignOut }: { isAdmin: boolean; onSignOu
   const { preferences, update } = useMapPreferences();
   const basemap = useMemo(() => ({ kind: preferences.basemap, customTileUrl: preferences.customTileUrl }),
     [preferences.basemap, preferences.customTileUrl]);
-  const { assets, observations, geoFeatures, tasks, taskQueues, status, error, unreadable, unreadableById, unreadableMessage } = usePicture();
+  const { assets, observations, geoFeatures, tasks, taskQueues, status, error, lastUpdatedAt,
+    unreadable, unreadableById, unreadableMessage } = usePicture();
+  const stalePicture = status !== 'connected' && lastUpdatedAt !== undefined;
   const unreadableAssets = unreadableById.assets;
   const taskQueue = useTaskQueue(tasks, taskQueues, status === 'connected', unreadableById);
   // The map owns the selected aircraft's status; Asset details repeats its warning next to the telemetry.
@@ -157,6 +159,7 @@ export default function App({ isAdmin, onSignOut }: { isAdmin: boolean; onSignOu
     if (id) setPanel('geo');
   }
   const activeMenu = panel === 'details' || panel === 'unreadable' ? 'list' : panel;
+  const picturePanel = activeMenu === 'list' || activeMenu === 'geo' || activeMenu === 'observations';
   const visibleObservations = useMemo(() => observations.filter(row => !hiddenTypes.has(row.payload.measurement.type) ||
             (selectedId && row.assetId === selectedId) ||
             (panel === 'observations' && (feedKey(row) === preview || feedKey(row) === observation))),
@@ -237,7 +240,8 @@ export default function App({ isAdmin, onSignOut }: { isAdmin: boolean; onSignOu
               : 'Reconnecting to Core'}
         </span>
       </header>
-      {(unreadableMessage || unreadable.length > 0) && <Notice>
+      {(stalePicture || unreadableMessage || unreadable.length > 0) && <Notice>
+        {stalePicture && <LostConnectionMessage lastUpdatedAt={lastUpdatedAt} />}
         {unreadableMessage && <p>Picture stream message unreadable</p>}
         {unreadable.length > 0 && <button onClick={() => setPanel('unreadable')}>
           {unreadable.length === 1 ? '1 item has' : unreadable.length + ' items have'} unreadable data
@@ -266,7 +270,7 @@ export default function App({ isAdmin, onSignOut }: { isAdmin: boolean; onSignOu
         ))}
       </nav>
       {panel && (
-        <aside aria-label={panelTitle + ' panel'}>
+        <aside aria-label={panelTitle + ' panel'} className={stalePicture && picturePanel ? 'picture-stale' : undefined}>
           <div className="panel-head">
             <h1>{panelTitle}</h1>
             <button aria-label="Close panel" onClick={() => setPanel(null)}>
@@ -308,7 +312,7 @@ export default function App({ isAdmin, onSignOut }: { isAdmin: boolean; onSignOu
           )}
         </aside>
       )}
-      <section className="map-area" aria-label="Map">
+      <section className={'map-area' + (stalePicture ? ' picture-stale' : '')} aria-label="Map">
         {taskQueue.error && (
           <div role="alert" className="route-error">
             {taskQueue.error}{' '}

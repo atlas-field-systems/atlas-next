@@ -81,6 +81,7 @@ input:focus-visible {
   border-bottom: 1px solid var(--trim);
 }
 .notice button { padding: 2px 0; text-decoration: underline; }
+.picture-stale { filter: grayscale(1); }
 header,
 .panel-head {
   display: flex;
