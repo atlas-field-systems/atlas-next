@@ -27,4 +27,5 @@ Commit as `the-Drunken-coder` with `183743141+the-Drunken-coder@users.noreply.gi
 
 - Use `gh` for GitHub issues. Read `docs/agents/issue-tracker.md`.
 - Triage labels are `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human` and `wontfix`.
+- Before marking an issue `ready-for-agent` where clients could reasonably expect different API response shapes, confirm the shape with the owner and put one example response in the issue.
 - For lifecycle ownership and transitions, see [Atlas state machines](docs/state-machines.md).
