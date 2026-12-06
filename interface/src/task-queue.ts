@@ -103,10 +103,11 @@ export function useTaskQueue(tasks: readonly TaskRow[], queues: readonly TaskQue
       // Pick neighbors among the Tasks the panel shows, but keep unreadable waiting Tasks in place.
       const shown = view.wanted.indexOf(id);
       const other = shown < 0 ? undefined : view.wanted[shown + step];
+      if (other === undefined) return;
       const order = [...view.waiting];
       const index = order.indexOf(id);
       const neighbor = order.indexOf(other);
-      if (other === undefined || index < 0 || neighbor < 0) return;
+      if (index < 0 || neighbor < 0) return;
       [order[index], order[neighbor]] = [order[neighbor], order[index]];
       send('/assets/' + encodeURIComponent(assetId) + '/queue', 'PUT', { queue: order });
     }
