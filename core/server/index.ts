@@ -32,6 +32,7 @@ interface Config {
   interfaceDir?: string;
   interfaceOrigin?: string;
   mapDataSources?: MapDataSources;
+  openEventLog?: Parameters<typeof createEventLogStore>[0]['openFile'];
 }
 
 export async function startCore(config: Config) {
@@ -40,12 +41,17 @@ export async function startCore(config: Config) {
   const accounts = new Accounts(config.dataDir, open);
   const run = createRun(config.dataDir);
   const keys = new ApiKeys(config.dataDir, config.apiKeys);
-  const log = createEventLogStore({ path: run.eventLog, stop() {
-    process.exitCode = 1;
-    server.close();
-    server.closeAllConnections();
-    run.diagnostic('Stopping Core after event log rollback failed');
-  } });
+  const log = createEventLogStore({
+    path: run.eventLog,
+    openFile: config.openEventLog,
+    onSubscriberError: error => run.diagnostic('Event log subscriber failed: ' + String(error)),
+    stop() {
+      process.exitCode = 1;
+      server.close();
+      server.closeAllConnections();
+      run.diagnostic('Stopping Core after event log rollback failed');
+    }
+  });
   const { append } = log;
   const contact = new GatewayContact(timeoutMs, append,
     error => run.diagnostic('Could not record gateway contact timeout: ' + String(error)));
@@ -98,11 +104,12 @@ export async function startCore(config: Config) {
     }
     server.listen(config.port, config.host);
     await once(server, 'listening');
+    run.diagnostic('Core started');
+    maps.start();
+    admission.start();
   } catch (error) {
     server.close();
     throw error;
   }
-  run.diagnostic('Core started');
-  maps.start();
   return Object.assign(server, { eventLog: run.eventLog });
 }

@@ -21,9 +21,10 @@ export function openEventLogFile(path: string): EventLogFile {
   };
 }
 
-export function createEventLogStore({ path, stop, openFile = openEventLogFile }: {
+export function createEventLogStore({ path, stop, onSubscriberError, openFile = openEventLogFile }: {
   path: string;
   stop: () => void;
+  onSubscriberError?: (error: unknown) => void;
   openFile?: (path: string) => EventLogFile;
 }) {
   const file = openFile(path);
@@ -56,7 +57,13 @@ export function createEventLogStore({ path, stop, openFile = openEventLogFile }:
       }
       committedLength += bytes.length;
       for (const frame of frames) entries.push(frame);
-      for (const listener of listeners) listener(frames);
+      for (const listener of listeners) {
+        try { listener(frames); }
+        catch (error) {
+          try { onSubscriberError?.(error); }
+          catch { /* Diagnostic failures cannot undo a commit. */ }
+        }
+      }
     },
     subscribe(listener: (entries: readonly string[]) => void) {
       listeners.add(listener);

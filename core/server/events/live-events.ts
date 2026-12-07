@@ -31,7 +31,7 @@ export function attachLiveEvents({ server, timeoutMs, admission, readPicture, lo
   });
   const pictureStreams = new Map<WebSocket, () => void>();
   const firstPictureBytes = new WeakMap<WebSocket, number>();
-  const identities = new WeakMap<WebSocket, AdmittedCaller>();
+  const callers = new WeakMap<WebSocket, AdmittedCaller>();
   // During replay, new live frames wait in the shared log behind the saved cursor.
   const replays = new WeakMap<WebSocket, { liveBytes: number }>();
   function enforceBacklogLimit(client: WebSocket) {
@@ -40,7 +40,7 @@ export function attachLiveEvents({ server, timeoutMs, admission, readPicture, lo
     if (backlog + (replays.get(client)?.liveBytes ?? 0) > maxBacklogBytes) client.terminate();
   }
   function authorized(client: WebSocket, delivery = false) {
-    const status = identities.get(client)?.recheck();
+    const status = callers.get(client)?.recheck();
     if (status === false || (delivery && status !== true)) client.terminate();
     return status === true;
   }
@@ -64,7 +64,7 @@ export function attachLiveEvents({ server, timeoutMs, admission, readPicture, lo
   admission.onRecheck(reason => {
     for (const client of sockets.clients) {
       if (reason.kind === 'revoked') {
-        if (identities.get(client)?.apiKeyId === reason.apiKeyId) client.terminate();
+        if (callers.get(client)?.apiKeyId === reason.apiKeyId) client.terminate();
       } else if (client.readyState === WebSocket.OPEN && authorized(client) && reason.kind === 'heartbeat') {
         client.ping();
         enforceBacklogLimit(client);
@@ -106,7 +106,7 @@ export function attachLiveEvents({ server, timeoutMs, admission, readPicture, lo
     const caller = result.caller;
     const { gatewayId } = caller;
     sockets.handleUpgrade(req, socket, head, client => {
-      identities.set(client, caller);
+      callers.set(client, caller);
       client.on('error', () => client.terminate());
       const heartbeat = () => {
         try { if (authorized(client)) caller.recordContact(); }

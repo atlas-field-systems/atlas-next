@@ -1,10 +1,24 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { request } from 'node:https';
 import { join } from 'node:path';
 import test from 'node:test';
 import { createTestDirectory, startTestCore } from '../testing/harness.ts';
 import { protocolVersion } from '@atlas/protocol';
+
+test('Core rejects an invalid interface origin and the process exits', async () => {
+  const dataDir = await createTestDirectory('atlas-interface-core-');
+  const entry = new URL('../index.ts', import.meta.url);
+  execFileSync(process.execPath, ['--input-type=module', '--eval', `
+    import assert from 'node:assert/strict';
+    import { startCore } from ${JSON.stringify(entry.href)};
+    await assert.rejects(startCore({
+      dataDir: process.argv[1], apiKeys: ['test-key'], tls: {},
+      host: '127.0.0.1', port: 0, mapDataSources: false, interfaceOrigin: 'invalid-origin'
+    }), { code: 'ERR_INVALID_URL' });
+  `, dataDir], { timeout: 5000 });
+});
 
 test('Core serves the built interface and preserves API routing', async t => {
   const dataDir = await createTestDirectory('atlas-interface-core-');

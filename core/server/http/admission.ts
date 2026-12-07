@@ -52,7 +52,7 @@ export function createAdmission({ keys, accounts, contact, open, diagnostic }: {
   const notify = (reason: Recheck) => {
     for (const listener of listeners) listener(reason);
   };
-  const watcher = keys.watch(() => notify({ kind: 'keysChanged' }));
+  let watcher: ReturnType<ApiKeys['watch']>;
   const openKeyId = fingerprint('open-run');
   const keyActive = (apiKeyId: string) => check('read API keys', () => open || keys.active(apiKeyId));
   const rejected = (rejection: Rejection): AdmissionResult => ({ kind: 'rejected', rejection });
@@ -112,6 +112,7 @@ export function createAdmission({ keys, accounts, contact, open, diagnostic }: {
     routes: [tickets.route, ...apiKeyRoutes(keys, accounts, apiKeyId => notify({ kind: 'revoked', apiKeyId }))],
     heartbeat: () => notify({ kind: 'heartbeat' }),
     onRecheck(listener: (reason: Recheck) => void) { listeners.add(listener); },
+    start() { watcher ??= keys.watch(() => notify({ kind: 'keysChanged' })); },
     close() { watcher?.close(); listeners.clear(); }
   };
 }

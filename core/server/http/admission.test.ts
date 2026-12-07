@@ -1,10 +1,8 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import fs from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import type { OutgoingHttpHeaders } from 'node:http';
 import { get, request } from 'node:https';
-import { syncBuiltinESMExports } from 'node:module';
 import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { text } from 'node:stream/consumers';
@@ -12,9 +10,15 @@ import test from 'node:test';
 import { protocolVersion } from '@atlas/protocol';
 import { WebSocket } from 'ws';
 import { isRecord } from '../../../shared/record.ts';
+import { openEventLogFile } from '../events/event-log-store.ts';
 import { parseJson, setupAdmin, startTestCore } from '../testing/harness.ts';
 
 type TestCore = Awaited<ReturnType<typeof startTestCore>>;
+
+async function diagnosticCount(core: TestCore, pattern: RegExp) {
+  const diagnostic = await readFile(join(dirname(core.eventLog), 'diagnostic.log'), 'utf8');
+  return diagnostic.match(pattern)?.length ?? 0;
+}
 
 async function adminClient(core: TestCore) {
   setupAdmin(core.dataDir, 'root', 'password');
@@ -69,39 +73,42 @@ test('both doors return a logged 503 when the API key store is temporarily locke
   const core = await startTestCore(t);
   const database = new DatabaseSync(join(core.dataDir, 'api-keys.sqlite'));
   const expected = { status: 503, body: { error: 'Try again shortly' } };
+  const fault = /Admission could not read API keys: .*locked/g;
   try {
     database.exec('BEGIN EXCLUSIVE');
     assert.deepEqual(await core.client().send('/picture'), expected);
+    assert.equal(await diagnosticCount(core, fault), 1);
     assert.deepEqual(await upgradeRejection(core, { authorization: 'Bearer ' + core.apiKey }), expected);
+    assert.equal(await diagnosticCount(core, fault), 2);
   } finally { database.close(); }
-  const diagnostic = await readFile(join(dirname(core.eventLog), 'diagnostic.log'), 'utf8');
-  assert.equal(diagnostic.match(/Admission could not read API keys: .*locked/g)?.length, 2);
   assert.equal((await core.client().send('/picture')).status, 200);
   await core.liveEvents(t);
 });
 
 test('both doors return a logged 503 when Core cannot record gateway contact', { timeout: 5000 }, async t => {
-  const core = await startTestCore(t, undefined, [], 150);
+  let failAppend = false;
+  const core = await startTestCore(t, undefined, [], 150, {
+    openEventLog(path) {
+      const file = openEventLogFile(path);
+      return { ...file, append(bytes) {
+        if (failAppend) throw new Error('injected gateway contact write failure');
+        file.append(bytes);
+      } };
+    }
+  });
   const gateway = await core.registerGateway();
   await core.events(event => event.type === 'gatewayContact' && event.inContact === false);
 
-  const append = fs.appendFileSync;
-  const fault = t.mock.method(fs, 'appendFileSync', (file: fs.PathOrFileDescriptor, data: string | Uint8Array) => {
-    if (typeof file === 'number') throw new Error('injected gateway contact write failure');
-    append(file, data);
-  });
-  syncBuiltinESMExports();
   const expected = { status: 503, body: { error: 'Try again shortly' } };
-  try {
-    assert.deepEqual(await gateway.send('/picture'), expected);
-    assert.deepEqual(await upgradeRejection(core, { authorization: 'Bearer ' + core.apiKey,
-      'atlas-gateway-id': gateway.gatewayId }), expected);
-  } finally {
-    fault.mock.restore();
-    syncBuiltinESMExports();
-  }
-  const diagnostic = await readFile(join(dirname(core.eventLog), 'diagnostic.log'), 'utf8');
-  assert.equal(diagnostic.match(/Admission could not record gateway contact: .*injected/g)?.length, 2);
+  const fault = /Admission could not record gateway contact: .*injected/g;
+  failAppend = true;
+  assert.deepEqual(await gateway.send('/picture'), expected);
+  assert.equal(await diagnosticCount(core, fault), 1);
+  assert.deepEqual(await upgradeRejection(core, { authorization: 'Bearer ' + core.apiKey,
+    'atlas-gateway-id': gateway.gatewayId }), expected);
+  assert.equal(await diagnosticCount(core, fault), 2);
+
+  failAppend = false;
   const stream = await core.liveEvents(t, undefined, { gatewayId: gateway.gatewayId });
   const { type, gatewayId, inContact } = await stream.next();
   assert.deepEqual({ type, gatewayId, inContact }, { type: 'gatewayContact', gatewayId: gateway.gatewayId, inContact: true });
@@ -113,6 +120,7 @@ test('an Event ticket opens only one WebSocket and sign-out closes its stream', 
   const ticket = await issueTicket(browser);
   const eventPath = '/events?ticket=' + ticket;
   const refused = { status: 401, body: { error: 'Valid API key required' } };
+  assert.deepEqual(await core.client(null).call(eventPath, 'GET'), refused);
   assert.deepEqual(await core.client(ticket).call(eventPath, 'GET'), refused);
 
   const socket = new WebSocket(new URL(eventPath, core.url), { ca: core.cert });
@@ -138,14 +146,15 @@ test('an unreadable Event ticket session returns a logged 503', async t => {
 
   const database = new DatabaseSync(join(core.dataDir, 'accounts.sqlite'));
   const expected = { status: 503, body: { error: 'Try again shortly' } };
+  const fault = /Admission could not read Event ticket session: .*locked/g;
   try {
     database.exec('BEGIN EXCLUSIVE');
     assert.deepEqual(await upgradeRejection(core, {}, '/events?ticket=' + ticket), expected);
+    assert.equal(await diagnosticCount(core, fault), 1);
     assert.deepEqual(await browser.call('/events/tickets', 'POST'), expected);
+    assert.equal(await diagnosticCount(core, fault), 2);
     assert.equal((await browser.send('/picture')).status, 200);
   } finally { database.close(); }
-  const diagnostic = await readFile(join(dirname(core.eventLog), 'diagnostic.log'), 'utf8');
-  assert.equal(diagnostic.match(/Admission could not read Event ticket session: .*locked/g)?.length, 2);
 });
 
 test('a gateway write admitted before key revocation is refused before it commits', { timeout: 5000 }, async t => {
