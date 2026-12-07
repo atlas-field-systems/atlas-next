@@ -3,6 +3,7 @@ import { pluginRoutes } from './plugins/plugins.ts';
 import { attachLiveEvents } from './events/live-events.ts';
 import { createEventLogStore } from './events/event-log-store.ts';
 import { createAdmission } from './http/admission.ts';
+import { createGatewayWrites } from './http/gateway-writes.ts';
 import { createServer, type ServerOptions } from 'node:https';
 import { once } from 'node:events';
 import { createRun } from './events/run.ts';
@@ -80,7 +81,8 @@ export async function startCore(config: Config) {
     ...maps.routes,
     ...accountRoutes(accounts)
   ];
-  const api = dispatch(routes, admission, append, run.diagnostic);
+  const gatewayWrites = createGatewayWrites({ findAsset: id => assets.find(id), findTask: id => tasks.find(id) });
+  const api = dispatch(routes, admission, gatewayWrites, append, run.diagnostic);
   const hosted = config.interfaceDir ? staticInterface(config.interfaceDir, api) : api;
   const request = config.interfaceOrigin ? trustedCors(config.interfaceOrigin, hosted) : hosted;
   const server = createServer(config.tls, request);

@@ -5,10 +5,12 @@ import { protocolVersion } from '@atlas/protocol';
 import { execFileSync } from 'node:child_process';
 import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { existsSync, readFileSync } from 'node:fs';
+import type { OutgoingHttpHeaders } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { request } from 'node:https';
+import { text } from 'node:stream/consumers';
 import { after, type TestContext } from 'node:test';
 import { startCore } from '../index.ts';
 import { isRecord } from '../../../shared/record.ts';
@@ -59,6 +61,26 @@ export async function eventLogEntries(url: URL, cert: Buffer, key: string, until
 
 export function parseJson(text: string | Buffer): unknown {
   return JSON.parse(String(text));
+}
+
+export async function holdJsonPost(t: TestContext, url: URL, { ca, headers, body }: {
+  ca: Buffer; headers: OutgoingHttpHeaders; body: unknown;
+}) {
+  const payload = JSON.stringify(body);
+  const req = request(url, { method: 'POST', ca, headers: {
+    ...headers, expect: '100-continue', 'content-length': Buffer.byteLength(payload)
+  } });
+  t.after(() => req.destroy());
+  const continued = once(req, 'continue');
+  const result = new Promise<{ status: number | undefined; body: unknown }>((resolve, reject) => {
+    req.once('error', reject).once('response', response => {
+      text(response).then(body => resolve({ status: response.statusCode, body: parseJson(body) })).catch(reject);
+    });
+  });
+  const ready = Promise.race([continued.then(() => true), result.then(() => false)]);
+  req.flushHeaders();
+  assert.ok(await ready, 'Expected 100 Continue before the final response');
+  return { sendBody: () => { req.end(payload); }, result };
 }
 
 // Finds a Task's state in an `/assets/:id/tasks` listing.

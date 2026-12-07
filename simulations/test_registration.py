@@ -69,6 +69,7 @@ def test_returning_asset_can_change_its_description_between_runs(tmp_path):
                     "kind": "error",
                     "record": {"reasons": ["Asset description changed"]},
                 }
+                await changed_again.wait_closed()
 
     asyncio.run(asyncio.wait_for(scenario(), 30))
 

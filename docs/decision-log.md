@@ -405,6 +405,21 @@ hold the durable results; this log points to them.
 | D395 | 2026-12-06 | Does an Asset whose report the gateway refuses stay connected? | (Owner) Yes. Only the refused reports are dropped; everything else keeps flowing | #169 |
 | D396 | 2026-12-06 | Who sees a refused undeclared report? | (Owner) The gateway's diagnostic log records it, and the Asset gets the reason. The operator's screen is not told | #169 |
 | D397 | 2026-12-06 | Can Scenarios script a new report kind without Simulator work? | (Owner) Yes, with plain scripted values. Realistic simulated behavior is added later only when worth it | #169 |
+| D398 | 2026-12-07 | Does a gateway acting on another gateway's Asset always get 403 `{ "error": "Asset belongs to another gateway" }`? | (Owner) Yes, everywhere | #170 |
+| D399 | 2026-12-07 | Does a gateway naming an unknown Asset or Task always get 404 naming what is missing (`Unknown Asset`, `Unknown Task`)? | (Owner) Yes | #170 |
+| D400 | 2026-12-07 | Does Core say "unknown" before "belongs to another gateway"? | (Owner) Yes, as today. Gateways may learn another gateway's Asset exists | #170 |
+| D401 | 2026-12-07 | Does moving gateway write replay into one module change ADR-0023 behavior? | (Owner) No. Same retained writes; rejected writes are still judged fresh on retry | ADR-0023, #170 |
+| D402 | 2026-12-07 | Does the one ownership rule also cover gateway reads of an Asset, such as its gateway state? | (Owner) Yes, everything a gateway does on an Asset | #170 |
+| D403 | 2026-12-07 | Is changing the 403 body from `Forbidden` to the specific reason a Protocol change? | (Owner) No. Same status code; a bug fix recorded here | #170 |
+| D404 | 2026-12-07 | Do gateway Object uploads keep write replay without an ownership check? | (Owner) Yes, unchanged | ADR-0023, #170 |
+| D405 | 2026-12-07 | Does #168 (gateway binding store and Core client) change anything an operator, Asset or Core sees? | (Owner) No. It only reorganizes the gateway. Behavior fixes found along the way become separate tickets | #168 |
+| D406 | 2026-12-07 | Does #168 build both the binding store and the Core client? | (Owner) Yes, binding store first. The Core client is what lets tests use a fake Core | #168 |
+| D407 | 2026-12-07 | What does the gateway do when its saved bindings file is damaged at startup? | (Owner) Refuse to start; never start fresh, which would duplicate Assets. A follow-up makes the message name the file and the fix | #168, #194 |
+| D408 | 2026-12-07 | When Core starts a new Run, what happens to the gateway's Assets? | (Owner) Unchanged: forget disconnected Assets; register connected ones again and send each its new ID (D337) | #168 |
+| D409 | 2026-12-07 | What does the gateway do while Core is unreachable? | (Owner) Unchanged: writes wait and retry in order with none dropped; a returning Asset rejoins at once with its last orders; a new Asset waits for Core to issue its ID | #168 |
+| D410 | 2026-12-07 | What does the gateway tell Core about contact when it restarts? | (Owner) Unchanged: every Asset is out of contact until it reconnects | #168 |
+| D411 | 2026-12-07 | What happens when a known Asset reconnects with a different description? | (Owner) Still refused; never accepted silently or given a new ID. A follow-up gives the Asset a clear refusal reason | #168, #195 |
+| D412 | 2026-12-07 | How are gateway recovery, write queue and Task sync tested after #168? | (Owner) Fast tests against a fake Core, plus a few existing end-to-end tests kept as a smoke check | #168 |
 
 ## Open questions
 

@@ -36,10 +36,15 @@ test('Operator sends a supported Task and the gateway reports its progress', asy
   const route = '/tasks/' + task.taskId + '/reports';
   assert.deepEqual((await gateway.send('/assets/' + assetId + '/tasks')).body,
     [{ task: { taskId: task.taskId, assetId, command, state: 'pending' }, requests: {} }]);
-  assert.equal((await operator.send(route, { state: 'running' })).status, 403);
+  const queueReport = '/assets/' + assetId + '/queue/reports';
+  for (const path of [route, queueReport, '/assets/' + assetId + '/reports/contact']) {
+    assert.deepEqual(await operator.send(path, {}), { status: 403, body: { error: 'Atlas-Gateway-Id required' } });
+  }
+  assert.deepEqual(await gateway.send('/tasks/missing/reports', {}), { status: 404, body: { error: 'Unknown Task' } });
+  assert.deepEqual(await gateway.send('/assets/missing/queue/reports', {}), { status: 404, body: { error: 'Unknown Asset' } });
   assert.equal((await gateway.send(route, { state: 'running', extra: true })).status, 400);
   assert.equal((await gateway.send(route, { state: 'queued' })).status, 400);
-  assert.equal((await gateway.send('/assets/' + assetId + '/queue/reports', { queue: [task.taskId] })).status, 200);
+  assert.equal((await gateway.send(queueReport, { queue: [task.taskId] })).status, 200);
   for (const state of ['running', 'done']) {
     assert.equal((await gateway.send(route, { state })).status, 200);
   }
@@ -50,7 +55,7 @@ test('Operator sends a supported Task and the gateway reports its progress', asy
   assert.deepEqual((await operator.send('/task-queues')).body, [assetId]);
   assert.deepEqual((await operator.send('/task-queues/' + assetId)).body, queue);
   assert.partialDeepStrictEqual((await operator.send('/picture')).body, { tasks: [row], taskQueues: [queue] });
-  assert.equal((await operator.send('/tasks/unknown')).status, 404);
+  assert.deepEqual(await operator.send('/tasks/unknown'), { status: 404, body: { error: 'Not Found' } });
   assert.equal((await operator.send('/task-queues/unknown')).status, 404);
   const events = await core.events(event => event.type === 'task' && event.state === 'done');
   assert.deepEqual(events.filter(event => event.type === 'task').map(event => event.state), ['pending', 'queued', 'running', 'done']);
