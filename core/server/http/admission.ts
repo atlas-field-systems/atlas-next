@@ -22,16 +22,18 @@ export class AdmissionError extends Error {
 // 'unknown' means Core could not read API keys or sessions to tell.
 export type AdmissionStatus = 'active' | 'revoked' | 'unknown';
 
-export interface AdmittedCaller {
+interface AuthenticatedCaller {
   apiKeyId: string;
-  gatewayId: GatewayId | undefined;
   recheck: () => AdmissionStatus;
-  // Each door records contact once its own checks pass. Throws AdmissionError on a store fault.
-  recordContact: () => void;
   requireKey: () => void;
 }
 
-type AdmissionResult = { kind: 'admitted'; caller: AdmittedCaller } | { kind: 'rejected'; rejection: Rejection };
+export interface AdmittedCaller extends AuthenticatedCaller {
+  gatewayId: GatewayId | undefined;
+  // Each door records contact once its own checks pass. Throws AdmissionError on a store fault.
+  recordContact: () => void;
+}
+
 type Recheck = { kind: 'heartbeat' | 'keysChanged' } | { kind: 'revoked'; apiKeyId: string };
 
 const invalidKey = { status: 401, body: { error: 'Valid API key required' } };
@@ -52,7 +54,6 @@ export function createAdmission({ keys, accounts, contact, open, diagnostic }: {
   let watcher: ReturnType<ApiKeys['watch']>;
   const openKeyId = fingerprint('open-run');
   const keyActive = (apiKeyId: string) => check('read API keys', () => open || keys.active(apiKeyId));
-  const rejected = (rejection: Rejection): AdmissionResult => ({ kind: 'rejected', rejection });
 
   function check<T>(operation: string, read: () => T): T {
     try { return read(); }
@@ -62,47 +63,42 @@ export function createAdmission({ keys, accounts, contact, open, diagnostic }: {
     }
   }
 
-  // A second argument means the WebSocket door: only it may present an Event ticket (D381),
-  // and it records contact itself after path, stream and cursor checks. HTTPS omits it,
-  // so a successful admit records contact here.
-  function admit(headers: IncomingHttpHeaders, token?: string | null): AdmissionResult {
-    try {
-      const ticket = typeof token === 'string' ? tickets.consume(token) : undefined;
-      if (typeof token === 'string' && (!ticket || !keyActive(ticket.apiKeyId))) return rejected(invalidKey);
-      const apiKeyId = ticket?.apiKeyId ?? check('read API keys', () => open ? openKeyId : keys.authenticate(headers.authorization));
-      if (!apiKeyId) return rejected(invalidKey);
-      const mismatch = versionMismatch('Program', headers['atlas-protocol-version'] ?? ticket?.version);
-      if (mismatch) return rejected({ status: 409, body: mismatch });
-      const header = headers['atlas-gateway-id'];
-      const gatewayId = check('read gateway records', () => contact.identify(header));
-      if (header !== undefined && !gatewayId) return rejected({ status: 404, body: { error: 'Unknown gateway' } });
-      const recordContact = () => {
-        if (gatewayId) check('record gateway contact', () => contact.heard(gatewayId));
-      };
-      if (token === undefined) recordContact();
-      return { kind: 'admitted', caller: {
-        apiKeyId, gatewayId, recordContact,
-        recheck() {
-          try {
-            return keyActive(apiKeyId) && (!ticket || ticket.sessionActive()) ? 'active' : 'revoked';
-          } catch (error) {
-            if (!(error instanceof AdmissionError)) throw error;
-            return 'unknown';
-          }
-        },
-        requireKey() {
-          if (!keyActive(apiKeyId)) {
-            throw new AdmissionError({ status: 401, body: { error: 'API key revoked' } });
-          }
+  function authenticate(headers: IncomingHttpHeaders, token?: string): AuthenticatedCaller {
+    const ticket = token === undefined ? undefined : tickets.consume(token);
+    if (token !== undefined && (!ticket || !keyActive(ticket.apiKeyId))) throw new AdmissionError(invalidKey);
+    const apiKeyId = ticket?.apiKeyId ?? check('read API keys', () => open ? openKeyId : keys.authenticate(headers.authorization));
+    if (!apiKeyId) throw new AdmissionError(invalidKey);
+    const mismatch = versionMismatch('Program', headers['atlas-protocol-version'] ?? ticket?.version);
+    if (mismatch) throw new AdmissionError({ status: 409, body: mismatch });
+    return {
+      apiKeyId,
+      recheck() {
+        try {
+          return keyActive(apiKeyId) && (!ticket || ticket.sessionActive()) ? 'active' : 'revoked';
+        } catch (error) {
+          if (!(error instanceof AdmissionError)) throw error;
+          return 'unknown';
         }
-      } };
-    } catch (error) {
-      if (!(error instanceof AdmissionError)) throw error;
-      return rejected(error.rejection);
-    }
+      },
+      requireKey() {
+        if (!keyActive(apiKeyId)) {
+          throw new AdmissionError({ status: 401, body: { error: 'API key revoked' } });
+        }
+      }
+    };
+  }
+
+  function admit(headers: IncomingHttpHeaders, authenticated: AuthenticatedCaller): AdmittedCaller {
+    const header = headers['atlas-gateway-id'];
+    const gatewayId = check('read gateway records', () => contact.identify(header));
+    if (header !== undefined && !gatewayId) throw new AdmissionError({ status: 404, body: { error: 'Unknown gateway' } });
+    return { ...authenticated, gatewayId, recordContact() {
+      if (gatewayId) check('record gateway contact', () => contact.heard(gatewayId));
+    } };
   }
 
   return {
+    authenticate,
     admit,
     routes: [tickets.route, ...apiKeyRoutes(keys, accounts, apiKeyId => notify({ kind: 'revoked', apiKeyId }))],
     heartbeat: () => notify({ kind: 'heartbeat' }),

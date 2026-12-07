@@ -13,8 +13,7 @@ function rejectUpgrade(socket: Duplex, status: number, error = STATUS_CODES[stat
     '\r\nConnection: close\r\nContent-Type: application/json\r\n' + headers + '\r\n' + JSON.stringify({ error }));
 }
 
-function streamRejection(path: string, stream: string, after: string | null, entries: ReturnType<EventLogStore['read']>): Rejection | undefined {
-  if (path !== '/events') return { status: 404, body: { error: 'Not Found' } };
+function streamRejection(stream: string, after: string | null, entries: ReturnType<EventLogStore['read']>): Rejection | undefined {
   if (stream !== 'picture' && stream !== 'events') return { status: 400, body: { error: 'Unknown stream' } };
   if (stream === 'picture') {
     if (after !== null) return { status: 400, body: { error: 'Picture streams have no cursor' } };
@@ -97,20 +96,26 @@ export function attachLiveEvents({ server, timeoutMs, admission, readPicture, lo
     if (!server.listening) return reject(503);
     const [path, query] = (req.url ?? '').split(/\?(.*)/s);
     const params = new URLSearchParams(query);
+    const ticket = params.get('ticket');
+    const wrongPath = path !== '/events';
+    // Reject a wrong path before an Event ticket can be consumed (D413).
+    if (ticket !== null && wrongPath) return reject(404);
     const stream = params.get('stream') ?? 'events';
     const after = params.get('after');
-    // An Event ticket only opens /events; elsewhere the request needs an API key like any other.
-    const result = admission.admit(req.headers, path === '/events' ? params.get('ticket') : null);
-    if (result.kind === 'rejected') return reject(result.rejection.status, result.rejection.body.error);
-    const entries = log.read(after);
-    const invalid = streamRejection(path, stream, after, entries);
-    if (invalid) return reject(invalid.status, invalid.body.error);
-    try { result.caller.recordContact(); }
-    catch (error) {
+    let caller: AdmittedCaller;
+    let entries: ReturnType<EventLogStore['read']>;
+    try {
+      const authenticated = admission.authenticate(req.headers, ticket ?? undefined);
+      if (wrongPath) return reject(404);
+      caller = admission.admit(req.headers, authenticated);
+      entries = log.read(after);
+      const invalid = streamRejection(stream, after, entries);
+      if (invalid) return reject(invalid.status, invalid.body.error);
+      caller.recordContact();
+    } catch (error) {
       if (!(error instanceof AdmissionError)) throw error;
       return reject(error.rejection.status, error.rejection.body.error);
     }
-    const caller = result.caller;
     const { gatewayId } = caller;
     sockets.handleUpgrade(req, socket, head, client => {
       callers.set(client, caller);
