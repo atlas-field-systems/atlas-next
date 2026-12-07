@@ -28,7 +28,7 @@ Judgement calls a reviewer applies to a diff. Mechanical rules live in `npm run 
 - Test Protocol only through its validator.
 - When you need to test a system in isolation, list all the ways it could fail before writing the implementation. Write unit tests before the code they exercise.
 - Exercise public APIs and assert outcomes a user or client can observe. Avoid tests that depend on internal code structure, merely restate the implementation, or fail on behavior-preserving edits. Tests that read source text or mock away Core are a finding.
-- The gateway's fake Core is allowed only for recovery, the write queue and Task sync (D405).
+- The gateway's fake Core is allowed only for recovery, the write queue and Task sync (D412).
 - Keep tests to setup, actions, and assertions. State expected results directly.
 - Before fixing a bug, reproduce it in a failing behavior test. Add a regression test only if the existing behavior tests could pass while the bug still occurs.
 - Run mutation tests to find gaps in assertions and property-based tests to find untested inputs and edge cases.

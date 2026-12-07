@@ -81,16 +81,21 @@ test('gateways sharing a key own distinct Assets', async t => {
       { assetId: secondAsset.assetId, gatewayId: second.gatewayId }
     ]
   });
-  assert.equal((await second.register(firstAsset)).status, 403);
+  const forbidden = { status: 403, body: { error: 'Asset belongs to another gateway' } };
+  assert.deepEqual(await second.register(firstAsset), forbidden);
+  assert.deepEqual(await second.register({ assetId: 'missing' }), { status: 404, body: { error: 'Unknown Asset' } });
   const assetPath = '/assets/' + firstAsset.assetId;
-  assert.equal((await second.send(assetPath + '/reports/contact', { inContact: true })).status, 403);
+  assert.deepEqual(await second.send(assetPath + '/reports/contact', { inContact: true }), forbidden);
   const { body: task } = await core.commandInterface.send('/tasks', { assetId: firstAsset.assetId, command: { name: 'land' } });
   assert.ok(isRecord(task) && typeof task.taskId === 'string');
   const queue = { queue: [task.taskId] };
   const taskPath = '/tasks/' + task.taskId + '/reports';
-  assert.equal((await second.send(assetPath + '/queue/reports', queue)).status, 403);
+  assert.deepEqual(await second.send(assetPath + '/queue/reports', queue), forbidden);
   assert.equal((await first.send(assetPath + '/queue/reports', queue)).status, 200);
-  assert.equal((await second.send(taskPath, { state: 'running' })).status, 403);
+  assert.deepEqual(await second.send(taskPath, { state: 'running' }), forbidden);
+  for (const route of [assetPath + '/reports/contact', assetPath + '/queue/reports', taskPath]) {
+    assert.deepEqual(await second.send(route, {}), forbidden);
+  }
   assert.equal((await first.send(taskPath, { state: 'running' })).status, 200);
 });
 

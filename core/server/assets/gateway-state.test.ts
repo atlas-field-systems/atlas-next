@@ -23,7 +23,9 @@ test('the owning gateway can recover outstanding requests in one read', async t 
     wantedOrder: [taskId], tasks: [{ task: { assetId, taskId, command, state: 'pending' }, requests: {} }],
     settings: [{ name: 'pause', value: false }]
   } });
-  assert.equal((await other.send(path + '/state')).status, 403);
+  assert.deepEqual(await other.send(path + '/state'), { status: 403, body: { error: 'Asset belongs to another gateway' } });
+  assert.deepEqual(await other.send('/assets/missing/state'), { status: 404, body: { error: 'Unknown Asset' } });
+  assert.deepEqual(await core.commandInterface.send(path + '/state'), { status: 403, body: { error: 'Atlas-Gateway-Id required' } });
 });
 
 test('a gateway receives only its own picture and requested setting changes', { timeout: 5000 }, async t => {
