@@ -153,44 +153,86 @@ test('a restarted gateway logs a changed description and accepts new Command ava
   });
 });
 
+const reportPayloads = {
+  position: { latitude: 42, longitude: -73, altitude: 10, heading: 0 },
+  battery: { percent: 50 },
+  setting: { name: 'pause', value: true },
+  observation: pointObservation,
+  camera: { bearing: 80, elevation: -50, fovX: 64, fovY: 42 }
+};
+const accepted = { gateway: [], core: { status: 201, body: {} } };
+const undeclared = { gateway: ['Unsupported report kind'], core: { status: 400, body: { error: 'Unsupported report kind' } } };
+const malformed = { gateway: ['must be object'], core: { status: 400, body: { error: 'Bad Request', reasons: ['must be object'] } } };
+const undeclaredSetting = { gateway: ['Undeclared Asset setting'], core: { status: 400, body: { error: 'Undeclared Asset setting' } } };
+const reportCases = [
+  { kind: 'position', name: 'declared and valid', reports: ['position'], payload: reportPayloads.position, expected: accepted },
+  { kind: 'position', name: 'undeclared and valid', reports: [], payload: reportPayloads.position, expected: undeclared },
+  { kind: 'position', name: 'declared and malformed', reports: ['position'], payload: null, expected: malformed },
+  { kind: 'position', name: 'undeclared and malformed', reports: [], payload: null, expected: undeclared },
+  { kind: 'battery', name: 'declared and valid', reports: ['battery'], payload: reportPayloads.battery, expected: accepted },
+  { kind: 'battery', name: 'undeclared and valid', reports: [], payload: reportPayloads.battery, expected: undeclared },
+  { kind: 'battery', name: 'declared and malformed', reports: ['battery'], payload: null, expected: malformed },
+  { kind: 'setting', name: 'declared and valid', reports: ['setting'], settings: ['pause'], payload: reportPayloads.setting, expected: accepted },
+  { kind: 'setting', name: 'undeclared and valid', reports: [], settings: ['pause'], payload: reportPayloads.setting, expected: undeclared },
+  { kind: 'setting', name: 'declared and malformed', reports: ['setting'], settings: ['pause'], payload: null, expected: malformed },
+  { kind: 'setting', name: 'valid with undeclared name', reports: ['setting'], payload: reportPayloads.setting, expected: undeclaredSetting },
+  { kind: 'observation', name: 'declared and valid', reports: ['observation'], payload: reportPayloads.observation, expected: accepted },
+  { kind: 'observation', name: 'undeclared and valid', reports: [], payload: reportPayloads.observation, expected: undeclared },
+  { kind: 'observation', name: 'declared and malformed', reports: ['observation'], payload: null, expected: malformed },
+  { kind: 'camera', name: 'declared and valid', reports: ['camera'], payload: reportPayloads.camera, expected: accepted },
+  { kind: 'camera', name: 'undeclared and valid', reports: [], payload: reportPayloads.camera, expected: undeclared },
+  { kind: 'camera', name: 'declared and malformed', reports: ['camera'], payload: null, expected: malformed },
+];
+
 test('the gateway and Core give the same verdict for every Asset report kind', { timeout: 30000 }, async t => {
+  assert.deepEqual(new Set(reportCases.map(({ kind }) => kind)), new Set(reportKinds));
   const core = await startTestCore(t);
   const diagnostics: string[] = [];
-  const link = await startCoreLink({ ...coreLinkOptions(t, core), assets: new GatewayAssets(),
-    diagnostic: message => diagnostics.push(message) });
+  const posts: string[] = [];
+  core.server.on('request', ({ method, url }) => {
+    if (method === 'POST' && url) posts.push(url);
+  });
+  const link = await startCoreLink({ ...coreLinkOptions(t, core), diagnostic: message => diagnostics.push(message) });
   t.after(() => link.close());
-  const coreGateway = await core.registerGateway();
-  const valid: Record<string, unknown> = {
-    position: { latitude: 42, longitude: -73, altitude: 10, heading: 0 },
-    battery: { percent: 50 },
-    setting: { name: 'pause', value: true },
-    observation: pointObservation,
-    camera: { bearing: 80, elevation: -50, fovX: 64, fovY: 42 }
-  };
-  assert.deepEqual(new Set(Object.keys(valid)), new Set(reportKinds));
-  const coreVerdict = ({ status, body }: { status: number | undefined; body: unknown }) => {
-    if (status !== undefined && status < 300) return [];
-    assert.ok(isRecord(body) && typeof body.error === 'string');
-    return Array.isArray(body.reasons) ? body.reasons.map(String) : [body.error];
-  };
-  let identity = 0;
-  for (const kind of reportKinds) {
-    for (const [declared, payload] of [[true, valid[kind]], [false, valid[kind]], [true, null]] as const) {
-      const description = { ...aircraft, reports: declared ? [kind] : [], settings: ['pause'] };
-      const name = `${kind} ${declared ? 'declared' : 'undeclared'} ${payload === null ? 'malformed' : 'valid'}`;
-      const registered = await coreGateway.register({ description, availableCommands: [] });
-      assert.ok(isRecord(registered.body) && typeof registered.body.assetId === 'string');
-      const atCore = coreVerdict(await coreGateway.send(`/assets/${registered.body.assetId}/reports/${kind}`, payload));
+  const { gatewayId } = link;
+  assert.ok(gatewayId);
+  const coreGateway = core.client(core.apiKey, { gatewayId });
 
-      const linkIdentity = 'asset-' + identity++;
-      assert.ok('assetId' in await link.registerAsset(linkIdentity, { description, availableCommands: [] },
-        protocolVersion, AbortSignal.timeout(5000)));
+  for (const { kind, name, reports, settings = [], payload, expected } of reportCases) {
+    const identity = `${kind} ${name}`;
+    await t.test(identity, async t => {
+      const description = { ...aircraft, reports, settings };
+      const registration = await link.registerAsset(identity, { description, availableCommands: [] }, protocolVersion, t.signal);
+      assert.ok('assetId' in registration);
+      const { assetId } = registration;
+      const reportPrefix = `/assets/${assetId}/reports/`;
+      const reportPath = reportPrefix + kind;
+      const contactPath = reportPrefix + 'contact';
       diagnostics.length = 0;
-      const sink = link.sink(linkIdentity);
+      const sink = link.sink(identity);
       const atGateway = kind === 'observation' ? await sink.observe(payload) : await sink.report('report', { kind, payload });
-      assert.deepEqual(atGateway, atCore, name);
-      // A refusal must come from the gateway itself, before Core sees the report (D391).
-      assert.equal(diagnostics.length, atCore.length ? 1 : 0, name);
-    }
+      assert.deepEqual(atGateway, expected.gateway);
+
+      // Contact follows the report through the gateway's write queue and marks the end of the observed writes.
+      await link.contact(identity, true);
+      const shouldReachCore = expected.core.status === 201;
+      assert.deepEqual(posts.filter(path => path.startsWith(reportPrefix)), shouldReachCore ? [reportPath, contactPath] : [contactPath]);
+      const events = await core.events(event => event.assetId === assetId && event.kind === 'contact');
+      const reportsAtCore = events.filter(event => event.type === 'report' && event.assetId === assetId && event.kind === kind);
+      assert.deepEqual(reportsAtCore.map(event => event.payload), shouldReachCore ? [payload] : []);
+      assert.deepEqual(diagnostics, shouldReachCore ? [] : [
+        `Asset ${assetId} report ${JSON.stringify(kind)} refused: ${expected.gateway.join(', ')}`
+      ]);
+
+      const { status, body } = await coreGateway.send(reportPath, payload);
+      assert.equal(status, expected.core.status);
+      if (shouldReachCore && kind === 'observation') {
+        assert.ok(isRecord(body));
+        assert.deepEqual(Object.keys(body), ['observationId']);
+        assert.equal(typeof body.observationId, 'string');
+      } else {
+        assert.deepEqual(body, expected.core.body);
+      }
+    });
   }
 });
