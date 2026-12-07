@@ -180,6 +180,6 @@ export async function startTestCore(t: TestContext, existingDir?: string, additi
     t.after(() => stream.socket.terminate());
     return stream;
   }
-  return { liveEvents, events: (until: ReplayEnd) => eventLogEntries(url, cert, apiKey, until), close, url, cert, dataDir, apiKey,
+  return { liveEvents, events: (until: ReplayEnd) => eventLogEntries(url, cert, apiKey, until), close, server, url, cert, dataDir, apiKey,
     client, registerGateway, commandInterface: client('command-key'), eventLog: server.eventLog };
 }
