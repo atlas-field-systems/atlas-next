@@ -100,19 +100,28 @@ const valueReportValidators = {
 };
 
 type ValueReportKind = keyof typeof valueReportValidators;
+type AssetReportRefusal = { error: string } | { reasons: string[] };
 type AssetReportCheck =
   | { kind: ValueReportKind; payload: unknown }
   | { kind: 'contact'; payload: { inContact: boolean } }
   | { kind: 'commandAvailability'; payload: CommandAvailability }
   | { kind: 'observation'; payload: ObservationIndexFields }
   | { kind: 'setting'; payload: Setting }
-  | { error: string }
-  | { reasons: string[] };
+  | AssetReportRefusal;
+
+// What an Asset may send in a Fieldlink `report` frame. The Fieldlink judges contact and the gateway
+// reports it (D20); Observations have their own `observation` frame (D122).
+export const fieldlinkReportKinds: readonly string[] =
+  Object.freeze([...reportKinds.filter(kind => kind !== 'observation'), 'commandAvailability']);
 
 function isValueReportKind(kind: string): kind is ValueReportKind {
   return Object.hasOwn(valueReportValidators, kind);
 }
 
+// One error order for every door: an undeclared kind, then the payload, then the setting name.
+export function validateAssetReport(description: AssetDescription, kind: 'setting', payload: unknown):
+  { kind: 'setting'; payload: Setting } | AssetReportRefusal;
+export function validateAssetReport(description: AssetDescription, kind: string, payload: unknown): AssetReportCheck;
 export function validateAssetReport(description: AssetDescription, kind: string, payload: unknown): AssetReportCheck {
   // The gateway reports contact for every Asset (D20).
   if (kind === 'contact') {

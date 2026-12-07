@@ -5,7 +5,7 @@ import { taskSync, type AssetState } from './task-sync.ts';
 import { existsSync, readFileSync } from 'node:fs';
 import type { AssetBinding, GatewayAssets } from './gateway-assets.ts';
 import type { AssetFrameSink, AssetRegistrationResult, AssetUpdate } from './asset-frames.ts';
-import { commandAvailabilityErrors, isAssetId, isAssetRegistration, isObjectId, protocolVersion, validate, validateAssetReport, validationErrors,
+import { commandAvailabilityErrors, isAssetId, isAssetRegistration, isObjectId, protocolVersion, validate, validateAssetReport, fieldlinkReportKinds, validationErrors,
   type AssetRegistration, type CommandAvailability } from '@atlas/protocol';
 import { isRecord } from '../shared/record.ts';
 import { object } from './json.ts';
@@ -323,11 +323,11 @@ export async function startCoreLink({ coreUrl, apiKey, path, assets, retryRegist
       if (receivers.get(identity) === deliver) receivers.delete(identity);
     }, { once: true });
   }
-  async function reportAsset(identity: string, kind: string, payload: unknown): Promise<string[]> {
+  async function reportAsset(identity: string, frame: 'report' | 'observation', kind: string, payload: unknown): Promise<string[]> {
     const asset = assets.get(identity);
     if (!asset) return ['Unknown Asset'];
-    // Contact reports come from the Fieldlink's contact tracking.
-    const report = kind === 'contact' ? { error: 'Unsupported report kind' } : validateAssetReport(asset.description, kind, payload);
+    const inFrame = frame === 'observation' ? kind === 'observation' : fieldlinkReportKinds.includes(kind);
+    const report = inFrame ? validateAssetReport(asset.description, kind, payload) : { error: 'Unsupported report kind' };
     if (!('kind' in report)) {
       const reasons = 'error' in report ? [report.error] : report.reasons;
       diagnostic(`Asset ${asset.assetId} report ${JSON.stringify(kind)} refused: ${reasons.join(', ')}`);
@@ -360,9 +360,8 @@ export async function startCoreLink({ coreUrl, apiKey, path, assets, retryRegist
         body = report;
       } else if (frameKind === 'report') {
         const { kind, payload } = record;
-        // Observations use their own Fieldlink frame (D122).
-        if (typeof kind !== 'string' || kind === 'observation') return ['Unsupported report kind'];
-        return reportAsset(identity, kind, payload);
+        if (typeof kind !== 'string') return ['Unsupported report kind'];
+        return reportAsset(identity, 'report', kind, payload);
       } else return ['Unknown frame kind'];
       return enqueue(async (run, key) => {
         // Recovery can replace the binding while the write waits in the outbox.
@@ -390,7 +389,7 @@ export async function startCoreLink({ coreUrl, apiKey, path, assets, retryRegist
       });
     },
     observe(record) {
-      return reportAsset(identity, 'observation', record);
+      return reportAsset(identity, 'observation', 'observation', record);
     }
   });
   return { registerAsset, contact, subscribe, sink, close: stream.close,

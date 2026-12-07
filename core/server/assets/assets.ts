@@ -104,13 +104,7 @@ export class Assets {
     const entry = this.assets.get(assetId);
     if (!entry) return reply(404, {});
     const report = validateAssetReport(entry.asset.description, 'setting', body);
-    if ('reasons' in report) return reply(400, report);
-    if ('error' in report && report.error === 'Unsupported report kind') {
-      // Protocol checks the report declaration before it checks the payload.
-      const reasons = validate('setting', body);
-      if (reasons.length) return reply(400, { reasons });
-    }
-    if (!('kind' in report) || report.kind !== 'setting') return reply(400, { error: 'Unsupported Asset setting' });
+    if (!('kind' in report)) return reply(400, report);
     this.append({ type: 'settingRequested', assetId, payload: report.payload });
     entry.requestedPause = report.payload;
     reply(202, {});
