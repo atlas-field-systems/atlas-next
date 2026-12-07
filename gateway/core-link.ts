@@ -3,7 +3,7 @@ import { once } from 'node:events';
 import { outbox } from './outbox.ts';
 import { createCoreClient, isCoreUnavailable, UnknownGateway } from './core-client.ts';
 import { taskSync, type AssetState } from './task-sync.ts';
-import { openBindingStore, type AssetBinding } from './binding-store.ts';
+import { descriptionError, openBindingStore, type AssetBinding } from './binding-store.ts';
 import type { AssetFrameSink, AssetRegistrationResult, AssetUpdate } from './asset-frames.ts';
 import { commandAvailabilityErrors, isAssetRegistration, protocolVersion, validate, validateAssetReport, validationErrors,
   type AssetRegistration, type CommandAvailability } from '@atlas/protocol';
@@ -193,8 +193,8 @@ export async function startCoreLink({ coreUrl, apiKey, path, retryRegistration, 
     const gatewayId = await readyRun();
     if (registeredRun() !== gatewayId) throw new Error('Core run changed');
     const known = assets.get(linkIdentity);
-    if (known && !isDeepStrictEqual(known.description, description)) {
-      const reason = 'Asset description changed';
+    const reason = known && descriptionError(known, registration);
+    if (reason) {
       diagnostic(`Asset ${known.assetId} registration refused: ${reason}`);
       return { reasons: [reason] };
     }

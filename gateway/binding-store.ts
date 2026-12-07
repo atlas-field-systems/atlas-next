@@ -73,8 +73,8 @@ function newAttempt({ description, availableCommands }: AssetRegistration): Regi
   return { key, description, availableCommands };
 }
 
-function checkDescription(saved: AssetRegistration, description: AssetRegistration['description']) {
-  if (!isDeepStrictEqual(saved.description, description)) throw new Error('Asset description changed');
+export function descriptionError(saved: AssetRegistration, registration: AssetRegistration) {
+  if (!isDeepStrictEqual(saved.description, registration.description)) return 'Asset description changed';
 }
 
 export function openBindingStore(path: string, write: (path: string, data: string) => void = writeFileAtomic) {
@@ -100,7 +100,8 @@ export function openBindingStore(path: string, write: (path: string, data: strin
     beginRegistration(identity: string, registration: AssetRegistration) {
       const current = registeredState();
       const attempt = current.attempts.get(identity) ?? newAttempt(registration);
-      checkDescription(attempt, registration.description);
+      const reason = descriptionError(attempt, registration);
+      if (reason) throw new Error(reason);
       // Persist even a reused attempt before its key can be sent to Core.
       commit({ ...current, attempts: new Map(current.attempts).set(identity, attempt) });
       return attempt;
