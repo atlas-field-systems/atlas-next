@@ -3,7 +3,7 @@ import { once } from 'node:events';
 import { outbox } from './outbox.ts';
 import { createCoreClient, isCoreUnavailable, UnknownGateway } from './core-client.ts';
 import { taskSync, type AssetState } from './task-sync.ts';
-import { openBindingStore, type AssetBinding } from './binding-store.ts';
+import { descriptionError, openBindingStore, type AssetBinding } from './binding-store.ts';
 import type { AssetFrameSink, AssetRegistrationResult, AssetUpdate } from './asset-frames.ts';
 import { commandAvailabilityErrors, isAssetRegistration, protocolVersion, validate, validateAssetReport, validationErrors,
   type AssetRegistration, type CommandAvailability } from '@atlas/protocol';
@@ -192,7 +192,12 @@ export async function startCoreLink({ coreUrl, apiKey, path, retryRegistration, 
     if (reasons.length) return { reasons };
     const gatewayId = await readyRun();
     if (registeredRun() !== gatewayId) throw new Error('Core run changed');
-    const known = assets.bindingForRegistration(linkIdentity, description);
+    const known = assets.get(linkIdentity);
+    const reason = known && descriptionError(known, registration);
+    if (reason) {
+      diagnostic(`Asset ${known.assetId} registration refused: ${reason}`);
+      return { reasons: [reason] };
+    }
     if (known && cached.has(linkIdentity)) {
       // A returning Asset can use its last Task state while Core is offline.
       void reportAvailability(linkIdentity, { availableCommands })
