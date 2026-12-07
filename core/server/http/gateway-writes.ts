@@ -121,7 +121,7 @@ export function createGatewayWrites({ findAsset, findTask }: {
   return function gatewayWrites(call: GatewayCall, match: RegExpExecArray, contextFor: (reply: Reply) => Context, reply: Reply) {
     const context = contextFor(reply);
     const { gatewayId, req, requireKey } = context;
-    if (!gatewayId || call.kind === 'read' || req.method !== 'POST') return handle(call, context, match);
+    if (!gatewayId || call.kind === 'read') return handle(call, context, match);
     return replay({
       kind: call.kind === 'registration' ? 'registration' : 'queued', gatewayId,
       url: req.url, key: req.headers['idempotency-key'], discardBody: () => req.resume(), requireKey

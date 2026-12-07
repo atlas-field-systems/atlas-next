@@ -1,10 +1,7 @@
 import assert from 'node:assert/strict';
-import { once } from 'node:events';
-import { request } from 'node:https';
-import { text } from 'node:stream/consumers';
 import test from 'node:test';
 import { protocolVersion } from '@atlas/protocol';
-import { parseJson, setupAdmin, startTestCore } from '../testing/harness.ts';
+import { holdJsonPost, setupAdmin, startTestCore } from '../testing/harness.ts';
 import { isRecord } from '../../../shared/record.ts';
 
 test('gateway receipts survive failures and registrations until the next queued write', async t => {
@@ -91,31 +88,18 @@ test('an admitted duplicate is refused if its key is revoked before the original
   assert.ok(isRecord(created.body) && typeof created.body.key === 'string' && typeof created.body.id === 'string');
   const gateway = await core.registerGateway();
   const registration = { description: { type: 'rover', commands: [], reports: [], settings: [] }, availableCommands: [] };
-  const payload = JSON.stringify(registration);
-
-  async function startRegistration(key: string) {
-    const req = request(new URL('/registrations', core.url), { method: 'POST', ca: core.cert, headers: {
+  const startRegistration = (key: string) => holdJsonPost(t, new URL('/registrations', core.url), {
+    ca: core.cert, body: registration, headers: {
       authorization: 'Bearer ' + key, 'atlas-gateway-id': gateway.gatewayId, 'idempotency-key': 'registration',
-      'atlas-protocol-version': protocolVersion, 'atlas-asset-protocol-version': protocolVersion,
-      expect: '100-continue', 'content-length': Buffer.byteLength(payload)
-    } });
-    t.after(() => req.destroy());
-    const continued = once(req, 'continue');
-    const result = new Promise<{ status: number | undefined; body: unknown }>((resolve, reject) => {
-      req.once('error', reject).once('response', response => {
-        text(response).then(body => resolve({ status: response.statusCode, body: parseJson(body) })).catch(reject);
-      });
-    });
-    req.flushHeaders();
-    await continued;
-    return { req, result };
-  }
+      'atlas-protocol-version': protocolVersion, 'atlas-asset-protocol-version': protocolVersion
+    }
+  });
 
   const original = await startRegistration(core.apiKey);
   const duplicate = await startRegistration(created.body.key);
-  duplicate.req.end(payload);
+  duplicate.sendBody();
   assert.equal((await admin.call('/admin/api-keys/' + created.body.id, 'DELETE')).status, 200);
-  original.req.end(payload);
+  original.sendBody();
 
   const [accepted, refused] = await Promise.all([original.result, duplicate.result]);
   assert.equal(accepted.status, 201);

@@ -35,10 +35,13 @@ test('identical in-flight gateway writes do the work once and return the same re
 
 test('a later accepted queued write expires the earlier receipt', async () => {
   const replay = createGatewayWriteReplay();
-  const first = await send(replay, queued, reply => reply(201, { objectId: 'O1' }));
-  assert.deepEqual(await send(replay, queued, () => assert.fail('The first receipt should still replay')), first);
+  assert.deepEqual(await send(replay, queued, reply => reply(201, { objectId: 'O1' })),
+    { status: 201, body: { objectId: 'O1' } });
+  assert.deepEqual(await send(replay, queued, () => assert.fail('The first receipt should still replay')),
+    { status: 201, body: { objectId: 'O1' } });
 
-  await send(replay, { ...queued, key: 'later' }, reply => reply(201, { objectId: 'O2' }));
+  assert.deepEqual(await send(replay, { ...queued, key: 'later' }, reply => reply(201, { objectId: 'O2' })),
+    { status: 201, body: { objectId: 'O2' } });
   assert.deepEqual(await send(replay, queued, reply => reply(201, { objectId: 'O3' })),
     { status: 201, body: { objectId: 'O3' } });
 });
@@ -46,11 +49,15 @@ test('a later accepted queued write expires the earlier receipt', async () => {
 test('a registration receipt survives later queued writes', async () => {
   const replay = createGatewayWriteReplay();
   const registration = { ...queued, kind: 'registration', url: '/registrations' } satisfies Parameters<Replay>[0];
-  const registered = await send(replay, registration, reply => reply(201, { assetId: 'A1' }));
+  assert.deepEqual(await send(replay, registration, reply => reply(201, { assetId: 'A1' })),
+    { status: 201, body: { assetId: 'A1' } });
 
-  await send(replay, queued, reply => reply(201, { objectId: 'O1' }));
-  await send(replay, { ...queued, key: 'later' }, reply => reply(201, { objectId: 'O2' }));
-  assert.deepEqual(await send(replay, registration, () => assert.fail('Registration should replay')), registered);
+  assert.deepEqual(await send(replay, queued, reply => reply(201, { objectId: 'O1' })),
+    { status: 201, body: { objectId: 'O1' } });
+  assert.deepEqual(await send(replay, { ...queued, key: 'later' }, reply => reply(201, { objectId: 'O2' })),
+    { status: 201, body: { objectId: 'O2' } });
+  assert.deepEqual(await send(replay, registration, () => assert.fail('Registration should replay')),
+    { status: 201, body: { assetId: 'A1' } });
 });
 
 test('a rejected write is judged fresh when it is retried with the same key', async () => {
@@ -71,6 +78,8 @@ test('gateways using the same key get their own in-flight results and receipts',
   ]);
   assert.deepEqual(first, { status: 201, body: { objectId: 'O1' } });
   assert.deepEqual(second, { status: 201, body: { objectId: 'O2' } });
-  assert.deepEqual(await send(replay, queued, () => assert.fail('The first gateway should replay')), first);
-  assert.deepEqual(await send(replay, peer, () => assert.fail('The second gateway should replay')), second);
+  assert.deepEqual(await send(replay, queued, () => assert.fail('The first gateway should replay')),
+    { status: 201, body: { objectId: 'O1' } });
+  assert.deepEqual(await send(replay, peer, () => assert.fail('The second gateway should replay')),
+    { status: 201, body: { objectId: 'O2' } });
 });

@@ -191,7 +191,8 @@ export class Tasks {
     reply(202, {});
   }
 
-  private report(assetId: string, task: Task, body: unknown, reply: Reply) {
+  private report(task: Task, body: unknown, reply: Reply) {
+    const { assetId } = task;
     const progress = readProgress(task.taskId, body);
     if (!progress) return reply(400, {});
     const next = transitionTask(task, { kind: 'progressReported', progress });
@@ -221,6 +222,6 @@ export class Tasks {
       handle: ({ req, withJson, reply }, [, id]) => req.headers['transfer-encoding'] || Number(req.headers['content-length'])
         ? withJson(body => this.cancel(id, body, reply)) : this.cancel(id, {}, reply) },
     { method: 'POST', path: /^\/tasks\/([^/]+)\/reports$/,
-      gateway: { kind: 'queued', target: 'task', handle: ({ reply }, { asset }, task, body) => this.report(asset.assetId, task, body, reply) } }
+      gateway: { kind: 'queued', target: 'task', handle: ({ reply }, _asset, task, body) => this.report(task, body, reply) } }
   ];
 }
