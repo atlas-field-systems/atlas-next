@@ -56,7 +56,7 @@ function AssetDetails({
   heightUnavailable: boolean;
   unreadable?: string;
 }) {
-  const { position, battery, camera, settings, ...rawReports } = asset.reports;
+  const { position, battery, camera, settings, ...otherReports } = asset.reports;
   const link = contact(asset);
   return (
     <section className="asset-details">
@@ -86,7 +86,7 @@ function AssetDetails({
         {!asset.description && settings?.pause !== undefined && <>
           <dt>Pause</dt><dd>{settings.pause ? 'Paused' : 'Ready'}</dd>
         </>}
-        {Object.entries<unknown>(rawReports).map(([kind, value]) => (
+        {Object.entries<unknown>(otherReports).map(([kind, value]) => (
           <Fragment key={kind}>
             <dt className="raw-report">{kind}</dt>
             <dd className="raw-report">{JSON.stringify(value)}</dd>

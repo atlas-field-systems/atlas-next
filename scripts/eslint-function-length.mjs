@@ -62,20 +62,16 @@ function createRule(kind) {
     meta: { type: 'suggestion', schema: [] },
     create(context) {
       const { sourceCode } = context;
-      const attached = kind === 'growth' ? new Set() : undefined;
+      const attached = new Set();
       function check(node) {
         const start = declarationStart(node);
         const marker = precedingMarker(node, sourceCode) ??
           (start !== node ? precedingMarker(start, sourceCode) : undefined);
-        if (!marker) {
-          reportLength(context, node, maxLines, kind);
-          return;
-        }
-
-        attached?.add(marker);
+        if (!marker) return reportLength(context, node, maxLines, kind);
+        attached.add(marker);
         const limit = Number(/^max-lines:\s*(\d+)$/.exec(marker.value.trim())?.[1]);
         if (!Number.isSafeInteger(limit) || limit <= maxLines) {
-          if (attached) context.report({ loc: marker.loc, message:
+          if (kind === 'growth') context.report({ loc: marker.loc, message:
             `The max-lines marker needs a whole number greater than ${maxLines}.` });
           return;
         }
@@ -83,7 +79,7 @@ function createRule(kind) {
       }
 
       const visitors = { FunctionDeclaration: check, FunctionExpression: check, ArrowFunctionExpression: check };
-      if (attached) {
+      if (kind === 'growth') {
         visitors['Program:exit'] = () => {
           for (const comment of sourceCode.getAllComments()) {
             if (isMarker(comment) && !attached.has(comment)) {

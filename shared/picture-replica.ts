@@ -20,13 +20,6 @@ export type GeoGeometry = {
   name?: string;
 };
 
-type AssetReports = {
-  position?: AssetPosition;
-  battery?: { percent: number };
-  camera?: CameraReport;
-  settings?: Record<string, boolean>;
-};
-
 type PictureRecord = {
   gateways: { gatewayId: string; inContact: boolean };
   assets: {
@@ -34,7 +27,12 @@ type PictureRecord = {
     gatewayId: string;
     description: AssetDescription & { type: 'quadcopter' | 'fixed-wing' | 'rover' | 'sensor' };
     availableCommands: string[];
-    reports: AssetReports;
+    reports: {
+      position?: AssetPosition;
+      battery?: { percent: number };
+      camera?: CameraReport;
+      settings?: Record<string, boolean>;
+    };
     inContact: boolean | null;
     requestedSettings: AssetSettingRequest[];
   };
