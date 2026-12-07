@@ -74,20 +74,30 @@ export async function startCoreLink({ coreUrl, apiKey, path, retryRegistration, 
     return enqueue((gatewayId, key) =>
       core.sendReport(boundAssetId(identity), 'commandAvailability', payload, { gatewayId, key }));
   }
-  async function restoreAssets(gatewayId: string, starting: boolean) {
+  type Correction = { key: string; payload: CommandAvailability };
+  async function restoreAssets(gatewayId: string, starting: boolean, corrections: Map<string, Correction>) {
     for (const identity of assets.pendingIdentities()) {
       const asset = assets.get(identity);
       if (!asset) continue;
       const binding = await createAsset(gatewayId, identity, asset);
-      if (!isDeepStrictEqual(binding.availableCommands, asset.availableCommands)) {
-        // The outbox waits for recovery, so only recovery can write here.
+      let correction = corrections.get(binding.assetId);
+      if (!correction && !isDeepStrictEqual(binding.availableCommands, asset.availableCommands)) {
+        correction = { key: crypto.randomUUID(), payload: { availableCommands: asset.availableCommands } };
+        corrections.set(binding.assetId, correction);
+      }
+      if (correction) {
+        // Newer availability waits in the outbox until Core acknowledges this correction.
         const reasons = await core.sendReport(binding.assetId, 'commandAvailability',
-          { availableCommands: asset.availableCommands }, { gatewayId, key: crypto.randomUUID() });
-        if (reasons.length) throw new Error(reasons.join(', '));
+          correction.payload, { gatewayId, key: correction.key });
+        if (reasons.length) {
+          corrections.delete(binding.assetId);
+          throw new Error(reasons.join(', '));
+        }
       }
       finishRegistration(gatewayId, identity, {
         ...binding, availableCommands: assets.get(identity)?.availableCommands ?? asset.availableCommands
       });
+      corrections.delete(binding.assetId);
     }
     // Require writable state even when there were no bindings to restore.
     assets.save();
@@ -102,6 +112,7 @@ export async function startCoreLink({ coreUrl, apiKey, path, retryRegistration, 
   function beginRecovery(previous: string | undefined, starting: boolean) {
     // Publish the shared promise before the first request can complete.
     const ready: Promise<void> = Promise.resolve().then(async () => {
+      const corrections = new Map<string, Correction>();
       while (true) {
         try {
           const gatewayId = await core.registerGateway(previous).catch(error => {
@@ -112,13 +123,14 @@ export async function startCoreLink({ coreUrl, apiKey, path, retryRegistration, 
           });
           previous = gatewayId;
           if (gatewayId !== assets.gatewayId) {
+            corrections.clear();
             assets.startRun(gatewayId);
             for (const controller of watches.values()) controller.abort();
             watches.clear();
             cached.clear();
           }
           run = { kind: 'restoring', gatewayId, ready };
-          await restoreAssets(gatewayId, starting);
+          await restoreAssets(gatewayId, starting, corrections);
           if (!starting) {
             for (const [identity, asset] of assets.entries()) {
               watch(identity, asset.assetId);
