@@ -2,23 +2,28 @@ import { isDeepStrictEqual } from 'node:util';
 import { once } from 'node:events';
 import { coreFetch, outbox, unavailable, UnknownGateway } from './outbox.ts';
 import { taskSync, type AssetState } from './task-sync.ts';
-import { existsSync, readFileSync } from 'node:fs';
-import type { AssetBinding, GatewayAssets } from './gateway-assets.ts';
+import { openBindingStore, type AssetBinding } from './binding-store.ts';
 import type { AssetFrameSink, AssetRegistrationResult, AssetUpdate } from './asset-frames.ts';
 import { commandAvailabilityErrors, isAssetId, isAssetRegistration, isObjectId, protocolVersion, validate, validateAssetReport, validationErrors,
   type AssetRegistration, type CommandAvailability } from '@atlas/protocol';
 import { isRecord } from '../shared/record.ts';
 import { object } from './json.ts';
-import { writeFileAtomic } from '../shared/atomic-file.ts';
+
+export interface AssetView {
+  id: string;
+  type: string;
+  contact: boolean;
+  tasks?: AssetState['tasks'];
+}
 
 interface Options {
   coreUrl: string;
   apiKey: string;
   path: string;
-  assets: GatewayAssets;
   retryRegistration: boolean;
   event(message: string): void;
   diagnostic?(message: string): void;
+  onAssets?(read: () => AssetView[]): void;
 }
 
 type CoreRun =
@@ -27,56 +32,14 @@ type CoreRun =
   | { kind: 'ready'; gatewayId: string }
   | { kind: 'failed'; gatewayId?: string; error: unknown };
 
-type RegistrationAttempt = AssetRegistration & { key: string };
-
-function* savedEntries(value: unknown): Generator<[string, Record<string, unknown>]> {
-  if (!Array.isArray(value)) throw new Error('Invalid gateway state');
-  for (const pair of value) {
-    if (!Array.isArray(pair) || typeof pair[0] !== 'string') throw new Error('Invalid identity');
-    yield [pair[0], object(pair[1])];
-  }
-}
-
-function savedRegistration({ description, availableCommands }: Record<string, unknown>): AssetRegistration {
-  const registration = { description, availableCommands };
-  if (!isAssetRegistration(registration) || commandAvailabilityErrors(registration.description, registration).length) {
-    throw new Error('Invalid saved Asset registration');
-  }
-  return registration;
-}
-
-export async function startCoreLink({ coreUrl, apiKey, path, assets, retryRegistration, event, diagnostic = console.error }: Options) {
-  let savedGatewayId: string | undefined;
+export async function startCoreLink({ coreUrl, apiKey, path, retryRegistration, event,
+  diagnostic = console.error, onAssets }: Options) {
+  const assets = openBindingStore(path);
   let run: CoreRun;
-  const attempts = new Map<string, RegistrationAttempt>();
-  if (existsSync(path)) {
-    const stored = object(JSON.parse(readFileSync(path, 'utf8')));
-    if (typeof stored.gatewayId !== 'string') throw new Error('Invalid gateway state');
-    savedGatewayId = stored.gatewayId;
-    for (const [identity, attempt] of savedEntries(stored.attempts === undefined ? [] : stored.attempts)) {
-      if (typeof attempt.key !== 'string') throw new Error('Invalid registration key');
-      attempts.set(identity, { key: attempt.key, ...savedRegistration(attempt) });
-    }
-    for (const [identity, item] of savedEntries(stored.assets)) {
-      if (!isAssetId(item.assetId)) throw new Error('Invalid Asset ID');
-      assets.set(identity, { assetId: item.assetId, ...savedRegistration(item) });
-    }
-  }
-  function save(gatewayId: string, bindings = assets.entries(), receipts = attempts.entries()) {
-    writeFileAtomic(path, JSON.stringify({ gatewayId, assets: [...bindings], attempts: [...receipts] }));
-    savedGatewayId = gatewayId;
-  }
   function finishRegistration(gatewayId: string, identity: string, binding: AssetBinding) {
     if (registeredRun() !== gatewayId) throw new Error('Core run changed');
-    const bindings = new Map(assets.entries());
-    const receipts = new Map(attempts);
-    bindings.set(identity, binding);
-    receipts.delete(identity);
-    // Save the Asset binding and clear the pending attempt in one write before updating memory.
-    save(gatewayId, bindings.entries(), receipts.entries());
     const previous = assets.get(identity);
-    assets.set(identity, binding);
-    attempts.delete(identity);
+    assets.finishRegistration(identity, binding);
     if (previous?.assetId !== binding.assetId) {
       receivers.get(identity)?.({ kind: 'welcome', record: { assetId: binding.assetId } });
     }
@@ -106,6 +69,9 @@ export async function startCoreLink({ coreUrl, apiKey, path, assets, retryRegist
   }
   const stateAvailable = new EventTarget();
   const cached = new Map<string, AssetState>();
+  onAssets?.(() => Array.from(assets.entries(), ([id, { description }]) => ({
+    id, type: description.type, contact: assets.inContact(id), tasks: cached.get(id)?.tasks
+  })));
   const receivers = new Map<string, (update: AssetUpdate) => void>();
   const watches = new Map<string, AbortController>();
   function registeredRun() {
@@ -120,13 +86,8 @@ export async function startCoreLink({ coreUrl, apiKey, path, assets, retryRegist
   }
   const enqueue = outbox(registeredRun, readyRun, recoverRun);
   let connected = false;
-  async function createAsset(gatewayId: string, identity: string, { description, availableCommands }: AssetRegistration) {
-    const attempt = attempts.get(identity) ?? { key: crypto.randomUUID(), description, availableCommands };
-    if (!isDeepStrictEqual(attempt.description, description)) throw new Error('Asset description changed');
-    // Persist the attempt before reserving the description or sending its key to Core.
-    save(gatewayId, assets.entries(), new Map(attempts).set(identity, attempt).entries());
-    attempts.set(identity, attempt);
-    const { key, ...original } = attempt;
+  async function createAsset(gatewayId: string, identity: string, registration: AssetRegistration) {
+    const { key, ...original } = assets.beginRegistration(identity, registration);
     const assetId = await register('/registrations', original, 'assetId', gatewayId, key);
     return { assetId, ...original };
   }
@@ -145,30 +106,12 @@ export async function startCoreLink({ coreUrl, apiKey, path, assets, retryRegist
   async function writeAvailability(assetId: string, payload: CommandAvailability, run: string, key: string) {
     return rejection(await post('/assets/' + assetId + '/reports/commandAvailability', payload, run, key), 'report');
   }
-  function reportAvailability(identity: string, asset: AssetBinding, payload: CommandAvailability) {
-    if (!isDeepStrictEqual(asset.availableCommands, payload.availableCommands)) {
-      const gatewayId = registeredRun() ?? savedGatewayId;
-      if (!gatewayId) throw new Error('Unknown gateway');
-      const binding = { ...asset, ...payload };
-      save(gatewayId, new Map(assets.entries()).set(identity, binding).entries());
-      assets.set(identity, binding);
-    }
+  function reportAvailability(identity: string, payload: CommandAvailability) {
+    assets.updateAvailability(identity, payload);
     return enqueue((run, key) => writeAvailability(boundAssetId(identity), payload, run, key));
   }
-  async function restoreAssets(gatewayId: string, changed: boolean, starting: boolean) {
-    if (changed) {
-      for (const controller of watches.values()) controller.abort();
-      watches.clear();
-      cached.clear();
-      attempts.clear();
-      // Disconnected Assets supply a fresh description when they join the new run.
-      assets.forgetDisconnected();
-      for (const [identity, { description, availableCommands }] of assets.entries()) {
-        attempts.set(identity, { key: crypto.randomUUID(), description, availableCommands });
-      }
-      save(gatewayId);
-    }
-    for (const identity of attempts.keys()) {
+  async function restoreAssets(gatewayId: string, starting: boolean) {
+    for (const identity of assets.pendingIdentities()) {
       const asset = assets.get(identity);
       if (!asset) continue;
       const binding = await createAsset(gatewayId, identity, asset);
@@ -182,7 +125,6 @@ export async function startCoreLink({ coreUrl, apiKey, path, assets, retryRegist
         ...binding, availableCommands: assets.get(identity)?.availableCommands ?? asset.availableCommands
       });
     }
-    save(gatewayId);
     if (starting) {
       // The new process has no Asset sockets. Core may still have the old process's last contact report.
       for (const [, { assetId }] of assets.entries()) {
@@ -203,10 +145,15 @@ export async function startCoreLink({ coreUrl, apiKey, path, assets, retryRegist
             run = { kind: 'registering', ready };
             return register('/gateways/registrations', {}, 'gatewayId', undefined);
           });
-          const changed = gatewayId !== previous;
           previous = gatewayId;
+          if (gatewayId !== assets.gatewayId) {
+            assets.startRun(gatewayId);
+            for (const controller of watches.values()) controller.abort();
+            watches.clear();
+            cached.clear();
+          }
           run = { kind: 'restoring', gatewayId, ready };
-          await restoreAssets(gatewayId, changed, starting);
+          await restoreAssets(gatewayId, starting);
           if (!starting) {
             for (const [identity, asset] of assets.entries()) {
               watch(identity, asset.assetId);
@@ -233,7 +180,7 @@ export async function startCoreLink({ coreUrl, apiKey, path, assets, retryRegist
     run = { kind: 'registering', gatewayId: starting ? undefined : previous, ready };
     return ready;
   }
-  await beginRecovery(savedGatewayId, true);
+  await beginRecovery(assets.gatewayId, true);
   const stream = taskSync(coreUrl, () => {
     const gatewayId = registeredRun();
     if (gatewayId) return headers(gatewayId);
@@ -275,7 +222,7 @@ export async function startCoreLink({ coreUrl, apiKey, path, assets, retryRegist
     if (known && !isDeepStrictEqual(known.description, description)) throw new Error('Asset description changed');
     if (known && cached.has(linkIdentity)) {
       // A returning Asset can use its last Task state while Core is offline.
-      void reportAvailability(linkIdentity, known, { availableCommands })
+      void reportAvailability(linkIdentity, { availableCommands })
         .then(reasons => { if (reasons.length) throw new Error(reasons.join(', ')); })
         .catch(error => console.error('Could not report Asset Command availability', linkIdentity, error));
       return { assetId: known.assetId };
@@ -292,7 +239,7 @@ export async function startCoreLink({ coreUrl, apiKey, path, assets, retryRegist
         finishRegistration(gatewayId, linkIdentity, asset);
       }
       if (known || !isDeepStrictEqual(asset.availableCommands, availableCommands)) {
-        const reasons = await reportAvailability(linkIdentity, asset, { availableCommands });
+        const reasons = await reportAvailability(linkIdentity, { availableCommands });
         if (reasons.length) return { reasons };
       }
     } catch (error) {
@@ -313,6 +260,7 @@ export async function startCoreLink({ coreUrl, apiKey, path, assets, retryRegist
     return asset.assetId;
   }
   function contact(identity: string, inContact: boolean) {
+    assets.setContact(identity, inContact);
     return enqueue((run, key) => reportContact(boundAssetId(identity), inContact, run, key));
   }
   function subscribe(identity: string, deliver: (update: AssetUpdate) => void, signal: AbortSignal) {
@@ -333,7 +281,7 @@ export async function startCoreLink({ coreUrl, apiKey, path, assets, retryRegist
       diagnostic(`Asset ${asset.assetId} report ${JSON.stringify(kind)} refused: ${reasons.join(', ')}`);
       return reasons;
     }
-    if (report.kind === 'commandAvailability') return reportAvailability(identity, asset, report.payload);
+    if (report.kind === 'commandAvailability') return reportAvailability(identity, report.payload);
     return enqueue(async (run, key) => rejection(
       await post('/assets/' + boundAssetId(identity) + '/reports/' + report.kind, report.payload, run, key),
       report.kind === 'observation' ? 'observation' : 'report'));

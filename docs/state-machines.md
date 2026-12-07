@@ -34,7 +34,7 @@ Task contact, the difference between wanted and reported order, and Pause acknow
 
 | Lifecycle | What drives it | Where to change it |
 | --- | --- | --- |
-| Core registration and run recovery | Start with saved bindings or register fresh. An unknown gateway triggers re-registration and rebinds connected Assets in the new run. | [Core link](../gateway/core-link.ts), [binding and contact storage](../gateway/gateway-assets.ts) |
+| Core registration and run recovery | Start with saved bindings or register fresh. An unknown gateway triggers re-registration and rebinds connected Assets in the new run. | [Core link](../gateway/core-link.ts), [binding store](../gateway/binding-store.ts) |
 | Asset registration and state readiness | Persist an attempt before sending it. Confirm a binding from the reply. Await the first complete Asset state before welcoming the Asset. Within a Run, a returning identity can reuse its prior binding and cached state. A new Run gives each connected Asset a new Asset ID. | [Core link](../gateway/core-link.ts) |
 | Picture subscription | Connect, read a snapshot and updates, and synchronize Asset watchers. A disconnect clears the stream's picture and schedules a reconnect. The Core link retains the last known state until an update or run change. | [Picture synchronization](../gateway/task-sync.ts), [Core link](../gateway/core-link.ts) |
 | Outbox | Wait for prior writes and Core registration. Retry the same write with the same key after an interruption. A changed run ends the write with an error. | [Outbox](../gateway/outbox.ts) |
