@@ -94,7 +94,6 @@ export function objectRoutes(dataDir: string, identifyPlugin: IdentifyPlugin, is
   // Open uploads and downloads, so revoking a key cuts both off at once.
   const transfers = new Map<ServerResponse, Pick<Context, 'apiKeyId' | 'recheck'>>();
   const routes: Route[] = [{
-    gatewayWrite: 'queued',
     method: 'POST',
     path: /^\/objects(?:\?|$)/,
     checkHeaders({ req, gatewayId }) {
@@ -103,7 +102,7 @@ export function objectRoutes(dataDir: string, identifyPlugin: IdentifyPlugin, is
       if (gatewayId) return { status: 400, body: { error: 'Send only one program ID' } };
       if (!identifyPlugin(pluginHeader)) return { status: 404, body: { error: 'Unknown Plugin' } };
     },
-    handle: transfer
+    gateway: { kind: 'upload', handle: transfer }
   }, {
     path: /^\/objects(?:[/?]|$)/,
     handle: transfer

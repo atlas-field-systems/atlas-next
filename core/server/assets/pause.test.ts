@@ -2,21 +2,30 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { startTestCore } from '../testing/harness.ts';
 
-test('Core explains malformed pause requests even when the Asset does not support pause', async t => {
+test('a pause request gets the reasons of Protocol\'s Asset report check, in its order', async t => {
   const core = await startTestCore(t);
   const gateway = await core.registerGateway();
-  for (const [reports, settings] of [[[], ['pause']], [['setting'], []]]) {
+  const valid = { name: 'pause', value: true };
+  const malformed = { name: 'pause', value: 'true' };
+  const unsupported = { status: 400, body: { error: 'Unsupported report kind' } };
+  const cases = [
+    { reports: [], settings: ['pause'], payload: valid, expected: unsupported },
+    { reports: [], settings: ['pause'], payload: malformed, expected: unsupported },
+    { reports: ['setting'], settings: [], payload: valid, expected: { status: 400, body: { error: 'Undeclared Asset setting' } } },
+    { reports: ['setting'], settings: [], payload: malformed,
+      expected: { status: 400, body: { error: 'Bad Request', reasons: ['/value must be boolean'] } } },
+    { reports: ['setting'], settings: ['pause'], payload: malformed,
+      expected: { status: 400, body: { error: 'Bad Request', reasons: ['/value must be boolean'] } } },
+    { reports: ['setting'], settings: ['pause'], payload: valid, expected: { status: 202, body: {} } }
+  ];
+  for (const { reports, settings, payload, expected } of cases) {
     const { status, body } = await gateway.register({
       description: { type: 'sensor', reports, settings, commands: [] }, availableCommands: []
     });
     assert.equal(status, 201);
     assert.ok(body && typeof body === 'object' && 'assetId' in body);
-    const path = '/assets/' + body.assetId + '/settings';
-
-    assert.deepEqual(await core.commandInterface.send(path, { name: 'pause', value: 'true' }),
-      { status: 400, body: { error: 'Bad Request', reasons: ['/value must be boolean'] } });
-    assert.deepEqual(await core.commandInterface.send(path, { name: 'pause', value: true }),
-      { status: 400, body: { error: 'Unsupported Asset setting' } });
+    assert.deepEqual(await core.commandInterface.send('/assets/' + body.assetId + '/settings', payload), expected,
+      JSON.stringify({ reports, settings, payload }));
   }
 });
 

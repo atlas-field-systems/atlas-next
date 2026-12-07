@@ -1,6 +1,5 @@
-import { json } from 'node:stream/consumers';
-import { isUnknownGateway } from './outbox.ts';
-import { WebSocket } from 'ws';
+import type { OpenPicture } from './core-client.ts';
+import type { WebSocket } from 'ws';
 import { isDeepStrictEqual } from 'node:util';
 import { createPictureReplica, type Picture } from '../shared/picture-replica.ts';
 
@@ -27,7 +26,7 @@ function assetStates(picture: Picture) {
   return states;
 }
 
-export function taskSync(coreUrl: string, headers: () => Record<string, string> | undefined, contact: (online: boolean) => void,
+export function taskSync(openPicture: OpenPicture, gatewayId: () => string | undefined, contact: (online: boolean) => void,
   unknownGateway: (registeredGatewayId: string) => Promise<void>, diagnostic: (message: string) => void = console.error) {
   const listeners = new Map<string, (state: AssetState) => void>();
   let events: WebSocket | undefined;
@@ -39,29 +38,14 @@ export function taskSync(coreUrl: string, headers: () => Record<string, string> 
     if (!closed) retry = setTimeout(listen, 500).unref();
   }
   function listen() {
-    const requestHeaders = headers();
-    if (!requestHeaders) return reconnect();
-    const socket = new WebSocket(new URL('/events?stream=picture', coreUrl), {
-      headers: requestHeaders, maxPayload: 0, handshakeTimeout: 10000
-    });
+    const registeredGatewayId = gatewayId();
+    if (!registeredGatewayId) return reconnect();
+    const socket = openPicture(registeredGatewayId, unknownGateway);
     const replica = createPictureReplica();
     let reported = new Set<string>();
     events = socket;
     let heartbeat: NodeJS.Timeout | undefined;
     let answered = true;
-    socket.on('unexpected-response', async (_request, response) => {
-      try {
-        const registeredGatewayId = requestHeaders['atlas-gateway-id'];
-        if (registeredGatewayId && response.statusCode === 404 && isUnknownGateway(await json(response))) {
-          await unknownGateway(registeredGatewayId);
-        }
-      } catch (error) {
-        console.error('Core event reconnect failed', error);
-      } finally {
-        response.destroy();
-        socket.terminate();
-      }
-    });
     socket.on('open', () => {
       heartbeat = setInterval(() => {
         if (!answered) return socket.terminate();

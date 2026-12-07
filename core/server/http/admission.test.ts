@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { readFile } from 'node:fs/promises';
 import type { OutgoingHttpHeaders } from 'node:http';
-import { get, request } from 'node:https';
+import { get } from 'node:https';
 import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { text } from 'node:stream/consumers';
@@ -11,7 +11,7 @@ import { protocolVersion } from '@atlas/protocol';
 import { WebSocket } from 'ws';
 import { isRecord } from '../../../shared/record.ts';
 import { openEventLogFile } from '../events/event-log-store.ts';
-import { parseJson, setupAdmin, startTestCore } from '../testing/harness.ts';
+import { holdJsonPost, parseJson, setupAdmin, startTestCore } from '../testing/harness.ts';
 
 type TestCore = Awaited<ReturnType<typeof startTestCore>>;
 
@@ -180,25 +180,15 @@ test('a gateway write admitted before key revocation is refused before it commit
   const { key, id } = created.body;
   const gateway = await core.registerGateway(key);
   const registration = { description: { type: 'quadcopter', reports: [], commands: [], settings: [] }, availableCommands: [] };
-  const payload = JSON.stringify(registration);
-
-  const pending = request(new URL('/registrations', core.url), { method: 'POST', ca: core.cert, headers: {
-    authorization: 'Bearer ' + key, 'atlas-gateway-id': gateway.gatewayId,
-    'atlas-protocol-version': protocolVersion, 'atlas-asset-protocol-version': protocolVersion,
-    expect: '100-continue', 'content-length': Buffer.byteLength(payload)
-  } });
-  t.after(() => pending.destroy());
-  const continued = once(pending, 'continue');
-  const result = new Promise<{ status: number | undefined; body: unknown }>((resolve, reject) => {
-    pending.once('error', reject).once('response', response => {
-      text(response).then(body => resolve({ status: response.statusCode, body: parseJson(body) })).catch(reject);
-    });
+  const pending = await holdJsonPost(t, new URL('/registrations', core.url), {
+    ca: core.cert, body: registration, headers: {
+      authorization: 'Bearer ' + key, 'atlas-gateway-id': gateway.gatewayId,
+      'atlas-protocol-version': protocolVersion, 'atlas-asset-protocol-version': protocolVersion
+    }
   });
-  pending.flushHeaders();
-  await continued;
   assert.equal((await admin.call('/admin/api-keys/' + id, 'DELETE')).status, 200);
-  pending.end(payload);
-  assert.deepEqual(await result, { status: 401, body: { error: 'API key revoked' } });
+  pending.sendBody();
+  assert.deepEqual(await pending.result, { status: 401, body: { error: 'API key revoked' } });
 
   const marker = await (await core.registerGateway()).register(registration);
   assert.equal(marker.status, 201);
