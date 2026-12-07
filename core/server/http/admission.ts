@@ -63,9 +63,9 @@ export function createAdmission({ keys, accounts, contact, open, diagnostic }: {
     }
   }
 
-  function authenticate(headers: IncomingHttpHeaders, token?: string): AuthenticatedCaller {
-    const ticket = token === undefined ? undefined : tickets.consume(token);
-    if (token !== undefined && (!ticket || !keyActive(ticket.apiKeyId))) throw new AdmissionError(invalidKey);
+  function authenticate(headers: IncomingHttpHeaders, token: string | null = null): AuthenticatedCaller {
+    const ticket = token === null ? undefined : tickets.consume(token);
+    if (token !== null && (!ticket || !keyActive(ticket.apiKeyId))) throw new AdmissionError(invalidKey);
     const apiKeyId = ticket?.apiKeyId ?? check('read API keys', () => open ? openKeyId : keys.authenticate(headers.authorization));
     if (!apiKeyId) throw new AdmissionError(invalidKey);
     const mismatch = versionMismatch('Program', headers['atlas-protocol-version'] ?? ticket?.version);

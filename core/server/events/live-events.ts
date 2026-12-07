@@ -105,7 +105,7 @@ export function attachLiveEvents({ server, timeoutMs, admission, readPicture, lo
     let caller: AdmittedCaller;
     let entries: ReturnType<EventLogStore['read']>;
     try {
-      const authenticated = admission.authenticate(req.headers, ticket ?? undefined);
+      const authenticated = admission.authenticate(req.headers, ticket);
       if (wrongPath) return reject(404);
       caller = admission.admit(req.headers, authenticated);
       entries = log.read(after);
