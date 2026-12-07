@@ -86,7 +86,7 @@ function AssetDetails({
         {!asset.description && settings?.pause !== undefined && <>
           <dt>Pause</dt><dd>{settings.pause ? 'Paused' : 'Ready'}</dd>
         </>}
-        {Object.entries(otherReports).map(([kind, value]) => (
+        {Object.entries<unknown>(otherReports).map(([kind, value]) => (
           <Fragment key={kind}>
             <dt className="raw-report">{kind}</dt>
             <dd className="raw-report">{JSON.stringify(value)}</dd>
@@ -113,6 +113,7 @@ function AssetDetails({
   );
 }
 
+// max-lines: 260
 export default function App({ isAdmin, onSignOut }: { isAdmin: boolean; onSignOut?: () => void }) {
   const { preferences, update } = useMapPreferences();
   const basemap = useMemo(() => ({ kind: preferences.basemap, customTileUrl: preferences.customTileUrl }),

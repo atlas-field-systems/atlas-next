@@ -98,6 +98,7 @@ function escapeText(text: string) {
   return text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 }
 
+// max-lines: 157
 export function terrainDatasets(directory: string, diagnostic: (message: string) => void, signal: AbortSignal) {
   let files = new Map<string, CatalogEntry>();
   let datasets: Dataset[] = [];

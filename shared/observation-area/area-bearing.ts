@@ -119,6 +119,7 @@ function widen(ring: LocalPoint[], error: Bearing['observer']['horizontalError']
   });
 }
 
+// max-lines: 86
 export async function bearingArea(measurement: Bearing, lookupHeights: HeightLookup): Promise<ObservationArea | undefined> {
   const { observer, azimuth, elevation } = measurement;
   const projection = localProjection(observer.latitude, observer.longitude);

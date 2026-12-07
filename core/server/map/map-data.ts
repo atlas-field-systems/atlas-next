@@ -83,6 +83,7 @@ function fontStack(segment: string) {
   } catch { /* Invalid URL encoding. */ }
 }
 
+// max-lines: 146
 export function mapData(dataDir: string, sources: MapDataSources | undefined, diagnostic: Context['diagnostic'], cacheBytes: number,
   adminStatus: (session: string | undefined) => number) {
   const world = join(dataDir, 'map', 'world');

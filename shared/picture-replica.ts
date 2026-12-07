@@ -27,7 +27,7 @@ type PictureRecord = {
     gatewayId: string;
     description: AssetDescription & { type: 'quadcopter' | 'fixed-wing' | 'rover' | 'sensor' };
     availableCommands: string[];
-    reports: Record<string, unknown> & {
+    reports: {
       position?: AssetPosition;
       battery?: { percent: number };
       camera?: CameraReport;

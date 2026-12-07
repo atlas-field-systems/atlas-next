@@ -47,6 +47,7 @@ function angleDifference(a: number, b: number): number {
   return Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
 }
 
+// max-lines: 82
 export async function computeRangeArea(measurement: RangeMeasurement, lookupHeights: HeightLookup) {
   const { observer } = measurement;
   const bearing = measurement.type === 'bearing-range' ? measurement : undefined;

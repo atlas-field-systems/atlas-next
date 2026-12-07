@@ -32,6 +32,7 @@ type CoreRun =
   | { kind: 'ready'; gatewayId: string }
   | { kind: 'failed'; gatewayId?: string; error: unknown };
 
+// max-lines: 278
 export async function startCoreLink({ coreUrl, apiKey, path, retryRegistration, event,
   diagnostic = console.error, onAssets }: Options) {
   const assets = openBindingStore(path);

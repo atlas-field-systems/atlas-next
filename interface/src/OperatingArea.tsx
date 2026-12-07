@@ -19,6 +19,7 @@ async function requestArea(path: string, init: RequestInit = {}): Promise<unknow
   throw new Error(error ?? `Core returned ${response.status}`);
 }
 
+// max-lines: 99
 export function useOperatingArea(adminOpen: boolean, outline: boolean) {
   const [snapshot, setSnapshot] = useState<AdminOperatingArea>();
   const [publicArea, setPublicArea] = useState<OperatingArea | null>(null);

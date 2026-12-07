@@ -4,11 +4,11 @@ import { readRoutes, type Context, type Route } from '../http/routing.ts';
 import { versionMismatch } from '../http/version.ts';
 import type { Observations } from '../observations/observations.ts';
 import { commandAvailabilityErrors, isAssetRegistration, validate, validateAssetReport, validationErrors,
-  type AssetRegistration } from '@atlas/protocol';
+  type AssetRegistration, type ValueReportKind } from '@atlas/protocol';
 
 interface AssetRecord extends AssetRegistration {
   assetId: string;
-  reports: Record<string, unknown> & { settings?: Record<string, unknown> };
+  reports: Partial<Record<ValueReportKind, unknown>> & { settings?: Record<string, unknown> };
 }
 
 export interface AssetEntry {

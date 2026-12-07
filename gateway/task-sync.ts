@@ -26,6 +26,7 @@ function assetStates(picture: Picture) {
   return states;
 }
 
+// max-lines: 84
 export function taskSync(openPicture: OpenPicture, gatewayId: () => string | undefined, contact: (online: boolean) => void,
   unknownGateway: (registeredGatewayId: string) => Promise<void>, diagnostic: (message: string) => void = console.error) {
   const listeners = new Map<string, (state: AssetState) => void>();

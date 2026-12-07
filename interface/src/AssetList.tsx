@@ -5,6 +5,7 @@ import { assetName, type DisplayAsset } from './picture';
 import { commandNames, type Task } from './task-picture';
 import type { TaskControls } from './task-queue';
 
+// max-lines: 100
 export function AssetList({ coordinateFormat, assets, selectedId, visible, failed, unreadable, controls, select, inspect, center }: {
   coordinateFormat: MapPreferences['coordinateFormat'];
   assets: readonly DisplayAsset[];

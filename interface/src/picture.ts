@@ -43,6 +43,7 @@ export const pictureRecordLabels = {
   assets: 'Asset', tasks: 'Task', taskQueues: 'Task queue', observations: 'Observation', geoFeatures: 'Geo feature'
 } satisfies Record<DisplayedUnreadableRecord['collection'], string>;
 
+// max-lines: 95
 export function usePicture() {
   const [state, setState] = useState<PictureState>({ assets: [], observations: [], geoFeatures: [], tasks: [], taskQueues: [],
     status: 'connecting', unreadable: [], unreadableMessage: false });

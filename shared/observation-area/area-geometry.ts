@@ -221,6 +221,7 @@ function splitAtRepeatedVertices(loop: readonly [number, number][]): [number, nu
   return rings;
 }
 
+// max-lines: 91
 export function extractGridPolygons(
   active: ReadonlySet<string>,
   minX: number,

@@ -3,6 +3,7 @@ import { receiveAssetFrames, type AssetFrameSink, type AssetRegistrationResult, 
 import { WebSocket, WebSocketServer } from 'ws';
 import { isRecord } from '../shared/record.ts';
 
+// max-lines: 101
 export function startIp(host: string, port: number, secret: string, toleranceMs: number,
   registerAsset: (identity: string, registration: unknown, version: unknown, signal: AbortSignal) => Promise<AssetRegistrationResult>,
   reportContact: (identity: string, inContact: boolean) => Promise<void>,
@@ -19,7 +20,7 @@ export function startIp(host: string, port: number, secret: string, toleranceMs:
       .catch(error => console.error('Could not report Asset contact', identity, error));
   }
   const pending = new Map<string, Promise<void>>();
-  server.on('connection', socket => {
+  server.on('connection', /* max-lines: 83 */ socket => {
     const session = new AbortController();
     const helloDeadline = setTimeout(() => socket.terminate(), 10000);
     socket.once('close', () => {

@@ -38,6 +38,7 @@ export function isCoreUnavailable(error: unknown) {
     || error instanceof DOMException && error.name === 'TimeoutError';
 }
 
+// max-lines: 103
 export function createCoreClient(coreUrl: string, apiKey: string) {
   function headers(gatewayId?: string, key?: string): Record<string, string> {
     return {

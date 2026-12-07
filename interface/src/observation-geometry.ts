@@ -40,6 +40,7 @@ function sectorEndpoints(area: ObservationArea, origin: ObservationPosition, azi
   return new Set(sides.flatMap(({ nearest, farthest }) => nearest && farthest ? [nearest, farthest] : []));
 }
 
+// max-lines: 84
 export function elevationGeometry(measurement: DirectionalMeasurement, {
   altitude, metresPerPixel, key, terrain, area
 }: {

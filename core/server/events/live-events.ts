@@ -23,6 +23,7 @@ function streamRejection(stream: string, after: string | null, entries: ReturnTy
   if (entries.kind === 'invalidCursor') return { status: 400, body: { error: 'Bad Request' } };
 }
 
+// max-lines: 144
 export function attachLiveEvents({ server, timeoutMs, admission, readPicture, log }: {
   server: Server;
   timeoutMs: number;

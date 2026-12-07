@@ -60,6 +60,7 @@ function isSelection(body: unknown): body is AreaSelection {
   return validate('setOperatingAreaRequest', body).length === 0;
 }
 
+// max-lines: 138
 export function prepareOperatingArea({ cache, adminStatus, prepareTile, diagnostic, sourceMaxZoom }: {
   cache: ReturnType<typeof tileCache>;
   adminStatus: (session: string | undefined) => number;

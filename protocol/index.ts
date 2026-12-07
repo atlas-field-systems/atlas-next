@@ -99,7 +99,7 @@ const valueReportValidators = {
   position: ajv.compile(position),
 };
 
-type ValueReportKind = keyof typeof valueReportValidators;
+export type ValueReportKind = keyof typeof valueReportValidators;
 type AssetReportRefusal = { error: string } | { reasons: string[] };
 type AssetReportCheck =
   | { kind: ValueReportKind; payload: unknown }
