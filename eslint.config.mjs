@@ -37,7 +37,10 @@ export default tseslint.config({ ignores: ['simulations/.venv/**', 'fieldlink-co
   files: ['**/*.ts', '**/*.tsx'],
   ignores: ['node_modules/**', '**/*.test.ts', '**/*.spec.ts', '**/testing/**'],
   plugins: { atlas: functionLength },
-  rules: { 'atlas/max-function-lines': ['error', functionLengthAllowlist] }
+  rules: {
+    'atlas/max-function-lines': ['error', functionLengthAllowlist],
+    'atlas/max-function-lines-shrink': ['warn', functionLengthAllowlist]
+  }
 }, {
   files: ['shared/geodesy.ts'],
   rules: { 'no-restricted-syntax': 'off' }
