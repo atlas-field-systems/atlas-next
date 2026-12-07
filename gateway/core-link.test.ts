@@ -127,7 +127,7 @@ test('Core link sends an Asset its wanted order, Task requests and requested set
   });
 });
 
-test('a restarted gateway reports hello availability before it has Task state', { timeout: 10000 }, async t => {
+test('a restarted gateway logs a changed description and accepts new Command availability before it has Task state', { timeout: 10000 }, async t => {
   const core = await startTestCore(t);
   const options = coreLinkOptions(t, core);
   const original = await startCoreLink(options);
@@ -137,11 +137,16 @@ test('a restarted gateway reports hello availability before it has Task state', 
   assert.ok('assetId' in asset);
   original.close();
 
-  const restarted = await startCoreLink(options);
+  const diagnostics: string[] = [];
+  const restarted = await startCoreLink({ ...options, diagnostic: message => diagnostics.push(message) });
   t.after(() => restarted.close());
   assert.equal(restarted.stateFor('quad'), undefined);
-  await restarted.registerAsset('quad', { description: aircraft, availableCommands: ['land'] },
-    protocolVersion, AbortSignal.timeout(5000));
+  const changed = { ...aircraft, reports: ['battery'] };
+  assert.deepEqual(await restarted.registerAsset('quad', { description: changed, availableCommands: ['land'] },
+    protocolVersion, t.signal), { reasons: ['Asset description changed'] });
+  assert.deepEqual(diagnostics, [`Asset ${asset.assetId} registration refused: Asset description changed`]);
+  assert.deepEqual(await restarted.registerAsset('quad', { description: aircraft, availableCommands: ['land'] },
+    protocolVersion, t.signal), asset);
   assert.partialDeepStrictEqual((await core.commandInterface.send('/picture')).body, {
     assets: [{ assetId: asset.assetId, availableCommands: ['land'] }]
   });

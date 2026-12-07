@@ -192,7 +192,12 @@ export async function startCoreLink({ coreUrl, apiKey, path, retryRegistration, 
     if (reasons.length) return { reasons };
     const gatewayId = await readyRun();
     if (registeredRun() !== gatewayId) throw new Error('Core run changed');
-    const known = assets.bindingForRegistration(linkIdentity, description);
+    const known = assets.get(linkIdentity);
+    if (known && !isDeepStrictEqual(known.description, description)) {
+      const reason = 'Asset description changed';
+      diagnostic(`Asset ${known.assetId} registration refused: ${reason}`);
+      return { reasons: [reason] };
+    }
     if (known && cached.has(linkIdentity)) {
       // A returning Asset can use its last Task state while Core is offline.
       void reportAvailability(linkIdentity, { availableCommands })

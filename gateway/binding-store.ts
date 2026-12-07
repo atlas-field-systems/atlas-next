@@ -96,11 +96,6 @@ export function openBindingStore(path: string, write: (path: string, data: strin
     get gatewayId() { return state?.gatewayId; },
     *entries() { if (state) yield* state.assets; },
     get(identity: string) { return state?.assets.get(identity); },
-    bindingForRegistration(identity: string, description: AssetRegistration['description']) {
-      const binding = state?.assets.get(identity);
-      if (binding) checkDescription(binding, description);
-      return binding;
-    },
     *pendingIdentities() { if (state) yield* state.attempts.keys(); },
     beginRegistration(identity: string, registration: AssetRegistration) {
       const current = registeredState();
