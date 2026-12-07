@@ -168,6 +168,40 @@ test('a Core report refusal returns its reasons to the Asset', { timeout: 5000 }
   assert.deepEqual(await reportBattery(link, 60), []);
 });
 
+test('Run recovery retries one availability correction before delivering newer queued reports', { timeout: 10000 }, async t => {
+  const { core, open } = await startHarness(t);
+  const link = await open();
+  assert.deepEqual(await hello(link, t.signal), { assetId: 'A1' });
+  await link.contact('quad', true);
+
+  // The registration retry reuses the original takeoff payload after the Asset reports land.
+  const registration = core.holdNext('/registrations');
+  core.dropReplyAfterAccepting('/registrations');
+  const path = '/assets/A2/reports/commandAvailability';
+  const correction = core.dropReplyAfterAccepting(path);
+  core.startRun();
+  await registration.arrived;
+  const battery = reportBattery(link, 70);
+  const sink = link.sink('quad');
+  const land = { availableCommands: ['land'] };
+  const takeoff = { availableCommands: ['takeoff'] };
+  const changed = sink.report('report', { kind: 'commandAvailability', payload: land });
+  registration.release();
+  await correction;
+  const newest = sink.report('report', { kind: 'commandAvailability', payload: takeoff });
+  assert.deepEqual(await Promise.all([battery, changed, newest]), [[], [], []]);
+  await link.contact('quad', true);
+
+  const attempts = core.requests().filter(request => request.path === path);
+  assert.ok(attempts[0]?.key);
+  assert.deepEqual(attempts[1], attempts[0]);
+  assert.deepEqual(core.writes().filter(write => !write.path.endsWith('/contact'))
+    .map(write => [write.path, write.body]), [
+    [path, land], ['/assets/A2/reports/battery', { percent: 70 }], [path, land], [path, takeoff]
+  ]);
+  assert.deepEqual(core.assets()[0]?.availableCommands, takeoff.availableCommands);
+});
+
 test('writes received during Run recovery use the fresh Asset ID', { timeout: 5000 }, async t => {
   const { core, open } = await startHarness(t);
   const link = await open();
