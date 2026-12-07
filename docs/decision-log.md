@@ -421,6 +421,17 @@ hold the durable results; this log points to them.
 | D411 | 2026-12-07 | What happens when a known Asset reconnects with a different description? | (Owner) Still refused; never accepted silently or given a new ID. A follow-up gives the Asset a clear refusal reason | #168, #195 |
 | D412 | 2026-12-07 | How are gateway recovery, write queue and Task sync tested after #168? | (Owner) Fast tests against a fake Core, plus a few existing end-to-end tests kept as a smoke check | #168 |
 | D413 | 2026-12-07 | Should #202's WebSocket wrong-path responses change? | (Owner) No. A wrong-path upgrade keeps its responses from before #202 | #167, #202 |
+| D414 | 2026-12-07 | Is #183 (Core says why it closed a live stream) a Protocol change? | (Owner) No, a Core API change; corrects D384's wording. The owner still approves the exact codes and wording | #183 |
+| D415 | 2026-12-07 | Which reasons does Core give when it closes a live stream? | (Owner) Five: key revoked, signed out, try again shortly, fell behind, Core stopping. Network and write errors stay silent | #183 |
+| D416 | 2026-12-07 | Which close codes? | (Owner) `1001` Core stopping, `1013` try again shortly, `4401` key revoked, `4402` signed out, `4008` fell behind. Clients act on the code only; the text is for people and logs | #183 |
+| D417 | 2026-12-07 | Where does the close text come from? | (Owner) Key revoked, signed out and try again shortly reuse the shared admission module's message, as HTTP does (D386). Fell behind and Core stopping get their own one-line messages | #183 |
+| D418 | 2026-12-07 | What if a client that fell behind cannot receive its close in time? | (Owner) Core sends the close, then cuts the connection after 5 seconds. That client may see a plain drop and reconnects to a fresh picture (D190) | #183 |
+| D419 | 2026-12-07 | Do the live-event stream and the Picture stream use the same close codes? | (Owner) Yes, the same five codes and the same closing behavior | #183 |
+| D420 | 2026-12-07 | What does the Command Interface do on key revoked or signed out? | (Owner) Stops reconnecting and shows the sign-in screen with the reason, such as "Your access was revoked" or "You signed out in another tab" | #183 |
+| D421 | 2026-12-07 | What does the Command Interface do on the other close reasons? | (Owner) Keeps reconnecting. Fell behind reconnects at once with no message (D190). Try again shortly shows "Core is busy, reconnecting…" and Core stopping shows "Core stopped, reconnecting…", both with the normal retry delay | #183 |
+| D422 | 2026-12-07 | What does a gateway do when its key is revoked? | (Owner) Writes a loud error to its Diagnostic log and keeps retrying slowly. It does not exit; its Assets keep their link and queued writes (D409). Other close reasons keep today's reconnect | #183 |
+| D423 | 2026-12-07 | What does the Simulator do on a close reason? | (Owner) Fails the run at once on key revoked, signed out, fell behind or try again shortly, with the code and text in the failure. Core stopping is allowed only during run teardown. A Scenario testing revocation on purpose can mark that close as expected | #183, D378 |
+| D424 | 2026-12-07 | How does #183 ship? | (Owner) Two PRs in order: (1) Core close codes on both streams plus the Command Interface behavior (D420, D421); (2) gateway and Simulator reactions (D422, D423) | #183 |
 
 ## Open questions
 
