@@ -60,6 +60,10 @@ function newAttempt({ description, availableCommands }: AssetRegistration): Regi
   return { key, description, availableCommands };
 }
 
+function checkDescription(saved: AssetRegistration, description: AssetRegistration['description']) {
+  if (!isDeepStrictEqual(saved.description, description)) throw new Error('Asset description changed');
+}
+
 export function openBindingStore(path: string, write: (path: string, data: string) => void = writeFileAtomic) {
   let state = load(path);
   const contacts = new Set<string>();
@@ -79,16 +83,17 @@ export function openBindingStore(path: string, write: (path: string, data: strin
     get gatewayId() { return state?.gatewayId; },
     *entries() { if (state) yield* state.assets; },
     get(identity: string) { return state?.assets.get(identity); },
-    pending(identity: string) { return state?.attempts.get(identity); },
+    bindingForRegistration(identity: string, description: AssetRegistration['description']) {
+      const binding = state?.assets.get(identity);
+      if (binding) checkDescription(binding, description);
+      return binding;
+    },
     *pendingIdentities() { if (state) yield* state.attempts.keys(); },
     beginRegistration(identity: string, registration: AssetRegistration) {
       const current = registeredState();
-      const pending = current.attempts.get(identity);
-      if (pending) {
-        if (!isDeepStrictEqual(pending.description, registration.description)) throw new Error('Asset description changed');
-        return pending;
-      }
-      const attempt = newAttempt(registration);
+      const attempt = current.attempts.get(identity) ?? newAttempt(registration);
+      checkDescription(attempt, registration.description);
+      // Persist even a reused attempt before its key can be sent to Core.
       commit({ ...current, attempts: new Map(current.attempts).set(identity, attempt) });
       return attempt;
     },
@@ -98,6 +103,7 @@ export function openBindingStore(path: string, write: (path: string, data: strin
       attempts.delete(identity);
       commit({ ...current, assets: new Map(current.assets).set(identity, binding), attempts });
     },
+    save() { commit(registeredState()); },
     updateAvailability(identity: string, { availableCommands }: CommandAvailability) {
       const current = registeredState();
       const binding = current.assets.get(identity);

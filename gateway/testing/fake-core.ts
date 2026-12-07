@@ -28,7 +28,9 @@ export async function startFakeCore(t: TestContext) {
   const assets = new Map<string, Asset>();
   const receipts = new Map<string, string>();
   const dropped = new Map<string, () => void>();
-  const held = new Map<string, { when: 'before' | 'after'; wait(request: Request): Promise<void> }>();
+  const held = new Map<string, {
+    when: 'before' | 'after'; wait(request: Request): Promise<void>; beforeReply(): void;
+  }>();
   const releases = new Set<() => void>();
   const replies = new Map<string, Reply>();
   const requests: Request[] = [];
@@ -127,6 +129,7 @@ export async function startFakeCore(t: TestContext) {
         ? scriptedReply ?? handle(request)
         : { status: 503, body: { error: 'Core unavailable' } };
       if (hold?.when === 'after') await hold.wait(request);
+      hold?.beforeReply();
       const drop = reply.status < 300 && dropped.get(path);
       if (drop) {
         dropped.delete(path);
@@ -212,12 +215,17 @@ export async function startFakeCore(t: TestContext) {
     holdNext(path: string, when: 'before' | 'after' = 'before') {
       const arrived = Promise.withResolvers<Request>();
       const heldReply = Promise.withResolvers<void>();
+      const requestsBeforeReply = Promise.withResolvers<Request[]>();
       releases.add(heldReply.resolve);
-      held.set(path, { when, wait(request) {
-        arrived.resolve(request);
-        return heldReply.promise;
-      } });
-      return { arrived: arrived.promise, release() {
+      held.set(path, {
+        when,
+        wait(request) {
+          arrived.resolve(request);
+          return heldReply.promise;
+        },
+        beforeReply() { requestsBeforeReply.resolve([...requests]); }
+      });
+      return { arrived: arrived.promise, requestsBeforeReply: requestsBeforeReply.promise, release() {
         releases.delete(heldReply.resolve);
         heldReply.resolve();
       } };

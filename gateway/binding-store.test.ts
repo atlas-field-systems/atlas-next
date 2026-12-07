@@ -39,21 +39,21 @@ test('a failed Run reset preserves saved bindings and can be retried', () => {
   store.setContact('quad', true);
 
   assert.throws(() => store.startRun('G2'), failure);
+  fail = false;
   for (const current of [store, openBindingStore(path)]) {
     assert.equal(current.gatewayId, 'G1');
     assert.deepEqual([...current.entries()], [['quad', connected], ['spare', disconnected]]);
-    assert.deepEqual(current.pending('returning'), receipt);
-    assert.equal(current.pending('quad'), undefined);
+    assert.deepEqual([...current.pendingIdentities()], ['returning']);
+    assert.deepEqual(current.beginRegistration('returning', registration), receipt);
   }
   assert.equal(store.inContact('quad'), true);
 
-  fail = false;
   store.startRun('G2');
   const reopened = openBindingStore(path);
   assert.equal(reopened.gatewayId, 'G2');
   assert.deepEqual([...reopened.entries()], [['quad', connected]]);
-  assert.partialDeepStrictEqual(reopened.pending('quad'), registration);
-  assert.equal(reopened.pending('returning'), undefined);
+  assert.deepEqual([...reopened.pendingIdentities()], ['quad']);
+  assert.partialDeepStrictEqual(reopened.beginRegistration('quad', registration), registration);
   assert.equal(reopened.inContact('quad'), false);
 });
 
@@ -72,8 +72,8 @@ test('a failed attempt save leaves the link identity free to register with a cor
   });
 
   assert.throws(() => store.beginRegistration('quad', registration), failure);
-  assert.equal(store.pending('quad'), undefined);
-  assert.equal(openBindingStore(path).pending('quad'), undefined);
+  assert.deepEqual([...store.pendingIdentities()], []);
+  assert.deepEqual([...openBindingStore(path).pendingIdentities()], []);
 
   fail = false;
   const corrected = { description: { ...registration.description, commands: ['land'] }, availableCommands: ['land'] };
@@ -97,15 +97,16 @@ test('a failed registration finish preserves the attempt until the binding is sa
 
   fail = true;
   assert.throws(() => store.finishRegistration('quad', binding), failure);
+  fail = false;
   for (const current of [store, openBindingStore(path)]) {
     assert.equal(current.get('quad'), undefined);
-    assert.deepEqual(current.pending('quad'), attempt);
+    assert.deepEqual([...current.pendingIdentities()], ['quad']);
+    assert.deepEqual(current.beginRegistration('quad', registration), attempt);
   }
 
-  fail = false;
   store.finishRegistration('quad', binding);
   for (const current of [store, openBindingStore(path)]) {
     assert.deepEqual(current.get('quad'), binding);
-    assert.equal(current.pending('quad'), undefined);
+    assert.deepEqual([...current.pendingIdentities()], []);
   }
 });

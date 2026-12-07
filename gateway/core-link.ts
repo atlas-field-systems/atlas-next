@@ -47,8 +47,8 @@ export async function startCoreLink({ coreUrl, apiKey, path, retryRegistration, 
   }
   const stateAvailable = new EventTarget();
   const cached = new Map<string, AssetState>();
-  onAssets?.(() => Array.from(assets.entries(), ([id, { description }]) => ({
-    id, type: description.type, contact: assets.inContact(id), tasks: cached.get(id)?.tasks
+  onAssets?.(() => Array.from(assets.entries(), ([identity, { description }]) => ({
+    id: identity, type: description.type, contact: assets.inContact(identity), tasks: cached.get(identity)?.tasks
   })));
   const receivers = new Map<string, (update: AssetUpdate) => void>();
   const watches = new Map<string, AbortController>();
@@ -89,6 +89,8 @@ export async function startCoreLink({ coreUrl, apiKey, path, retryRegistration, 
         ...binding, availableCommands: assets.get(identity)?.availableCommands ?? asset.availableCommands
       });
     }
+    // Require writable state even when there were no bindings to restore.
+    assets.save();
     if (starting) {
       // The new process has no Asset sockets. Core may still have the old process's last contact report.
       for (const [, { assetId }] of assets.entries()) {
@@ -178,8 +180,7 @@ export async function startCoreLink({ coreUrl, apiKey, path, retryRegistration, 
     if (reasons.length) return { reasons };
     const gatewayId = await readyRun();
     if (registeredRun() !== gatewayId) throw new Error('Core run changed');
-    const known = assets.get(linkIdentity);
-    if (known && !isDeepStrictEqual(known.description, description)) throw new Error('Asset description changed');
+    const known = assets.bindingForRegistration(linkIdentity, description);
     if (known && cached.has(linkIdentity)) {
       // A returning Asset can use its last Task state while Core is offline.
       void reportAvailability(linkIdentity, { availableCommands })

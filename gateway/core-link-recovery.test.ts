@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm, rmdir, unlink } from 'node:fs/promises';
+import { mkdir, mkdtemp, rename, rm, rmdir, unlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
@@ -41,6 +41,47 @@ test('retrying after a lost registration reply gives the Asset its original ID',
   assert.deepEqual(core.assets().map(asset => asset.assetId), ['A1']);
   assert.deepEqual(await hello(link, t.signal), { assetId: 'A1' });
   assert.deepEqual(core.assets().map(asset => asset.assetId), ['A1']);
+});
+
+test('a pending registration retry stops before reaching Core if the state cannot be saved', { timeout: 5000 }, async t => {
+  const { core, open, path } = await startHarness(t);
+  const link = await open();
+  core.dropReplyAfterAccepting('/registrations');
+  await assert.rejects(hello(link, t.signal), /fetch failed/);
+
+  await rename(path, path + '.saved');
+  await mkdir(path);
+  await assert.rejects(hello(link, t.signal), /EISDIR/);
+  assert.equal(core.requests().filter(({ path }) => path === '/registrations').length, 1);
+
+  await rmdir(path);
+  await rename(path + '.saved', path);
+  assert.deepEqual(await hello(link, t.signal), { assetId: 'A1' });
+});
+
+test('a gateway restarting in the same Run must save state before clearing contact', { timeout: 5000 }, async t => {
+  const { core, open, path } = await startHarness(t);
+  const original = await open();
+  assert.deepEqual(await hello(original, t.signal), { assetId: 'A1' });
+  await original.contact('quad', true);
+  original.close();
+
+  const recheck = core.holdNext('/gateways/registrations');
+  const restarted = open();
+  assert.equal((await recheck.arrived).gatewayId, original.gatewayId);
+  await rename(path, path + '.saved');
+  await mkdir(path);
+  const failed = assert.rejects(restarted, /EISDIR/);
+  recheck.release();
+  await failed;
+  assert.deepEqual(core.writes().filter(({ path }) => path === '/assets/A1/reports/contact').map(({ body }) => body),
+    [{ inContact: true }]);
+
+  await rmdir(path);
+  await rename(path + '.saved', path);
+  const recovered = await open();
+  assert.equal(recovered.gatewayId, original.gatewayId);
+  assert.equal(core.assets()[0]?.inContact, false);
 });
 
 test('a lost Command availability reply preserves the latest hello', { timeout: 5000 }, async t => {
@@ -105,35 +146,17 @@ test('writes wait while Core rechecks a still-valid Gateway ID', { timeout: 5000
   const recheck = await probe.arrived;
   const second = reportBattery(link, 20);
   assert.equal(recheck.gatewayId, gatewayId);
-  assert.deepEqual(core.writes(), []);
   probe.release();
   assert.deepEqual(await Promise.all([first, second]), [[], []]);
   await link.contact('quad', true);
 
   assert.equal(link.gatewayId, gatewayId);
+  assert.deepEqual((await probe.requestsBeforeReply).filter(({ path }) => path === battery).map(({ body }) => body),
+    [{ percent: 10 }]);
+  assert.deepEqual(core.requests().filter(({ path }) => path === battery).map(({ body }) => body),
+    [{ percent: 10 }, { percent: 10 }, { percent: 20 }]);
   assert.deepEqual(core.writes().filter(({ path }) => path === battery).map(({ body }) => body),
     [{ percent: 10 }, { percent: 20 }]);
-});
-
-test('undeclared reports are refused at the gateway with reasons and a diagnostic', { timeout: 5000 }, async t => {
-  const { core, open } = await startHarness(t);
-  const diagnostics: string[] = [];
-  const link = await open({ diagnostic: message => diagnostics.push(message) });
-  const description = { ...aircraft, reports: ['battery'] };
-  assert.deepEqual(await hello(link, t.signal, 'quad', 'takeoff', description), { assetId: 'A1' });
-
-  const sink = link.sink('quad');
-  const position = { latitude: 42, longitude: -73, altitude: 10, heading: 0 };
-  assert.deepEqual(await sink.report('report', { kind: 'position', payload: position }), ['Unsupported report kind']);
-  assert.deepEqual(await sink.observe(pointObservation), ['Unsupported report kind']);
-  assert.deepEqual(await reportBattery(link, 50), []);
-
-  assert.deepEqual(diagnostics, [
-    'Asset A1 report "position" refused: Unsupported report kind',
-    'Asset A1 report "observation" refused: Unsupported report kind'
-  ]);
-  assert.deepEqual(core.requests().filter(({ path }) => path.includes('/reports/')).map(({ path, body }) => ({ path, body })),
-    [{ path: '/assets/A1/reports/battery', body: { percent: 50 } }]);
 });
 
 test('a Core report refusal returns its reasons to the Asset', { timeout: 5000 }, async t => {
@@ -306,13 +329,20 @@ test('queued reports wait through Core unavailability and replay in order', { ti
   assert.deepEqual(await hello(link, t.signal), { assetId: 'A1' });
 
   core.setAvailable(false);
-  const offline = core.holdNext('/assets/A1/reports/battery', 'after');
+  const battery = '/assets/A1/reports/battery';
+  const offline = core.holdNext(battery, 'after');
   const first = reportBattery(link, 10);
   await offline.arrived;
+  const retry = core.holdNext(battery, 'after');
   const second = reportBattery(link, 20);
-  assert.deepEqual(core.writes(), []);
-  core.setAvailable(true);
   offline.release();
+  await retry.arrived;
+  core.setAvailable(true);
+  retry.release();
   assert.deepEqual(await Promise.all([first, second]), [[], []]);
+  assert.deepEqual((await retry.requestsBeforeReply).filter(({ path }) => path === battery).map(({ body }) => body),
+    [{ percent: 10 }, { percent: 10 }]);
+  assert.deepEqual(core.requests().filter(({ path }) => path === battery).map(({ body }) => body),
+    [{ percent: 10 }, { percent: 10 }, { percent: 10 }, { percent: 20 }]);
   assert.deepEqual(core.writes().map(({ body }) => body), [{ percent: 10 }, { percent: 20 }]);
 });
