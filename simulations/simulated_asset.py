@@ -130,7 +130,7 @@ class SimulatedAsset:
             if kind == "taskState":
                 self.pending_task_states[record["taskId"]] = record
 
-    async def report(self, kind: str, value: dict):
+    async def report(self, kind: str, value: object):
         # Observations travel in their own Fieldlink frame (D122).
         if kind == "observation":
             await self.observe(value)
@@ -169,7 +169,7 @@ class SimulatedAsset:
             "altitude": {"value": altitude, "error": 1},
         }
 
-    async def observe(self, record: dict):
+    async def observe(self, record: object):
         await self.send("observation", record)
 
     def new_observation_thread(self) -> str:
