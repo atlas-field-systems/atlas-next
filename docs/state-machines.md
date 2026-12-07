@@ -42,7 +42,7 @@ Task contact, the difference between wanted and reported order, and Pause acknow
 | Object framing | An Object header requires the next frame to contain the advertised bytes. After that frame, the socket accepts normal frames while the upload awaits a result. | [Asset frames](../gateway/asset-frames.ts) |
 | Gateway TUI | Navigate tabs or hand the terminal to an editor. Validate and save a draft before applying it on restart. Show startup, listening, and contact from runtime state. | [Terminal](../gateway/terminal.ts), [runtime](../gateway/runtime.ts) |
 
-The Core link moves through `registering`, `restoring`, and `ready`. An unrecoverable error ends recovery in `failed`. HTTP writes and the Picture stream share the same recovery operation. Writes received during `restoring` wait for that run's bindings. Writes from a previous run fail with `Core run changed`. The Picture stream owns socket reconnection and opens a socket only when it has a registered gateway ID. [Gateway recovery tests](../simulations/test_gateway_recovery.py)
+The Core link moves through `registering`, `restoring`, and `ready`. An unrecoverable error ends recovery in `failed`. HTTP writes and the Picture stream share the same recovery operation. Writes received during `restoring` wait for that run's bindings. Writes from a previous run fail with `Core run changed`. Task sync owns reconnection and asks the Core client to open the Picture stream only when it has a registered gateway ID. [Gateway recovery tests](../gateway/core-link-recovery.test.ts)
 
 ## Core TUI and Simulator
 

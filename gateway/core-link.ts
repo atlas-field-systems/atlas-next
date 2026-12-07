@@ -1,13 +1,13 @@
 import { isDeepStrictEqual } from 'node:util';
 import { once } from 'node:events';
-import { coreFetch, outbox, unavailable, UnknownGateway } from './outbox.ts';
+import { outbox } from './outbox.ts';
+import { createCoreClient, isCoreUnavailable, UnknownGateway } from './core-client.ts';
 import { taskSync, type AssetState } from './task-sync.ts';
 import { openBindingStore, type AssetBinding } from './binding-store.ts';
 import type { AssetFrameSink, AssetRegistrationResult, AssetUpdate } from './asset-frames.ts';
-import { commandAvailabilityErrors, isAssetId, isAssetRegistration, isObjectId, protocolVersion, validate, validateAssetReport, validationErrors,
+import { commandAvailabilityErrors, isAssetRegistration, protocolVersion, validate, validateAssetReport, validationErrors,
   type AssetRegistration, type CommandAvailability } from '@atlas/protocol';
 import { isRecord } from '../shared/record.ts';
-import { object } from './json.ts';
 
 export interface AssetView {
   id: string;
@@ -35,6 +35,7 @@ type CoreRun =
 export async function startCoreLink({ coreUrl, apiKey, path, retryRegistration, event,
   diagnostic = console.error, onAssets }: Options) {
   const assets = openBindingStore(path);
+  const core = createCoreClient(coreUrl, apiKey);
   let run: CoreRun;
   function finishRegistration(gatewayId: string, identity: string, binding: AssetBinding) {
     if (registeredRun() !== gatewayId) throw new Error('Core run changed');
@@ -43,29 +44,6 @@ export async function startCoreLink({ coreUrl, apiKey, path, retryRegistration, 
     if (previous?.assetId !== binding.assetId) {
       receivers.get(identity)?.({ kind: 'welcome', record: { assetId: binding.assetId } });
     }
-  }
-  function headers(run: string | undefined, key?: string): Record<string, string> {
-    return { 'content-type': 'application/json', 'atlas-protocol-version': protocolVersion,
-        'atlas-asset-protocol-version': protocolVersion,
-        ...(key && { 'idempotency-key': key }),
-        ...(apiKey && { authorization: 'Bearer ' + apiKey }),
-        ...(run && { 'atlas-gateway-id': run }) };
-  }
-  async function post(route: string, body: unknown, run: string | undefined, key?: string) {
-    return coreFetch(new URL(route, coreUrl), {
-      method: 'POST',
-      headers: headers(run, key),
-      body: JSON.stringify(body)
-    });
-  }
-  async function register(route: string, body: unknown, field: 'gatewayId' | 'assetId', run: string | undefined,
-    key?: string): Promise<string> {
-    const response = await post(route, body, run, key);
-    if (!response.ok) throw new Error('Core registration failed: ' + response.status);
-    const record = object(await response.json());
-    const id: unknown = record[field];
-    if (typeof id !== 'string' || (field === 'assetId' && !isAssetId(id))) throw new Error('Invalid Core registration');
-    return id;
   }
   const stateAvailable = new EventTarget();
   const cached = new Map<string, AssetState>();
@@ -88,27 +66,13 @@ export async function startCoreLink({ coreUrl, apiKey, path, retryRegistration, 
   let connected = false;
   async function createAsset(gatewayId: string, identity: string, registration: AssetRegistration) {
     const { key, ...original } = assets.beginRegistration(identity, registration);
-    const assetId = await register('/registrations', original, 'assetId', gatewayId, key);
+    const assetId = await core.registerAsset(original, gatewayId, key);
     return { assetId, ...original };
-  }
-  async function rejection(response: Response, kind: string): Promise<string[]> {
-    if (response.ok) return [];
-    const result = object(await response.json());
-    for (const value of [result.reasons, result.error]) {
-      if (Array.isArray(value) && value.length && value.every(reason => typeof reason === 'string')) return value;
-    }
-    return [typeof result.error === 'string' ? result.error : 'Core rejected ' + kind + ': ' + response.status];
-  }
-  async function reportContact(assetId: string, inContact: boolean, run: string, key?: string) {
-    const response = await post('/assets/' + assetId + '/reports/contact', { inContact }, run, key);
-    if (!response.ok) throw new Error('Core contact report failed: ' + response.status);
-  }
-  async function writeAvailability(assetId: string, payload: CommandAvailability, run: string, key: string) {
-    return rejection(await post('/assets/' + assetId + '/reports/commandAvailability', payload, run, key), 'report');
   }
   function reportAvailability(identity: string, payload: CommandAvailability) {
     assets.updateAvailability(identity, payload);
-    return enqueue((run, key) => writeAvailability(boundAssetId(identity), payload, run, key));
+    return enqueue((gatewayId, key) =>
+      core.sendReport(boundAssetId(identity), 'commandAvailability', payload, { gatewayId, key }));
   }
   async function restoreAssets(gatewayId: string, starting: boolean) {
     for (const identity of assets.pendingIdentities()) {
@@ -117,8 +81,8 @@ export async function startCoreLink({ coreUrl, apiKey, path, retryRegistration, 
       const binding = await createAsset(gatewayId, identity, asset);
       if (!isDeepStrictEqual(binding.availableCommands, asset.availableCommands)) {
         // The outbox waits for recovery, so only recovery can write here.
-        const reasons = await writeAvailability(binding.assetId, { availableCommands: asset.availableCommands },
-          gatewayId, crypto.randomUUID());
+        const reasons = await core.sendReport(binding.assetId, 'commandAvailability',
+          { availableCommands: asset.availableCommands }, { gatewayId, key: crypto.randomUUID() });
         if (reasons.length) throw new Error(reasons.join(', '));
       }
       finishRegistration(gatewayId, identity, {
@@ -128,9 +92,8 @@ export async function startCoreLink({ coreUrl, apiKey, path, retryRegistration, 
     if (starting) {
       // The new process has no Asset sockets. Core may still have the old process's last contact report.
       for (const [, { assetId }] of assets.entries()) {
-        const response = await coreFetch(new URL('/assets/' + assetId, coreUrl), { headers: headers(gatewayId) });
-        if (!response.ok) throw new Error('Core Asset read failed: ' + response.status);
-        if (object(await response.json()).inContact !== false) await reportContact(assetId, false, gatewayId);
+        const asset = await core.readAsset(assetId, gatewayId);
+        if (asset.inContact !== false) await core.sendContact(assetId, false, { gatewayId });
       }
     }
   }
@@ -139,11 +102,11 @@ export async function startCoreLink({ coreUrl, apiKey, path, retryRegistration, 
     const ready: Promise<void> = Promise.resolve().then(async () => {
       while (true) {
         try {
-          const gatewayId = await register('/gateways/registrations', {}, 'gatewayId', previous).catch(error => {
+          const gatewayId = await core.registerGateway(previous).catch(error => {
             if (!(error instanceof UnknownGateway)) throw error;
             previous = undefined;
             run = { kind: 'registering', ready };
-            return register('/gateways/registrations', {}, 'gatewayId', undefined);
+            return core.registerGateway();
           });
           previous = gatewayId;
           if (gatewayId !== assets.gatewayId) {
@@ -167,7 +130,7 @@ export async function startCoreLink({ coreUrl, apiKey, path, retryRegistration, 
           if (error instanceof UnknownGateway) {
             previous = undefined;
             run = { kind: 'registering', ready };
-          } else if (!retryRegistration && !unavailable(error)) {
+          } else if (!retryRegistration && !isCoreUnavailable(error)) {
             run = { kind: 'failed', gatewayId: registeredRun(), error };
             throw error;
           }
@@ -181,10 +144,7 @@ export async function startCoreLink({ coreUrl, apiKey, path, retryRegistration, 
     return ready;
   }
   await beginRecovery(assets.gatewayId, true);
-  const stream = taskSync(coreUrl, () => {
-    const gatewayId = registeredRun();
-    if (gatewayId) return headers(gatewayId);
-  }, online => {
+  const stream = taskSync(core.openPicture, registeredRun, online => {
     if (connected === online) return;
     connected = online;
     event(online ? 'Core connected' : 'Core disconnected');
@@ -230,7 +190,7 @@ export async function startCoreLink({ coreUrl, apiKey, path, retryRegistration, 
     let asset: AssetBinding;
     try {
       if (known) {
-        await register('/registrations', { assetId: known.assetId }, 'assetId', gatewayId);
+        await core.registerAsset({ assetId: known.assetId }, gatewayId);
         const current = assets.get(linkIdentity);
         if (registeredRun() !== gatewayId || !current) throw new Error('Core run changed');
         asset = current;
@@ -261,7 +221,7 @@ export async function startCoreLink({ coreUrl, apiKey, path, retryRegistration, 
   }
   function contact(identity: string, inContact: boolean) {
     assets.setContact(identity, inContact);
-    return enqueue((run, key) => reportContact(boundAssetId(identity), inContact, run, key));
+    return enqueue((gatewayId, key) => core.sendContact(boundAssetId(identity), inContact, { gatewayId, key }));
   }
   function subscribe(identity: string, deliver: (update: AssetUpdate) => void, signal: AbortSignal) {
     receivers.set(identity, deliver);
@@ -282,60 +242,46 @@ export async function startCoreLink({ coreUrl, apiKey, path, retryRegistration, 
       return reasons;
     }
     if (report.kind === 'commandAvailability') return reportAvailability(identity, report.payload);
-    return enqueue(async (run, key) => rejection(
-      await post('/assets/' + boundAssetId(identity) + '/reports/' + report.kind, report.payload, run, key),
-      report.kind === 'observation' ? 'observation' : 'report'));
+    return enqueue((gatewayId, key) => core.sendReport(boundAssetId(identity), report.kind, report.payload, { gatewayId, key }));
   }
   const sink = (identity: string): AssetFrameSink => ({
     async report(frameKind, record) {
       if (!isRecord(record) || 'assetId' in record) return ['Invalid Asset record'];
-      let route: string;
-      let body: unknown = record;
-      let taskPath: string | undefined;
       if (frameKind === 'queue') {
         const asset = assets.get(identity);
         if (!asset) return ['Unknown Asset'];
         const reasons = validate('taskQueue', { ...record, assetId: asset.assetId });
         if (reasons.length) return reasons;
-        route = '/queue/reports';
-      } else if (frameKind === 'taskState') {
+        return enqueue(async (gatewayId, key) => {
+          // Recovery can replace the binding while the write waits in the outbox.
+          const current = assets.get(identity);
+          if (!current) return ['Unknown Asset'];
+          return core.sendQueueReport(current.assetId, record, { gatewayId, key });
+        });
+      }
+      if (frameKind === 'taskState') {
         const reasons = validate('taskStateReport', record);
         if (reasons.length) return reasons;
         const { taskId, ...report } = record;
         if (typeof taskId !== 'string') return ['Invalid Task ID'];
-        taskPath = '/tasks/' + encodeURIComponent(taskId);
-        route = taskPath + '/reports';
-        body = report;
-      } else if (frameKind === 'report') {
+        return enqueue(async (gatewayId, key) => {
+          const asset = assets.get(identity);
+          if (!asset) return ['Unknown Asset'];
+          const task = await core.readTask(taskId, gatewayId);
+          if (task?.assetId !== asset.assetId) return ['Unknown Task for this Asset'];
+          return core.sendTaskReport(taskId, report, { gatewayId, key });
+        });
+      }
+      if (frameKind === 'report') {
         const { kind, payload } = record;
         // Observations use their own Fieldlink frame (D122).
         if (typeof kind !== 'string' || kind === 'observation') return ['Unsupported report kind'];
         return reportAsset(identity, kind, payload);
-      } else return ['Unknown frame kind'];
-      return enqueue(async (run, key) => {
-        // Recovery can replace the binding while the write waits in the outbox.
-        const asset = assets.get(identity);
-        if (!asset) return ['Unknown Asset'];
-        if (taskPath) {
-          const lookup = await coreFetch(new URL(taskPath, coreUrl), { headers: headers(run) });
-          if (!lookup.ok || object(object(await lookup.json()).task).assetId !== asset.assetId) {
-            return ['Unknown Task for this Asset'];
-          }
-        }
-        return rejection(await post(taskPath ? route : '/assets/' + asset.assetId + route, body, run, key), 'report');
-      });
+      }
+      return ['Unknown frame kind'];
     },
-    async upload(name, bytes) {
-      return enqueue(async (run, key) => {
-        const response = await coreFetch(new URL('/objects?' + new URLSearchParams({ name }), coreUrl), {
-          method: 'POST',
-          headers: { ...headers(run, key), 'content-type': 'application/octet-stream' }, body: bytes
-        });
-        if (!response.ok) throw new Error('Core upload failed: ' + response.status);
-        const { objectId } = object(await response.json());
-        if (!isObjectId(objectId)) throw new Error('Invalid Core Object ID');
-        return objectId;
-      });
+    upload(name, bytes) {
+      return enqueue((gatewayId, key) => core.uploadObject(name, bytes, { gatewayId, key }));
     },
     observe(record) {
       return reportAsset(identity, 'observation', record);
