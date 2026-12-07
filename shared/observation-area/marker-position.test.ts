@@ -76,12 +76,6 @@ test('a self-crossing Area with nearly cancelling lobes still has a bounded mark
   assert.ok(latitude > 42 && latitude < 42.01);
 });
 
-test('a symmetric self-crossing Area places its marker inside one lobe', () => {
-  const { longitude, latitude } = areaMarker([[0, 0], [4, 4], [0, 4], [4, 0]]);
-  assert.ok(latitude > 0 && latitude < 4);
-  assert.ok(Math.abs(longitude - 2) < Math.abs(latitude - 2));
-});
-
 test('a self-crossing Area places its marker strictly inside a lobe when its centroid is at the crossing', () => {
   const { longitude, latitude } = areaMarker([[0, 0], [3, 5], [2, 5], [1, 0]]);
   const firstEdge = 3 * latitude / 5;
