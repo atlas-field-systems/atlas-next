@@ -4,7 +4,7 @@ import { assetSymbolUrl } from './asset-symbols';
 import { aircraftStatusText, type AircraftStatus } from './aircraft';
 import { type ObservationType, assetName, feedKey, pictureRecordLabels, usePicture,
   type DisplayAsset, type DisplayedUnreadableRecord } from './picture';
-import { observationAnchor } from './observation-markers';
+import { observationMarkerPosition } from '../../shared/observation-area/marker-position.ts';
 
 import { useTaskQueue, type TaskControls } from './task-queue';
 import { GeoPanel } from './GeoPanel';
@@ -195,7 +195,7 @@ export default function App({ isAdmin, onSignOut }: { isAdmin: boolean; onSignOu
     return unreadable.map((issue, index) => {
       const { collection, id, location } = issue;
       const position = location && (id === undefined || !onMap[collection].has(id))
-        ? location.kind === 'measurement' ? observationAnchor(location.measurement) : location
+        ? location.kind === 'measurement' ? observationMarkerPosition(location.measurement) : location
         : undefined;
       return {
         issue, position, key: JSON.stringify([collection, id ?? index]),

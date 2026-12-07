@@ -97,7 +97,6 @@ function elevationGuide(map: ViewportMap, row: Observation): FeatureCollection['
   const metresPerPixel = WEB_MERCATOR_CIRCUMFERENCE_M * Math.cos(observer.latitude * DEG_TO_RAD) / (512 * 2 ** map.getZoom());
   const terrain = map.getTerrain();
   const sampleTerrain = terrain && map.isSourceLoaded(terrain.source);
-  if (terrain && !sampleTerrain && measurement.type === 'bearing-range') return [];
   const bounds = map.getBounds();
   return elevationGeometry(measurement, {
     altitude, metresPerPixel, key: feedKey(row), area: row.area,
