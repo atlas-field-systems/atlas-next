@@ -6,7 +6,8 @@ import { startTestCore } from '../core/server/testing/harness.ts';
 import { pointObservation } from '../core/server/testing/point-observation.ts';
 import { GatewayAssets } from './gateway-assets.ts';
 import { startCoreLink } from './core-link.ts';
-import { protocolVersion } from '@atlas/protocol';
+import { protocolVersion, reportKinds } from '@atlas/protocol';
+import { isRecord } from '../shared/record.ts';
 
 function coreLinkOptions(t: TestContext, core: Awaited<ReturnType<typeof startTestCore>>) {
   const authorities = getCACertificates();
@@ -240,4 +241,46 @@ test('a restarted gateway reports hello availability before it has Task state', 
   assert.partialDeepStrictEqual((await core.commandInterface.send('/picture')).body, {
     assets: [{ assetId: asset.assetId, availableCommands: ['land'] }]
   });
+});
+
+test('the gateway and Core give the same verdict for every Asset report kind', { timeout: 30000 }, async t => {
+  const core = await startTestCore(t);
+  const diagnostics: string[] = [];
+  const link = await startCoreLink({ ...coreLinkOptions(t, core), assets: new GatewayAssets(),
+    diagnostic: message => diagnostics.push(message) });
+  t.after(() => link.close());
+  const coreGateway = await core.registerGateway();
+  const valid: Record<string, unknown> = {
+    position: { latitude: 42, longitude: -73, altitude: 10, heading: 0 },
+    battery: { percent: 50 },
+    setting: { name: 'pause', value: true },
+    observation: pointObservation,
+    camera: { bearing: 80, elevation: -50, fovX: 64, fovY: 42 }
+  };
+  assert.deepEqual(new Set(Object.keys(valid)), new Set(reportKinds));
+  const coreVerdict = ({ status, body }: { status: number | undefined; body: unknown }) => {
+    if (status !== undefined && status < 300) return [];
+    assert.ok(isRecord(body) && typeof body.error === 'string');
+    return Array.isArray(body.reasons) ? body.reasons.map(String) : [body.error];
+  };
+  let identity = 0;
+  for (const kind of reportKinds) {
+    for (const [declared, payload] of [[true, valid[kind]], [false, valid[kind]], [true, null]] as const) {
+      const description = { ...aircraft, reports: declared ? [kind] : [], settings: ['pause'] };
+      const name = `${kind} ${declared ? 'declared' : 'undeclared'} ${payload === null ? 'malformed' : 'valid'}`;
+      const registered = await coreGateway.register({ description, availableCommands: [] });
+      assert.ok(isRecord(registered.body) && typeof registered.body.assetId === 'string');
+      const atCore = coreVerdict(await coreGateway.send(`/assets/${registered.body.assetId}/reports/${kind}`, payload));
+
+      const linkIdentity = 'asset-' + identity++;
+      assert.ok('assetId' in await link.registerAsset(linkIdentity, { description, availableCommands: [] },
+        protocolVersion, AbortSignal.timeout(5000)));
+      diagnostics.length = 0;
+      const sink = link.sink(linkIdentity);
+      const atGateway = kind === 'observation' ? await sink.observe(payload) : await sink.report('report', { kind, payload });
+      assert.deepEqual(atGateway, atCore, name);
+      // A refusal must come from the gateway itself, before Core sees the report (D391).
+      assert.equal(diagnostics.length, atCore.length ? 1 : 0, name);
+    }
+  }
 });
