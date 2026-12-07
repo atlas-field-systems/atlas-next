@@ -34,7 +34,7 @@ Task contact, the difference between wanted and reported order, and Pause acknow
 
 | Lifecycle | What drives it | Where to change it |
 | --- | --- | --- |
-| Core registration and run recovery | Start with saved bindings or register fresh. An unknown gateway triggers re-registration and rebinds connected Assets in the new run. | [Core link](../gateway/core-link.ts), [binding and contact storage](../gateway/gateway-assets.ts) |
+| Core registration and run recovery | Start with saved bindings or register fresh. An unknown gateway triggers re-registration and rebinds connected Assets in the new run. | [Core link](../gateway/core-link.ts), [binding store](../gateway/binding-store.ts) |
 | Asset registration and state readiness | Persist an attempt before sending it. Confirm a binding from the reply. Await the first complete Asset state before welcoming the Asset. Within a Run, a returning identity can reuse its prior binding and cached state. A new Run gives each connected Asset a new Asset ID. | [Core link](../gateway/core-link.ts) |
 | Picture subscription | Connect, read a snapshot and updates, and synchronize Asset watchers. A disconnect clears the stream's picture and schedules a reconnect. The Core link retains the last known state until an update or run change. | [Picture synchronization](../gateway/task-sync.ts), [Core link](../gateway/core-link.ts) |
 | Outbox | Wait for prior writes and Core registration. Retry the same write with the same key after an interruption. A changed run ends the write with an error. | [Outbox](../gateway/outbox.ts) |
@@ -42,7 +42,7 @@ Task contact, the difference between wanted and reported order, and Pause acknow
 | Object framing | An Object header requires the next frame to contain the advertised bytes. After that frame, the socket accepts normal frames while the upload awaits a result. | [Asset frames](../gateway/asset-frames.ts) |
 | Gateway TUI | Navigate tabs or hand the terminal to an editor. Validate and save a draft before applying it on restart. Show startup, listening, and contact from runtime state. | [Terminal](../gateway/terminal.ts), [runtime](../gateway/runtime.ts) |
 
-The Core link moves through `registering`, `restoring`, and `ready`. An unrecoverable error ends recovery in `failed`. HTTP writes and the Picture stream share the same recovery operation. Writes received during `restoring` wait for that run's bindings. Writes from a previous run fail with `Core run changed`. The Picture stream owns socket reconnection and opens a socket only when it has a registered gateway ID. [Gateway recovery tests](../simulations/test_gateway_recovery.py)
+The Core link moves through `registering`, `restoring`, and `ready`. An unrecoverable error ends recovery in `failed`. HTTP writes and the Picture stream share the same recovery operation. Writes received during `restoring` wait for that run's bindings. Writes from a previous run fail with `Core run changed`. Task sync owns reconnection and asks the Core client to open the Picture stream only when it has a registered gateway ID. [Gateway recovery tests](../gateway/core-link-recovery.test.ts)
 
 ## Core TUI and Simulator
 
