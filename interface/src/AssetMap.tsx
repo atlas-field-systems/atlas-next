@@ -115,7 +115,7 @@ function featureFor(
  * Map-only Asset surface. Selection and the details panel stay application
  * owned, while Ridgeline owns map interaction and its overlap picker.
  */
-export const AssetMap = forwardRef<AssetMapHandle, AssetMapProps>(function AssetMap(
+export const AssetMap = forwardRef<AssetMapHandle, AssetMapProps>(/* max-lines: 439 */ function AssetMap(
   {
     assets,
     observations,
@@ -215,7 +215,7 @@ export const AssetMap = forwardRef<AssetMapHandle, AssetMapProps>(function Asset
     []
   );
 
-  useEffect(() => {
+  useEffect(/* max-lines: 191 */ () => {
     const host = hostRef.current;
     if (!host) return;
     setWorkerUrl(workerUrl);

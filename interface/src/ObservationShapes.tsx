@@ -106,6 +106,7 @@ function elevationGuide(map: ViewportMap, row: Observation): FeatureCollection['
   });
 }
 
+// max-lines: 115
 export function ObservationShapes({ map, rows: observations, focused, altitudeRevision }: {
   map: ViewportMap | null; rows: Observation[]; focused: readonly string[]; altitudeRevision: number;
 }) {

@@ -13,6 +13,7 @@ function rejectUpgrade(socket: Duplex, status: number, error = STATUS_CODES[stat
     '\r\nConnection: close\r\nContent-Type: application/json\r\n' + headers + '\r\n' + JSON.stringify({ error }));
 }
 
+// max-lines: 142
 export function attachLiveEvents({ server, timeoutMs, admission, readPicture, log }: {
   server: Server;
   timeoutMs: number;

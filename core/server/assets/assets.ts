@@ -4,11 +4,7 @@ import { readRoutes, type Context, type Route } from '../http/routing.ts';
 import { versionMismatch } from '../http/version.ts';
 import type { Observations } from '../observations/observations.ts';
 import { commandAvailabilityErrors, isAssetRegistration, validate, validateAssetReport, validationErrors,
-  type AssetRegistration } from '@atlas/protocol';
-
-// Kinds stored as sent, one latest payload each. Derived from Protocol's check, so a new value kind there is stored here too.
-type ValueReportKind = Exclude<Extract<ReturnType<typeof validateAssetReport>, { kind: string }>['kind'],
-  'contact' | 'commandAvailability' | 'observation' | 'setting'>;
+  type AssetRegistration, type ValueReportKind } from '@atlas/protocol';
 
 interface AssetRecord extends AssetRegistration {
   assetId: string;

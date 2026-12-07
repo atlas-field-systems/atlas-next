@@ -9,6 +9,7 @@ const maxTileBytes = 8 * 1024 * 1024;
 export type TileDownload = { kind: 'tile'; bytes: Uint8Array } | { kind: 'missing' | 'failed' | 'budget' };
 export type TileDownloadOptions = { signal: AbortSignal; budget?: { remaining: number; checkpoint: (remaining: number) => void } };
 
+// max-lines: 106
 export function tileSource(overrides: Exclude<MapDataSources, false> | undefined, shutdown: AbortSignal) {
   const { vectorTileJson, terrainTiles, terrainTileJson } = { ...defaultSources, ...overrides };
   let vectorTemplate: { template: string; maxZoom: number; expires: number } | undefined;

@@ -85,6 +85,7 @@ function geoGeometry(feature: MapFeature<GeoProperties>): GeoGeometry | null {
   return null;
 }
 
+// max-lines: 196
 export function createGeoEditor(
   viewport: Viewport<GeoProperties>,
   persist: typeof saveGeometry,

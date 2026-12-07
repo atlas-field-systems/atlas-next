@@ -1,8 +1,5 @@
 import tseslint from 'typescript-eslint';
-import { readFileSync } from 'node:fs';
 import functionLength from './scripts/eslint-function-length.mjs';
-
-const functionLengthAllowlist = JSON.parse(readFileSync(new URL('./scripts/function-length-allowlist.json', import.meta.url), 'utf8'));
 
 // Typed rules for what `tsc --noEmit` lets through: values typed `any`, explicit or inferred
 // (such as from `JSON.parse` or `Array.isArray`). Parse unknown data by narrowing instead.
@@ -34,12 +31,12 @@ export default tseslint.config({ ignores: ['simulations/.venv/**', 'fieldlink-co
     }]
   }
 }, {
-  files: ['**/*.ts', '**/*.tsx'],
-  ignores: ['node_modules/**', '**/*.test.ts', '**/*.spec.ts', '**/testing/**'],
+  files: ['**/*.{js,mjs,ts,tsx}'],
+  ignores: ['**/*.{test,spec}.{js,mjs,ts,tsx}', '**/testing/**'],
   plugins: { atlas: functionLength },
   rules: {
-    'atlas/max-function-lines': ['error', functionLengthAllowlist],
-    'atlas/max-function-lines-shrink': ['warn', functionLengthAllowlist]
+    'atlas/max-function-lines': 'error',
+    'atlas/max-function-lines-shrink': 'warn'
   }
 }, {
   files: ['shared/geodesy.ts'],
