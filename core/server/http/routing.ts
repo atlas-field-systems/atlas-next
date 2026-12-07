@@ -72,9 +72,9 @@ export function dispatch(routes: Route[], admission: Admission, gatewayWrites: G
       res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
     };
     try {
-      const result = admission.admit(req.headers);
-      if (result.kind === 'rejected') return reply(result.rejection.status, result.rejection.body);
-      const { caller } = result;
+      const authenticated = admission.authenticate(req.headers);
+      const caller = admission.admit(req.headers, authenticated);
+      caller.recordContact();
       const { gatewayId, requireKey } = caller;
       const contextFor = (reply: Reply): Context => ({ ...caller, req, res, append, reply, diagnostic: diagnose,
         withJson: handle => readJson(req, reply, body => { requireKey(); return handle(body); }) });

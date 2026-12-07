@@ -115,7 +115,7 @@ export function objectRoutes(dataDir: string, identifyPlugin: IdentifyPlugin, is
   }
   admission.onRecheck(reason => {
     for (const [response, caller] of transfers) {
-      if (reason.kind === 'revoked' ? caller.apiKeyId === reason.apiKeyId : caller.recheck() === false) response.destroy();
+      if (reason.kind === 'revoked' ? caller.apiKeyId === reason.apiKeyId : caller.recheck() === 'revoked') response.destroy();
     }
   });
   return { routes, objects };
