@@ -125,8 +125,8 @@ test('Core starts when the API key watcher is unavailable', async t => {
 
 test('a late append reports a closed log before attempting I/O', async t => {
   const core = await startTestCore(t);
-  const { createEventLog } = await import('./live-events.ts');
-  const log = createEventLog(join(dirname(core.eventLog), 'late-append.log'), () => true, assert.fail);
+  const { createEventLogStore } = await import('./event-log-store.ts');
+  const log = createEventLogStore({ path: join(dirname(core.eventLog), 'late-append.log'), stop: assert.fail });
   log.close();
   assert.throws(() => log.append({}), /Event log is closed/);
 });

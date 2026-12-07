@@ -1,4 +1,4 @@
-import { fingerprint } from '../admin/api-keys.ts';
+import type { Admission } from './admission.ts';
 import type { Context, Route } from './routing.ts';
 import { isObjectId } from '@atlas/protocol';
 import type { IssueId } from '../ids.ts';
@@ -20,7 +20,7 @@ interface ObjectRecord {
 
 type IdentifyPlugin = (header: string | string[] | undefined) => string | undefined;
 
-async function handleObject({ req, res, apiKey, gatewayId, requireKey, append, reply, diagnostic }: Context,
+async function handleObject({ req, res, apiKeyId, gatewayId, requireKey, append, reply, diagnostic }: Context,
   dir: string, objects: Map<string, ObjectRecord>, identifyPlugin: IdentifyPlugin, issueId: IssueId) {
   // Classify the same raw path as the dispatcher before interpreting the query.
   const target = req.url ?? '/';
@@ -47,7 +47,7 @@ async function handleObject({ req, res, apiKey, gatewayId, requireKey, append, r
       renameDurable(temporary, path);
       published = true;
       const record: ObjectRecord = { type: 'object', objectId, name, size, timestamp: new Date().toISOString(),
-        addedBy: gatewayId ?? pluginId ?? fingerprint(apiKey) };
+        addedBy: gatewayId ?? pluginId ?? apiKeyId };
       append(record);
       objects.set(objectId, record);
     } catch (error) {
@@ -85,18 +85,14 @@ async function handleObject({ req, res, apiKey, gatewayId, requireKey, append, r
   }
 }
 
-interface ObjectRoutes {
+export function objectRoutes(dataDir: string, identifyPlugin: IdentifyPlugin, issueId: IssueId, admission: Admission): {
   routes: Route[];
   objects: ReadonlyMap<string, ObjectRecord>;
-  recheck(active: (id: string) => boolean | undefined): void;
-  disconnect(id: string): void;
-}
-
-export function objectRoutes(dataDir: string, identifyPlugin: IdentifyPlugin, issueId: IssueId): ObjectRoutes {
+} {
   const dir = join(dataDir, 'objects');
   const objects = new Map<string, ObjectRecord>();
   // Open uploads and downloads, so revoking a key cuts both off at once.
-  const transfers = new Map<ServerResponse, string>();
+  const transfers = new Map<ServerResponse, Pick<Context, 'apiKeyId' | 'recheck'>>();
   const routes: Route[] = [{
     gatewayWrite: 'queued',
     method: 'POST',
@@ -113,14 +109,15 @@ export function objectRoutes(dataDir: string, identifyPlugin: IdentifyPlugin, is
     handle: transfer
   }];
   async function transfer(context: Context) {
-    const { res, apiKey } = context;
-    transfers.set(res, fingerprint(apiKey));
+    const { res, apiKeyId, recheck } = context;
+    transfers.set(res, { apiKeyId, recheck });
     try { await handleObject(context, dir, objects, identifyPlugin, issueId); }
     finally { transfers.delete(res); }
   }
-  return { routes, objects, recheck(active) {
-    for (const [response, key] of transfers) if (active(key) === false) response.destroy();
-  }, disconnect(id) {
-    for (const [response, key] of transfers) if (key === id) response.destroy();
-  } };
+  admission.onRecheck(reason => {
+    for (const [response, caller] of transfers) {
+      if (reason.kind === 'revoked' ? caller.apiKeyId === reason.apiKeyId : caller.recheck() === false) response.destroy();
+    }
+  });
+  return { routes, objects };
 }

@@ -13,7 +13,7 @@ Task contact, the difference between wanted and reported order, and Pause acknow
 
 | Lifecycle | What drives it | Where to change it |
 | --- | --- | --- |
-| Run and event log | Startup creates an empty run. Accepted writes append before updating memory. A write failure rolls back. A failed rollback stops Core. Shutdown closes the run and preserves its log. | [Run](../core/server/events/run.ts), [startup and shutdown](../core/server/index.ts), [event log](../core/server/events/live-events.ts) |
+| Run and event log | Startup creates an empty run. Accepted writes append before updating memory. A write failure rolls back. A failed rollback stops Core. Shutdown closes the run and preserves its log. | [Run](../core/server/events/run.ts), [startup and shutdown](../core/server/index.ts), [event log store](../core/server/events/event-log-store.ts) |
 | Core mode | Configuration is read at startup. Open runs bypass authentication for testing. Settings changes take effect on restart. | [Settings](../core/server/assets/settings.ts), [startup](../core/server/index.ts) |
 | Gateway registration and contact | Register a gateway, refresh contact on traffic, time out, then restore contact on the next request or heartbeat. Core owns this timer. | [Registration](../core/server/assets/registration.ts), [contact](../core/server/assets/contact.ts) |
 | Asset identity, contact, and Command availability | Register with a fixed description, then re-present the same ID within the run. The Asset reports its Command availability at registration and whenever it changes. The Fieldlink reports contact. Core derives effective contact from the report and the gateway's contact. | [Registration](../core/server/assets/assets.ts), [Asset picture](../core/server/assets/reports.ts) |
