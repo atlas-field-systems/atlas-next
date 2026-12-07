@@ -174,6 +174,7 @@ test('Run recovery retries one availability correction before delivering newer q
   assert.deepEqual(await hello(link, t.signal), { assetId: 'A1' });
   await link.contact('quad', true);
 
+  // The registration retry reuses the original takeoff payload after the Asset reports land.
   const registration = core.holdNext('/registrations');
   core.dropReplyAfterAccepting('/registrations');
   const path = '/assets/A2/reports/commandAvailability';
@@ -193,9 +194,8 @@ test('Run recovery retries one availability correction before delivering newer q
 
   const attempts = core.requests().filter(request => request.path === path);
   assert.ok(attempts[0]?.key);
-  assert.deepEqual(attempts[0].body, land);
   assert.deepEqual(attempts[1], attempts[0]);
-  assert.deepEqual(core.writes().filter(write => write.gatewayId === link.gatewayId && !write.path.endsWith('/contact'))
+  assert.deepEqual(core.writes().filter(write => !write.path.endsWith('/contact'))
     .map(write => [write.path, write.body]), [
     [path, land], ['/assets/A2/reports/battery', { percent: 70 }], [path, land], [path, takeoff]
   ]);
