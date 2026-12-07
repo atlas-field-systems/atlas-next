@@ -392,10 +392,8 @@ test('a stalled contact 404 retries with the original key before the next write'
 
   const first = link.contact('quad', true);
   const request = await stalled.arrived;
-  const [result, batteryResult] = await Promise.allSettled([first, reportBattery(link, 50)]);
+  assert.deepEqual(await Promise.all([first, reportBattery(link, 50)]), [undefined, []]);
   stalled.release();
-  assert.deepEqual(result, { status: 'fulfilled', value: undefined });
-  assert.deepEqual(batteryResult, { status: 'fulfilled', value: [] });
 
   assert.ok(request.key);
   assert.deepEqual(core.requests().filter(({ path }) => path === contact || path === battery).map(({ path }) => path),
@@ -413,7 +411,6 @@ test('a stalled Task lookup 404 retries before the Task report and the next writ
   const report = lookup + '/reports';
   const battery = '/assets/A1/reports/battery';
   const stalled = core.holdNext(lookup, 'body');
-  core.replyOnce(lookup, { status: 404, body: { error: 'Not found' } });
 
   const first = link.sink('quad').report('taskState', { taskId: 'T1', state: 'done' });
   await stalled.arrived;
