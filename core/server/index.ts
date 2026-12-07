@@ -1,7 +1,8 @@
 import { pictureReader } from './events/picture.ts';
 import { pluginRoutes } from './plugins/plugins.ts';
-import { createEventTickets } from './events/event-tickets.ts';
-import { createEventLog } from './events/live-events.ts';
+import { attachLiveEvents } from './events/live-events.ts';
+import { createEventLogStore } from './events/event-log-store.ts';
+import { createAdmission } from './http/admission.ts';
 import { createServer, type ServerOptions } from 'node:https';
 import { once } from 'node:events';
 import { createRun } from './events/run.ts';
@@ -17,7 +18,7 @@ import { Tasks } from './tasks/tasks.ts';
 import { Accounts, accountRoutes } from './admin/accounts.ts';
 
 import { GatewayContact } from './assets/contact.ts';
-import { ApiKeys, apiKeyRoutes, fingerprint } from './admin/api-keys.ts';
+import { ApiKeys } from './admin/api-keys.ts';
 import { staticInterface, trustedCors } from './http/interface.ts';
 import { openIdCounters } from './ids.ts';
 
@@ -39,26 +40,22 @@ export async function startCore(config: Config) {
   const accounts = new Accounts(config.dataDir, open);
   const run = createRun(config.dataDir);
   const keys = new ApiKeys(config.dataDir, config.apiKeys);
-  const active = (id: string) => {
-    try { return open || keys.active(id); } catch { return undefined; }
-  };
-  const tickets = createEventTickets(session => accounts.sessionActive(session));
-  const log = createEventLog(run.eventLog, active, () => {
+  const log = createEventLogStore({ path: run.eventLog, stop() {
     process.exitCode = 1;
     server.close();
     server.closeAllConnections();
     run.diagnostic('Stopping Core after event log rollback failed');
-  });
-  const append = (...events: object[]) => log.append(...events);
+  } });
+  const { append } = log;
   const contact = new GatewayContact(timeoutMs, append,
     error => run.diagnostic('Could not record gateway contact timeout: ' + String(error)));
+  const admission = createAdmission({ keys, accounts, contact, open, diagnostic: run.diagnostic });
   const maps = mapData(config.dataDir, config.mapDataSources, run.diagnostic, mapCacheBytes, session => accounts.adminStatus(session));
   const observations = new Observations(append, maps.lookupHeights);
   const assets = new Assets(contact, observations, append, ids.issue);
   const tasks = new Tasks(append, assets, ids.issue);
-  const authenticate = (header?: string) => open ? 'open-run' : keys.authenticate(header);
   const plugins = pluginRoutes(observations, ids.issue);
-  const objects = objectRoutes(run.directory, plugins.identify, ids.issue);
+  const objects = objectRoutes(run.directory, plugins.identify, ids.issue, admission);
   const features = geoFeatureRoutes(append);
   const readPicture = pictureReader(contact, assets, tasks, observations, features, objects);
   const routes: Route[] = [
@@ -67,7 +64,7 @@ export async function startCore(config: Config) {
     ...readRoutes('/observations', () => observations.records.keys(), id => observations.records.get(id)),
     ...readRoutes('/geo-features', () => features.geoFeatures.keys(), id => features.geoFeatures.get(id)),
     ...readRoutes('/objects', () => objects.objects.keys(), id => objects.objects.get(id)),
-    tickets.route,
+    ...admission.routes,
     ...plugins.routes,
     ...contact.routes,
     ...assets.routes,
@@ -75,16 +72,14 @@ export async function startCore(config: Config) {
     ...objects.routes,
     ...features.routes,
     ...maps.routes,
-    ...apiKeyRoutes(keys, accounts, id => { log.disconnect(id); objects.disconnect(id); }),
     ...accountRoutes(accounts)
   ];
-  const api = dispatch(routes, authenticate, append, contact, run.diagnostic);
+  const api = dispatch(routes, admission, append, run.diagnostic);
   const hosted = config.interfaceDir ? staticInterface(config.interfaceDir, api) : api;
   const request = config.interfaceOrigin ? trustedCors(config.interfaceOrigin, hosted) : hosted;
   const server = createServer(config.tls, request);
-  const watcher = keys.watch(() => { log.recheck(); objects.recheck(active); });
   server.once('close', () => {
-    watcher?.close();
+    admission.close();
     accounts.close();
     keys.close();
     ids.close();
@@ -93,10 +88,7 @@ export async function startCore(config: Config) {
     log.close();
     run.diagnostic('Core stopped');
   });
-  log.attach(server, timeoutMs, tickets.consume, header => {
-    const key = authenticate(header);
-    return key && fingerprint(key);
-  }, contact, () => objects.recheck(active), readPicture);
+  attachLiveEvents({ server, timeoutMs, admission, readPicture, log });
   try {
     if (open) {
       append({ type: 'openRun' });

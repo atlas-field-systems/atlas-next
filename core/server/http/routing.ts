@@ -1,21 +1,17 @@
 import { STATUS_CODES } from 'node:http';
 import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http';
-import type { GatewayContact, GatewayId } from '../assets/contact.ts';
-import { versionMismatch } from './version.ts';
+import type { GatewayId } from '../assets/contact.ts';
+import { AdmissionError, type Admission, type AdmittedCaller } from './admission.ts';
 import { IdCounterExhausted } from '../ids.ts';
 
 type Reply = (status: number, body: unknown) => void;
 
-class RevokedKey extends Error {}
 class MissingGatewayId extends Error {}
 
-export interface Context {
-  requireKey: () => void;
+export interface Context extends Pick<AdmittedCaller, 'apiKeyId' | 'gatewayId' | 'recheck' | 'requireKey'> {
   requireGateway: () => GatewayId;
   req: IncomingMessage;
   res: ServerResponse;
-  apiKey: string;
-  gatewayId: GatewayId | undefined;
   append: (event: object) => void;
   reply: Reply;
   diagnostic: (message: string) => void;
@@ -60,8 +56,8 @@ async function readJson(req: IncomingMessage, reply: Reply, handle: (body: unkno
   await handle(body);
 }
 
-export function dispatch(routes: Route[], authenticate: (header?: string) => string | undefined,
-  append: Context['append'], contact: GatewayContact, diagnostic: Context['diagnostic']): RequestListener {
+export function dispatch(routes: Route[], admission: Admission,
+  append: Context['append'], diagnostic: Context['diagnostic']): RequestListener {
   type Result = { status: number; body: unknown };
   const latest = new Map<GatewayId, { scope: string; result: Result }>();
   const registrations = new Map<string, Result>();
@@ -80,17 +76,10 @@ export function dispatch(routes: Route[], authenticate: (header?: string) => str
       res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
     };
     try {
-      const apiKey = authenticate(req.headers.authorization);
-      if (!apiKey) return reply(401, { error: 'Valid API key required' });
-      const mismatch = versionMismatch('Program', req.headers['atlas-protocol-version']);
-      if (mismatch) return reply(409, mismatch);
-      const requireKey = () => {
-        if (!authenticate(req.headers.authorization)) throw new RevokedKey();
-      };
-      const header = req.headers['atlas-gateway-id'];
-      const gatewayId = contact.identify(header);
-      if (header !== undefined && !gatewayId) return reply(404, { error: 'Unknown gateway' });
-      if (gatewayId) contact.heard(gatewayId);
+      const result = admission.admit(req.headers);
+      if (result.kind === 'rejected') return reply(result.rejection.status, result.rejection.body);
+      const { caller } = result;
+      const { gatewayId, requireKey } = caller;
       const requireGateway = () => {
         if (!gatewayId) throw new MissingGatewayId();
         return gatewayId;
@@ -101,7 +90,7 @@ export function dispatch(routes: Route[], authenticate: (header?: string) => str
         if (!match) continue;
         const rejected = route.checkHeaders?.({ req, gatewayId });
         if (rejected) return reply(rejected.status, rejected.body);
-        const handle = (reply: Reply) => route.handle({ req, res, apiKey, gatewayId, requireGateway, requireKey, append, reply, diagnostic: diagnose,
+        const handle = (reply: Reply) => route.handle({ ...caller, req, res, requireGateway, append, reply, diagnostic: diagnose,
           withJson: handle => readJson(req, reply, body => { requireKey(); return handle(body); }) }, match);
         const key = req.headers['idempotency-key'];
         if (!gatewayId || !route.gatewayWrite || req.method !== 'POST') {
@@ -148,9 +137,9 @@ export function dispatch(routes: Route[], authenticate: (header?: string) => str
     } catch (error) {
       if (error instanceof IdCounterExhausted) return reply(409, { error: error.message });
       if (error instanceof MissingGatewayId) return reply(403, { error: 'Atlas-Gateway-Id required' });
-      if (error instanceof RevokedKey) {
+      if (error instanceof AdmissionError) {
         if (res.headersSent) { res.destroy(); return; }
-        return reply(401, { error: 'API key revoked' });
+        return reply(error.rejection.status, error.rejection.body);
       }
       diagnose('Request failed: ' + req.method + ' ' + req.url + ': ' + String(error));
       if (res.headersSent) { res.destroy(); return; }

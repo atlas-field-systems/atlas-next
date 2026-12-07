@@ -120,7 +120,7 @@ test('authentication lock contention returns an error and Core recovers', async 
   const db = new DatabaseSync(core.dataDir + '/api-keys.sqlite');
   try {
     db.exec('BEGIN EXCLUSIVE');
-    assert.equal((await core.commandInterface.send('/picture')).status, 500);
+    assert.equal((await core.commandInterface.send('/picture')).status, 503);
   } finally { db.close(); }
   assert.equal((await core.commandInterface.send('/picture')).status, 200);
 });

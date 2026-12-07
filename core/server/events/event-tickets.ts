@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import { protocolVersion } from '@atlas/protocol';
-import { fingerprint } from '../admin/api-keys.ts';
 import type { Route } from '../http/routing.ts';
 
 const ticketLifetimeMs = 30_000;
@@ -16,11 +15,11 @@ export function createEventTickets(sessionActive: (session: string) => boolean) 
   const pending = new Map<string, Ticket>();
   const route: Route = {
     method: 'POST', path: /^\/events\/tickets$/,
-    handle({ req, res, reply, apiKey }) {
+    handle({ req, res, reply, apiKeyId }) {
       const session = req.headers['x-atlas-session'] ?? '';
       if (typeof session !== 'string' || !sessionActive(session)) return reply(401, {});
       const token = randomUUID();
-      pending.set(token, { apiKeyId: fingerprint(apiKey), session, version: protocolVersion, expires: Date.now() + ticketLifetimeMs });
+      pending.set(token, { apiKeyId, session, version: protocolVersion, expires: Date.now() + ticketLifetimeMs });
       setTimeout(() => pending.delete(token), ticketLifetimeMs).unref();
       res.setHeader('cache-control', 'no-store');
       reply(201, { ticket: token });

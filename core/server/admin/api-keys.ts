@@ -36,8 +36,8 @@ export class ApiKeys {
 
   authenticate(header?: string) {
     if (!header?.startsWith('Bearer ')) return;
-    const key = header.slice(7);
-    if (this.active(fingerprint(key))) return key;
+    const id = fingerprint(header.slice(7));
+    if (this.active(id)) return id;
   }
 
   active(id: string) { return Boolean(this.db.prepare('SELECT id FROM active WHERE id = ?').get(id)); }
