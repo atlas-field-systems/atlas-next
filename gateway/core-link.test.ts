@@ -4,7 +4,6 @@ import { getCACertificates, setDefaultCACertificates } from 'node:tls';
 import { join } from 'node:path';
 import { startTestCore } from '../core/server/testing/harness.ts';
 import { pointObservation } from '../core/server/testing/point-observation.ts';
-import { GatewayAssets } from './gateway-assets.ts';
 import { startCoreLink } from './core-link.ts';
 import { protocolVersion } from '@atlas/protocol';
 
@@ -22,8 +21,7 @@ const aircraft = { type: 'quadcopter', commands: ['takeoff', 'land'], reports: [
 test('the gateway refuses undeclared Asset reports before sending them to Core', { timeout: 10000 }, async t => {
   const core = await startTestCore(t);
   const diagnostics: string[] = [];
-  const link = await startCoreLink({ ...coreLinkOptions(t, core), assets: new GatewayAssets(),
-    diagnostic: message => diagnostics.push(message) });
+  const link = await startCoreLink({ ...coreLinkOptions(t, core), diagnostic: message => diagnostics.push(message) });
   t.after(() => link.close());
   const registration = await link.registerAsset('quad', {
     description: { ...aircraft, reports: ['battery'] }, availableCommands: aircraft.commands
@@ -49,7 +47,7 @@ test('the gateway refuses undeclared Asset reports before sending them to Core',
 
 test('the gateway accepts declared Observations only in observation frames', { timeout: 10000 }, async t => {
   const core = await startTestCore(t);
-  const link = await startCoreLink({ ...coreLinkOptions(t, core), assets: new GatewayAssets() });
+  const link = await startCoreLink(coreLinkOptions(t, core));
   t.after(() => link.close());
   const registration = await link.registerAsset('quad', {
     description: { ...aircraft, reports: ['observation'] }, availableCommands: aircraft.commands
@@ -71,14 +69,12 @@ test('the gateway accepts declared Observations only in observation frames', { t
 
 test('Core link delivers requested settings without a Fieldlink', { timeout: 10000 }, async t => {
   const core = await startTestCore(t);
-  const assets = new GatewayAssets();
-  const link = await startCoreLink({ ...coreLinkOptions(t, core), assets });
+  const link = await startCoreLink(coreLinkOptions(t, core));
   t.after(() => link.close());
   const signal = AbortSignal.timeout(5000);
   const description = { type: 'sensor', commands: [], reports: ['setting'], settings: ['pause'] };
-  await link.registerAsset('sensor-1', { description, availableCommands: [] }, protocolVersion, signal);
-  const asset = assets.get('sensor-1');
-  assert.ok(asset);
+  const asset = await link.registerAsset('sensor-1', { description, availableCommands: [] }, protocolVersion, signal);
+  assert.ok('assetId' in asset);
   const updated = Promise.withResolvers<unknown[]>();
   link.subscribe('sensor-1', frame => {
     if (frame.kind === 'state' && frame.record.settings.length) updated.resolve(frame.record.settings);
@@ -90,16 +86,13 @@ test('Core link delivers requested settings without a Fieldlink', { timeout: 100
 
 test('Core link sends an Asset its wanted order, Task requests and requested settings', { timeout: 10000 }, async t => {
   const core = await startTestCore(t);
-  const assets = new GatewayAssets();
-  const link = await startCoreLink({ ...coreLinkOptions(t, core), assets });
+  const link = await startCoreLink(coreLinkOptions(t, core));
   t.after(() => link.close());
   const signal = AbortSignal.timeout(5000);
   const description = { ...aircraft, reports: ['setting'], settings: ['pause'] };
-  await link.registerAsset('quad', { description, availableCommands: aircraft.commands }, protocolVersion, signal);
-  await link.registerAsset('other', { description, availableCommands: aircraft.commands }, protocolVersion, signal);
-  const asset = assets.get('quad');
-  const other = assets.get('other');
-  assert.ok(asset && other);
+  const asset = await link.registerAsset('quad', { description, availableCommands: aircraft.commands }, protocolVersion, signal);
+  const other = await link.registerAsset('other', { description, availableCommands: aircraft.commands }, protocolVersion, signal);
+  assert.ok('assetId' in asset && 'assetId' in other);
 
   const updated = Promise.withResolvers<unknown>();
   link.subscribe('quad', frame => {
@@ -134,105 +127,17 @@ test('Core link sends an Asset its wanted order, Task requests and requested set
   });
 });
 
-test('writes wait while Core rechecks a still-valid gateway ID', { timeout: 10000 }, async t => {
-  const core = await startTestCore(t);
-  const other = await startTestCore(t);
-  const authorities = getCACertificates();
-  setDefaultCACertificates([...authorities, core.cert.toString(), other.cert.toString()]);
-  t.after(() => setDefaultCACertificates(authorities));
-  const assets = new GatewayAssets();
-  const link = await startCoreLink({
-    coreUrl: core.url.href, apiKey: core.apiKey, assets, path: join(core.dataDir, 'gateway.state'), retryRegistration: false, event() {}
-  });
-  t.after(() => link.close());
-  await link.registerAsset('sensor', {
-    description: { type: 'sensor', commands: [], reports: ['battery'], settings: [] }, availableCommands: []
-  },
-    protocolVersion, AbortSignal.timeout(5000));
-  const originalId = link.gatewayId;
-  const asset = assets.get('sensor');
-  assert.ok(asset);
-  const probing = Promise.withResolvers<void>();
-  const release = Promise.withResolvers<void>();
-  const fetch = globalThis.fetch;
-  let redirected = false;
-  t.mock.method(globalThis, 'fetch', async (input: URL, options: RequestInit) => {
-    if (input.pathname === '/gateways/registrations') {
-      probing.resolve();
-      await release.promise;
-    }
-    const body: unknown = typeof options.body === 'string' ? JSON.parse(options.body) : undefined;
-    if (!redirected && body && typeof body === 'object' && 'percent' in body && body.percent === 10) {
-      redirected = true;
-      return fetch(new URL(input.pathname, other.url), options);
-    }
-    return fetch(input, options);
-  });
-  const sink = link.sink('sensor');
-  const send = (percent: number) => sink.report('report', { kind: 'battery', payload: { percent } });
-  const first = send(10);
-  await probing.promise;
-  const queued = send(20);
-  release.resolve();
-  assert.deepEqual(await Promise.all([first, queued]), [[], []]);
-  assert.equal(link.gatewayId, originalId);
-  const result = await core.commandInterface.send('/assets/' + asset.assetId);
-  assert.partialDeepStrictEqual(result.body, { reports: { battery: { percent: 20 } } });
-});
-
-test('registration and availability reply loss preserve the latest hello', { timeout: 10000 }, async t => {
-  const core = await startTestCore(t);
-  const assets = new GatewayAssets();
-  const link = await startCoreLink({ ...coreLinkOptions(t, core), assets });
-  t.after(() => link.close());
-
-  const lostReply = new TypeError('connection lost', { cause: new Error('discarded reply') });
-  const dropReplies = new Set(['registrations', 'commandAvailability']);
-  const fetch = globalThis.fetch;
-  t.mock.method(globalThis, 'fetch', async (url: URL, options: RequestInit) => {
-    const response = await fetch(url, options);
-    const route = url.pathname.split('/').at(-1);
-    if (route && response.ok && dropReplies.delete(route)) {
-      await response.body?.cancel();
-      throw lostReply;
-    }
-    return response;
-  });
-  const hello = (command: string) => link.registerAsset('quad', {
-    description: aircraft, availableCommands: [command]
-  }, protocolVersion, AbortSignal.timeout(5000));
-
-  await assert.rejects(hello('takeoff'), error => error === lostReply);
-  await hello('land').catch(error => assert.equal(error, lostReply));
-  await hello('takeoff');
-  assert.equal(dropReplies.size, 0);
-  await link.contact('quad', true);
-
-  const events = await core.events(event => event.kind === 'contact');
-  assert.equal(events.filter(event => event.type === 'registration').length, 1);
-  assert.deepEqual(events.filter(event => event.kind === 'commandAvailability').map(event => event.payload), [
-    { availableCommands: ['land'] }, { availableCommands: ['takeoff'] }
-  ]);
-  const asset = assets.get('quad');
-  assert.ok(asset);
-  assert.partialDeepStrictEqual((await core.commandInterface.send('/assets/' + asset.assetId)).body, {
-    availableCommands: ['takeoff']
-  });
-});
-
 test('a restarted gateway reports hello availability before it has Task state', { timeout: 10000 }, async t => {
   const core = await startTestCore(t);
   const options = coreLinkOptions(t, core);
-  const assets = new GatewayAssets();
-  const original = await startCoreLink({ ...options, assets });
+  const original = await startCoreLink(options);
   t.after(() => original.close());
-  await original.registerAsset('quad', { description: aircraft, availableCommands: ['takeoff'] },
+  const asset = await original.registerAsset('quad', { description: aircraft, availableCommands: ['takeoff'] },
     protocolVersion, AbortSignal.timeout(5000));
-  const asset = assets.get('quad');
-  assert.ok(asset);
+  assert.ok('assetId' in asset);
   original.close();
 
-  const restarted = await startCoreLink({ ...options, assets: new GatewayAssets() });
+  const restarted = await startCoreLink(options);
   t.after(() => restarted.close());
   assert.equal(restarted.stateFor('quad'), undefined);
   await restarted.registerAsset('quad', { description: aircraft, availableCommands: ['land'] },

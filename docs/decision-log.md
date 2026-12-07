@@ -412,6 +412,14 @@ hold the durable results; this log points to them.
 | D402 | 2026-12-07 | Does the one ownership rule also cover gateway reads of an Asset, such as its gateway state? | (Owner) Yes, everything a gateway does on an Asset | #170 |
 | D403 | 2026-12-07 | Is changing the 403 body from `Forbidden` to the specific reason a Protocol change? | (Owner) No. Same status code; a bug fix recorded here | #170 |
 | D404 | 2026-12-07 | Do gateway Object uploads keep write replay without an ownership check? | (Owner) Yes, unchanged | ADR-0023, #170 |
+| D405 | 2026-12-07 | Does #168 (gateway binding store and Core client) change anything an operator, Asset or Core sees? | (Owner) No. It only reorganizes the gateway. Behavior fixes found along the way become separate tickets | #168 |
+| D406 | 2026-12-07 | Does #168 build both the binding store and the Core client? | (Owner) Yes, binding store first. The Core client is what lets tests use a fake Core | #168 |
+| D407 | 2026-12-07 | What does the gateway do when its saved bindings file is damaged at startup? | (Owner) Refuse to start; never start fresh, which would duplicate Assets. A follow-up makes the message name the file and the fix | #168, #194 |
+| D408 | 2026-12-07 | When Core starts a new Run, what happens to the gateway's Assets? | (Owner) Unchanged: forget disconnected Assets; register connected ones again and send each its new ID (D337) | #168 |
+| D409 | 2026-12-07 | What does the gateway do while Core is unreachable? | (Owner) Unchanged: writes wait and retry in order with none dropped; a returning Asset rejoins at once with its last orders; a new Asset waits for Core to issue its ID | #168 |
+| D410 | 2026-12-07 | What does the gateway tell Core about contact when it restarts? | (Owner) Unchanged: every Asset is out of contact until it reconnects | #168 |
+| D411 | 2026-12-07 | What happens when a known Asset reconnects with a different description? | (Owner) Still refused; never accepted silently or given a new ID. A follow-up gives the Asset a clear refusal reason | #168, #195 |
+| D412 | 2026-12-07 | How are gateway recovery, write queue and Task sync tested after #168? | (Owner) Fast tests against a fake Core, plus a few existing end-to-end tests kept as a smoke check | #168 |
 
 ## Open questions
 
