@@ -397,6 +397,14 @@ hold the durable results; this log points to them.
 | D387 | 2026-12-06 | Should Core also serve an Observation's marker position and guide line endpoints? | (Owner) No. Core serves only the Observation ground area, for consistency and speed. Each client or Plugin works out its own marker position and guide lines, using its own terrain; screens may differ slightly where a guide meets a hill. Updates ADR-0026's stopgap note | ADR-0026, #171 |
 | D388 | 2026-12-06 | What does the Command Interface show for an Observation before terrain has loaded? | (Owner) The marker and ground area. Guide lines that need terrain stay hidden until it loads | #171 |
 | D389 | 2026-12-06 | How do Plugins get the same Observation marker position as the Command Interface? | (Owner) From shared code they can reuse, not from Core. The short Bearing elevation guide stays screen artwork in the Command Interface (D258) | #171 |
+| D390 | 2026-12-06 | Approve the Protocol change in #169: Protocol exports its report kinds and one check, "is this report acceptable for this Asset description", used by the gateway, Core and the Command Interface? | (Owner) Yes. Records do not change; only where the rules live moves. The check also covers the pause rule (D393) | ADR-0013, ADR-0015, #169 |
+| D391 | 2026-12-06 | Where is a report the Asset did not declare refused? | (Owner) At the gateway, at once, with the same reason Core gives. Core still checks as a backstop | #169 |
+| D392 | 2026-12-06 | Must an Asset declare `observation` to send Observations? | (Owner) Yes, like every other declarable report kind | #169 |
+| D393 | 2026-12-06 | Does the Command Interface offer pause only when the Asset declares the pause setting and the `setting` report? | (Owner) Yes. Without the `setting` report the operator could never see the pause take effect. The rule lives in Protocol's shared check | #169 |
+| D394 | 2026-12-06 | How does the Command Interface show a report kind it has no display for yet? | (Owner) Show it plainly, as its name and value, in the Asset's details. Never hide or block it | #169 |
+| D395 | 2026-12-06 | Does an Asset whose report the gateway refuses stay connected? | (Owner) Yes. Only the refused reports are dropped; everything else keeps flowing | #169 |
+| D396 | 2026-12-06 | Who sees a refused undeclared report? | (Owner) The gateway's diagnostic log records it, and the Asset gets the reason. The operator's screen is not told | #169 |
+| D397 | 2026-12-06 | Can Scenarios script a new report kind without Simulator work? | (Owner) Yes, with plain scripted values. Realistic simulated behavior is added later only when worth it | #169 |
 
 ## Open questions
 

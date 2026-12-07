@@ -5,7 +5,7 @@ import { taskSync, type AssetState } from './task-sync.ts';
 import { existsSync, readFileSync } from 'node:fs';
 import type { AssetBinding, GatewayAssets } from './gateway-assets.ts';
 import type { AssetFrameSink, AssetRegistrationResult, AssetUpdate } from './asset-frames.ts';
-import { commandAvailabilityErrors, isAssetId, isAssetRegistration, isCommandAvailability, isObjectId, protocolVersion, validate, validationErrors,
+import { commandAvailabilityErrors, isAssetId, isAssetRegistration, isObjectId, protocolVersion, validate, validateAssetReport, validationErrors,
   type AssetRegistration, type CommandAvailability } from '@atlas/protocol';
 import { isRecord } from '../shared/record.ts';
 import { object } from './json.ts';
@@ -45,7 +45,7 @@ function savedRegistration({ description, availableCommands }: Record<string, un
   return registration;
 }
 
-export async function startCoreLink({ coreUrl, apiKey, path, assets, retryRegistration, event, diagnostic }: Options) {
+export async function startCoreLink({ coreUrl, apiKey, path, assets, retryRegistration, event, diagnostic = console.error }: Options) {
   let savedGatewayId: string | undefined;
   let run: CoreRun;
   const attempts = new Map<string, RegistrationAttempt>();
@@ -323,6 +323,21 @@ export async function startCoreLink({ coreUrl, apiKey, path, assets, retryRegist
       if (receivers.get(identity) === deliver) receivers.delete(identity);
     }, { once: true });
   }
+  async function reportAsset(identity: string, kind: string, payload: unknown): Promise<string[]> {
+    const asset = assets.get(identity);
+    if (!asset) return ['Unknown Asset'];
+    // Contact reports come from the Fieldlink's contact tracking.
+    const report = kind === 'contact' ? { error: 'Unsupported report kind' } : validateAssetReport(asset.description, kind, payload);
+    if (!('kind' in report)) {
+      const reasons = 'error' in report ? [report.error] : report.reasons;
+      diagnostic(`Asset ${asset.assetId} report ${JSON.stringify(kind)} refused: ${reasons.join(', ')}`);
+      return reasons;
+    }
+    if (report.kind === 'commandAvailability') return reportAvailability(identity, asset, report.payload);
+    return enqueue(async (run, key) => rejection(
+      await post('/assets/' + boundAssetId(identity) + '/reports/' + report.kind, report.payload, run, key),
+      report.kind === 'observation' ? 'observation' : 'report'));
+  }
   const sink = (identity: string): AssetFrameSink => ({
     async report(frameKind, record) {
       if (!isRecord(record) || 'assetId' in record) return ['Invalid Asset record'];
@@ -345,18 +360,9 @@ export async function startCoreLink({ coreUrl, apiKey, path, assets, retryRegist
         body = report;
       } else if (frameKind === 'report') {
         const { kind, payload } = record;
-        if (kind === 'commandAvailability') {
-          if (!isCommandAvailability(payload)) return validationErrors(isCommandAvailability);
-          const asset = assets.get(identity);
-          if (!asset) return ['Unknown Asset'];
-          const reasons = commandAvailabilityErrors(asset.description, payload);
-          return reasons.length ? reasons : reportAvailability(identity, asset, payload);
-        }
-        if (kind !== 'position' && kind !== 'battery' && kind !== 'setting' && kind !== 'camera') return ['Unsupported report kind'];
-        const reasons = validate(kind, payload);
-        if (reasons.length) return reasons;
-        route = '/reports/' + kind;
-        body = payload;
+        // Observations use their own Fieldlink frame (D122).
+        if (typeof kind !== 'string' || kind === 'observation') return ['Unsupported report kind'];
+        return reportAsset(identity, kind, payload);
       } else return ['Unknown frame kind'];
       return enqueue(async (run, key) => {
         // Recovery can replace the binding while the write waits in the outbox.
@@ -383,11 +389,8 @@ export async function startCoreLink({ coreUrl, apiKey, path, assets, retryRegist
         return objectId;
       });
     },
-    async observe(record) {
-      const reasons = validate('observation', record);
-      if (reasons.length) return reasons;
-      return enqueue(async (run, key) => rejection(
-        await post('/assets/' + boundAssetId(identity) + '/reports/observation', record, run, key), 'observation'));
+    observe(record) {
+      return reportAsset(identity, 'observation', record);
     }
   });
   return { registerAsset, contact, subscribe, sink, close: stream.close,

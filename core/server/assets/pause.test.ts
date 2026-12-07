@@ -2,6 +2,24 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { startTestCore } from '../testing/harness.ts';
 
+test('Core explains malformed pause requests even when the Asset does not support pause', async t => {
+  const core = await startTestCore(t);
+  const gateway = await core.registerGateway();
+  for (const [reports, settings] of [[[], ['pause']], [['setting'], []]]) {
+    const { status, body } = await gateway.register({
+      description: { type: 'sensor', reports, settings, commands: [] }, availableCommands: []
+    });
+    assert.equal(status, 201);
+    assert.ok(body && typeof body === 'object' && 'assetId' in body);
+    const path = '/assets/' + body.assetId + '/settings';
+
+    assert.deepEqual(await core.commandInterface.send(path, { name: 'pause', value: 'true' }),
+      { status: 400, body: { error: 'Bad Request', reasons: ['/value must be boolean'] } });
+    assert.deepEqual(await core.commandInterface.send(path, { name: 'pause', value: true }),
+      { status: 400, body: { error: 'Unsupported Asset setting' } });
+  }
+});
+
 test('the Asset confirms pause and resume independently of requests', async t => {
   const core = await startTestCore(t);
   const gateway = await core.registerGateway();

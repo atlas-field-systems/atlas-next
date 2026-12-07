@@ -49,6 +49,7 @@ class SimulatedAsset:
         refuse: dict[str, str],
         kind: AssetType,
         overrides: dict[str, CommandOverride],
+        on_error: Callable[[list[str]], None] | None,
     ):
         for command, reason in refuse.items():
             if not _is_reason(reason):
@@ -57,6 +58,7 @@ class SimulatedAsset:
                     " and follow the Protocol note rule"
                 )
         self.overrides = overrides
+        self.on_error = on_error
         self.orbit_origin: tuple[float, float, float] | None = None
         self.orbit_elapsed = 0.0
         self.kind = kind
@@ -128,6 +130,16 @@ class SimulatedAsset:
             if kind == "taskState":
                 self.pending_task_states[record["taskId"]] = record
 
+    async def report(self, kind: str, value: object):
+        # Observations travel in their own Fieldlink frame (D122).
+        if kind == "observation":
+            await self.observe(value)
+        else:
+            await self.send("report", {"kind": kind, "payload": value})
+
+    def declares_report(self, kind: str) -> bool:
+        return kind in self.greeting["description"]["reports"]
+
     async def upload(self, name: str, data: bytes) -> str:
         ref = str(uuid4())
         stored = asyncio.get_running_loop().create_future()
@@ -157,7 +169,7 @@ class SimulatedAsset:
             "altitude": {"value": altitude, "error": 1},
         }
 
-    async def observe(self, record: dict):
+    async def observe(self, record: object):
         await self.send("observation", record)
 
     def new_observation_thread(self) -> str:
@@ -248,13 +260,7 @@ class SimulatedAsset:
         available = self.available_commands()
         if available != self.last_availability:
             self.last_availability = available
-            await self.send(
-                "report",
-                {
-                    "kind": "commandAvailability",
-                    "payload": {"availableCommands": available},
-                },
-            )
+            await self.report("commandAvailability", {"availableCommands": available})
 
     async def finish(self, task_id, state, **details):
         self.finished.add(task_id)
@@ -302,31 +308,27 @@ class SimulatedAsset:
     async def report_camera(
         self, *, bearing: float, elevation: float, fov_x: float, fov_y: float
     ):
-        await self.send(
-            "report",
+        await self.report(
+            "camera",
             {
-                "kind": "camera",
-                "payload": {
-                    "bearing": bearing,
-                    "elevation": elevation,
-                    "fovX": fov_x,
-                    "fovY": fov_y,
-                },
+                "bearing": bearing,
+                "elevation": elevation,
+                "fovX": fov_x,
+                "fovY": fov_y,
             },
         )
 
     async def report_position(self):
+        if not self.declares_report("position"):
+            return
         latitude, longitude, altitude = self.position
-        await self.send(
-            "report",
+        await self.report(
+            "position",
             {
-                "kind": "position",
-                "payload": {
-                    "latitude": latitude,
-                    "longitude": longitude,
-                    "altitude": altitude,
-                    "heading": self.heading,
-                },
+                "latitude": latitude,
+                "longitude": longitude,
+                "altitude": altitude,
+                "heading": self.heading,
             },
         )
 
@@ -337,10 +339,8 @@ class SimulatedAsset:
                 self.paused = pause["value"]
                 if self.paused:
                     await self.report_position()
-            await self.send(
-                "report",
-                {"kind": "setting", "payload": {"name": "pause", "value": self.paused}},
-            )
+            if self.declares_report("setting"):
+                await self.report("setting", {"name": "pause", "value": self.paused})
         self.commands = {}
         for item in state["tasks"]:
             task = item["task"]
@@ -471,14 +471,8 @@ class SimulatedAsset:
                         self.orbit_elapsed = 0.0
                     self.movement = None
                     self.arrived.set()
-            if now - last_battery >= 0.25:
-                await self.send(
-                    "report",
-                    {
-                        "kind": "battery",
-                        "payload": {"percent": self.battery_percent()},
-                    },
-                )
+            if now - last_battery >= 0.25 and self.declares_report("battery"):
+                await self.report("battery", {"percent": self.battery_percent()})
                 last_battery = now
             last = now
             if frame is not None:
@@ -507,6 +501,8 @@ class SimulatedAsset:
                                 stored.set_exception(
                                     ConnectionError("Core run changed")
                                 )
+                elif frame["kind"] == "error" and self.on_error is not None:
+                    self.on_error(frame["record"]["reasons"])
                 else:
                     raise ValueError(f"Unexpected gateway frame {frame!r}")
 
@@ -518,18 +514,25 @@ async def simulated_asset(
     *,
     overrides: dict[str, CommandOverride] | None = None,
     camera: bool = False,
+    reports: list[str] | None = None,
+    on_error: Callable[[list[str]], None] | None = None,
     asset_type: str = "quadcopter",
     secret: str = "",
     link_identity: str = "quad-1",
 ):
     kind = TYPES[asset_type]
+    description = kind.description(camera=camera)
+    if reports is not None:
+        description["reports"] = reports
     greeting = {
         "linkIdentity": link_identity,
         "protocolVersion": VERSION,
         "secret": secret,
-        "description": kind.description(camera=camera),
+        "description": description,
     }
-    asset = SimulatedAsset(link, greeting, refuse or {}, kind, overrides or {})
+    asset = SimulatedAsset(
+        link, greeting, refuse or {}, kind, overrides or {}, on_error
+    )
     try:
         await asset.reconnect()
         async with asyncio.TaskGroup() as group:

@@ -1,3 +1,4 @@
+import { validateAssetReport } from '@atlas/protocol';
 import type { DisplayAsset } from './picture';
 import type { NonPositionCommand, TaskControls } from './task-queue';
 import './asset-controls.css';
@@ -14,7 +15,7 @@ export function AssetControls({ asset, controls }: { asset: DisplayAsset; contro
   const commands = description.commands.filter(isNonPositionCommand);
   const requested = asset.requestedSettings?.find(setting => setting.name === 'pause');
   const reportedPause = asset.reports.settings?.pause;
-  const supportsPause = description.settings?.includes('pause') && description.reports?.includes('setting');
+  const supportsPause = 'kind' in validateAssetReport(description, 'setting', { name: 'pause', value: true });
   const paused = requested?.value ?? (reportedPause === true);
   const awaitingPause = requested?.awaitingAsset === true;
   const disabled = !controls.connected || asset.inContact !== true || controls.busy ||

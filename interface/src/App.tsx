@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { Fragment, useMemo, useRef, useState } from 'react';
 import { AssetMap, type AssetMapHandle } from './AssetMap';
 import { assetSymbolUrl } from './asset-symbols';
 import { aircraftStatusText, type AircraftStatus } from './aircraft';
@@ -56,7 +56,7 @@ function AssetDetails({
   heightUnavailable: boolean;
   unreadable?: string;
 }) {
-  const { position, battery, camera, settings } = asset.reports;
+  const { position, battery, camera, settings, ...otherReports } = asset.reports;
   const link = contact(asset);
   return (
     <section className="asset-details">
@@ -86,6 +86,12 @@ function AssetDetails({
         {!asset.description && settings?.pause !== undefined && <>
           <dt>Pause</dt><dd>{settings.pause ? 'Paused' : 'Ready'}</dd>
         </>}
+        {Object.entries(otherReports).map(([kind, value]) => (
+          <Fragment key={kind}>
+            <dt className="raw-report">{kind}</dt>
+            <dd className="raw-report">{JSON.stringify(value)}</dd>
+          </Fragment>
+        ))}
       </dl>
       {heightUnavailable && <p className="detail-note"><span aria-hidden="true">●</span> {aircraftStatusText['height-unavailable']}</p>}
       {camera && <label className="camera-range">Camera display range (m)

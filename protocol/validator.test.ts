@@ -1,6 +1,65 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { validate } from './index.ts';
+import { reportKinds, validate, validateAssetReport } from './index.ts';
+
+test('publishes the report kinds an Asset can declare', () => {
+  assert.deepEqual(new Set(reportKinds),
+    new Set(['position', 'battery', 'setting', 'observation', 'camera']));
+});
+
+test('validates the payload for every declarable Asset report kind', () => {
+  const description = { type: 'rover', reports: [...reportKinds], commands: [], settings: ['pause'] };
+  for (const kind of reportKinds) {
+    const result = validateAssetReport(description, kind, null);
+    assert.ok('reasons' in result && result.reasons.length > 0, `Missing payload validation for ${kind}`);
+  }
+});
+
+test('accepts only declared Asset report kinds, even when a report payload is valid', () => {
+  const description = { type: 'rover', reports: ['battery'], commands: [], settings: [] };
+  const payload = { percent: 50 };
+  assert.deepEqual(validateAssetReport(description, 'battery', payload), { kind: 'battery', payload });
+  assert.deepEqual(validateAssetReport({ ...description, reports: [] }, 'battery', payload),
+    { error: 'Unsupported report kind' });
+  assert.deepEqual(validateAssetReport(description, 'observation', {}), { error: 'Unsupported report kind' });
+  assert.deepEqual(validateAssetReport(description, 'unknown', {}), { error: 'Unsupported report kind' });
+  assert.deepEqual(validateAssetReport(description, 'battery', { percent: 101 }),
+    { reasons: ['/percent must be <= 100'] });
+});
+
+test('accepts contact and Command availability reports without declaring them', () => {
+  const description = { type: 'rover', reports: [], commands: ['move-to'], settings: [] };
+  const contact = { inContact: true };
+  assert.deepEqual(validateAssetReport(description, 'contact', contact), { kind: 'contact', payload: contact });
+  const availability = { availableCommands: ['move-to'] };
+  assert.deepEqual(validateAssetReport(description, 'commandAvailability', availability),
+    { kind: 'commandAvailability', payload: availability });
+  assert.deepEqual(validateAssetReport(description, 'commandAvailability', { availableCommands: ['land'] }),
+    { reasons: ['Available Command land is not in the Asset description'] });
+
+  for (const kind of ['contact', 'commandAvailability'] as const) {
+    assert.ok(validate('assetDescription', { ...description, reports: [kind] }).length);
+  }
+  assert.deepEqual(validateAssetReport(description, 'contact', {}),
+    { reasons: ["must have required property 'inContact'"] });
+  assert.deepEqual(validateAssetReport(description, 'commandAvailability', {}),
+    { reasons: ["must have required property 'availableCommands'"] });
+});
+
+test('pause requires both the pause setting and the setting report', () => {
+  const description = { type: 'rover', reports: ['setting'], commands: [], settings: ['pause'] };
+  for (const value of [true, false]) {
+    const payload = { name: 'pause', value };
+    assert.deepEqual(validateAssetReport(description, 'setting', payload), { kind: 'setting', payload });
+    assert.deepEqual(validateAssetReport({ ...description, settings: [] }, 'setting', payload),
+      { error: 'Undeclared Asset setting' });
+    assert.deepEqual(validateAssetReport({ ...description, reports: [] }, 'setting', payload),
+      { error: 'Unsupported report kind' });
+  }
+  const invalid = { name: 'pause', value: 'true' };
+  assert.deepEqual(validateAssetReport({ ...description, settings: [] }, 'setting', invalid),
+    { reasons: ['/value must be boolean'] });
+});
 
 test('validates an Asset description and explains missing fields', () => {
   assert.deepEqual(validate('assetDescription', { type: 'quadcopter', reports: [], commands: [], settings: [] }), []);

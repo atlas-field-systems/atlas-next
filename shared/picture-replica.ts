@@ -27,7 +27,12 @@ type PictureRecord = {
     gatewayId: string;
     description: AssetDescription & { type: 'quadcopter' | 'fixed-wing' | 'rover' | 'sensor' };
     availableCommands: string[];
-    reports: { position?: AssetPosition; battery?: { percent: number }; camera?: CameraReport; settings?: Record<string, boolean> };
+    reports: Record<string, unknown> & {
+      position?: AssetPosition;
+      battery?: { percent: number };
+      camera?: CameraReport;
+      settings?: Record<string, boolean>;
+    };
     inContact: boolean | null;
     requestedSettings: AssetSettingRequest[];
   };

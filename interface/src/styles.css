@@ -433,6 +433,7 @@ nav button[aria-expanded='true']::before {
 /* Scrolling a selection into view stops below the sticky panel header. */
 aside { scroll-padding-top: 52px; }
 .asset-details { padding-bottom: 24px; }
+.asset-details .raw-report { white-space: normal; overflow-wrap: anywhere; }
 
 .observation-text { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; align-items: baseline; }
 .observation-text > * { grid-column: 1 / -1; }
