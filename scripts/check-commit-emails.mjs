@@ -1,5 +1,6 @@
 // Fails when a commit in a range has an author or committer email that is not a GitHub noreply address
-// (AGENTS.md: never include personal emails in commits). Usage: node scripts/check-commit-emails.mjs <base>..<head>
+// (AGENTS.md: never include personal emails in commits). Merge commits are skipped: GitHub writes them
+// on a web merge with the merger's account email, which only GitHub's email privacy setting controls. Usage: node scripts/check-commit-emails.mjs <base>..<head>
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -24,7 +25,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const known = /[^0]/.test(base) && spawnSync('git', ['cat-file', '-e', base + '^{commit}']).status === 0;
   if (!known) console.error('Base ' + base + ' is not in this clone; checking only ' + head);
   const args = known ? [range] : ['-1', head];
-  const problems = emailProblems(execFileSync('git', ['log', '--format=%H%x09%ae%x09%ce', ...args], { encoding: 'utf8' }));
+  const problems = emailProblems(execFileSync('git', ['log', '--no-merges', '--format=%H%x09%ae%x09%ce', ...args], { encoding: 'utf8' }));
   for (const problem of problems) console.error(problem);
   process.exitCode = problems.length ? 1 : 0;
 }
