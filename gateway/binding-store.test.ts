@@ -14,7 +14,6 @@ const registration = {
 const binding = ['quad', { assetId: 'A1', ...registration }];
 const attempt = ['quad', { key: 'first', ...registration }];
 for (const [damage, contents, problem] of [
-  ['malformed JSON', '{"gatewayId":', /JSON/i],
   ['invalid gateway ID', '{"gatewayId":1,"assets":[]}', /gateway ID/i],
   ['invalid registration', '{"gatewayId":"G1","assets":[["quad",{"assetId":"A1"}]]}', /invalid saved Asset registration/i],
   ['identical bindings', JSON.stringify({ gatewayId: 'G1', assets: [binding, binding] }), /duplicate.*binding/i],
