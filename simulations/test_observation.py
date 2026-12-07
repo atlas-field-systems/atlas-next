@@ -129,7 +129,9 @@ asyncio.run(report_next_thread())
 def test_invalid_observation_returns_each_reason():
     async def invalid(url, link, directory):
         async with connect(link) as socket:
-            await socket.send(hello())
+            greeting = json.loads(hello())
+            greeting["record"]["description"]["reports"].append("observation")
+            await socket.send(json.dumps(greeting))
             await socket.recv()
             await socket.recv()
             await socket.send(json.dumps({"kind": "observation", "record": {}}))
