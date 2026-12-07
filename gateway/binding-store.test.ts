@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempDisposableSync, writeFileSync } from 'node:fs';
+import { mkdtempDisposableSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -11,15 +11,39 @@ const registration = {
   availableCommands: ['takeoff']
 };
 
-test('opening damaged saved bindings refuses startup', () => {
+const binding = ['quad', { assetId: 'A1', ...registration }];
+const attempt = ['quad', { key: 'first', ...registration }];
+for (const [damage, contents, problem] of [
+  ['malformed JSON', '{"gatewayId":', /JSON/i],
+  ['invalid gateway ID', '{"gatewayId":1,"assets":[]}', /gateway ID/i],
+  ['invalid registration', '{"gatewayId":"G1","assets":[["quad",{"assetId":"A1"}]]}', /invalid saved Asset registration/i],
+  ['identical bindings', JSON.stringify({ gatewayId: 'G1', assets: [binding, binding] }), /duplicate.*binding/i],
+  ['conflicting bindings', JSON.stringify({ gatewayId: 'G1', assets: [binding, ['quad', { assetId: 'A2', ...registration }]] }), /duplicate.*binding/i],
+  ['duplicate pending attempts', JSON.stringify({ gatewayId: 'G1', assets: [],
+    attempts: [attempt, ['quad', { key: 'second', ...registration }]] }), /duplicate.*attempt/i]
+] as const) {
+  test(`refuses and preserves saved state with ${damage}`, () => {
+    using dir = mkdtempDisposableSync(join(tmpdir(), 'atlas-bindings-'));
+    const path = join(dir.path, 'gateway.state');
+    writeFileSync(path, contents);
+    assert.throws(() => openBindingStore(path), (error: Error) => {
+      assert.ok(error.message.includes(path));
+      assert.match(error.message, problem);
+      assert.match(error.message, /keep the file.*recover.*current Run.*bindings and pending registration attempts.*restart/i);
+      return true;
+    });
+    assert.equal(readFileSync(path, 'utf8'), contents);
+  });
+}
+
+test('an unreadable state file reports the path and how to restore access', () => {
   using dir = mkdtempDisposableSync(join(tmpdir(), 'atlas-bindings-'));
-  const path = join(dir.path, 'gateway.state');
-
-  writeFileSync(path, '{"gatewayId":"G1","assets":[');
-  assert.throws(() => openBindingStore(path), SyntaxError);
-
-  writeFileSync(path, '{"gatewayId":"G1","assets":[["quad",{"assetId":"A1"}]]}');
-  assert.throws(() => openBindingStore(path), /Invalid saved Asset registration/);
+  assert.throws(() => openBindingStore(dir.path), (error: Error) => {
+    assert.ok(error.message.includes(dir.path));
+    assert.match(error.message, /directory/i);
+    assert.match(error.message, /restore access.*retry/i);
+    return true;
+  });
 });
 
 test('a failed Run reset preserves saved bindings and can be retried', () => {

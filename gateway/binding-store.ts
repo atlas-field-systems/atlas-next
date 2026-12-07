@@ -16,10 +16,10 @@ interface SavedState {
   attempts: Map<string, RegistrationAttempt>;
 }
 
-function* savedEntries(value: unknown): Generator<[string, Record<string, unknown>]> {
-  if (!Array.isArray(value)) throw new Error('Invalid gateway state');
+function* savedEntries(value: unknown, list: string): Generator<[string, Record<string, unknown>]> {
+  if (!Array.isArray(value)) throw new Error('Expected a list of ' + list);
   for (const pair of value) {
-    if (!Array.isArray(pair) || typeof pair[0] !== 'string') throw new Error('Invalid identity');
+    if (!Array.isArray(pair) || typeof pair[0] !== 'string') throw new Error('Invalid link identity in ' + list);
     yield [pair[0], object(pair[1])];
   }
 }
@@ -38,21 +38,34 @@ function load(path: string): SavedState | undefined {
     contents = readFileSync(path, 'utf8');
   } catch (error) {
     if (isRecord(error) && error.code === 'ENOENT') return undefined;
-    throw error;
+    throw new Error(`Cannot read gateway state from ${path}. ${error instanceof Error ? error.message : String(error)}. ` +
+      'Restore access to the file and retry.');
   }
-  const stored = object(JSON.parse(contents));
-  if (typeof stored.gatewayId !== 'string') throw new Error('Invalid gateway state');
+  try {
+    return parseSavedState(contents);
+  } catch (error) {
+    const problem = error instanceof SyntaxError ? 'Malformed JSON' : error instanceof Error ? error.message : String(error);
+    throw new Error(`Cannot load gateway state from ${path}. ${problem}. ` +
+      "Keep the file and recover the current Run's bindings and pending registration attempts before restarting.");
+  }
+}
+
+function parseSavedState(contents: string): SavedState {
+  const { gatewayId, assets: savedAssets, attempts: pending = [] } = object(JSON.parse(contents));
+  if (typeof gatewayId !== 'string') throw new Error('Invalid gateway ID');
   const attempts = new Map<string, RegistrationAttempt>();
-  for (const [identity, attempt] of savedEntries(stored.attempts === undefined ? [] : stored.attempts)) {
+  for (const [identity, attempt] of savedEntries(pending, 'pending registration attempts')) {
+    if (attempts.has(identity)) throw new Error('Duplicate link identity in pending registration attempts');
     if (typeof attempt.key !== 'string') throw new Error('Invalid registration key');
     attempts.set(identity, { key: attempt.key, ...savedRegistration(attempt) });
   }
   const assets = new Map<string, AssetBinding>();
-  for (const [identity, item] of savedEntries(stored.assets)) {
+  for (const [identity, item] of savedEntries(savedAssets, 'bindings')) {
+    if (assets.has(identity)) throw new Error('Duplicate link identity in bindings');
     if (!isAssetId(item.assetId)) throw new Error('Invalid Asset ID');
     assets.set(identity, { assetId: item.assetId, ...savedRegistration(item) });
   }
-  return { gatewayId: stored.gatewayId, assets, attempts };
+  return { gatewayId, assets, attempts };
 }
 
 function newAttempt({ description, availableCommands }: AssetRegistration): RegistrationAttempt {
