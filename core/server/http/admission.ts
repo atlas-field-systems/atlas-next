@@ -62,11 +62,13 @@ export function createAdmission({ keys, accounts, contact, open, diagnostic }: {
     }
   }
 
-  // Only the live-event WebSocket passes an Event ticket (D381).
-  function admit(headers: IncomingHttpHeaders, token: string | null = null): AdmissionResult {
+  // A second argument means the WebSocket door: only it may present an Event ticket (D381),
+  // and it records contact itself after path, stream and cursor checks. HTTPS omits it,
+  // so a successful admit records contact here.
+  function admit(headers: IncomingHttpHeaders, token?: string | null): AdmissionResult {
     try {
-      const ticket = token === null ? undefined : tickets.consume(token);
-      if (token !== null && (!ticket || !keyActive(ticket.apiKeyId))) return rejected(invalidKey);
+      const ticket = typeof token === 'string' ? tickets.consume(token) : undefined;
+      if (typeof token === 'string' && (!ticket || !keyActive(ticket.apiKeyId))) return rejected(invalidKey);
       const apiKeyId = ticket?.apiKeyId ?? check('read API keys', () => open ? openKeyId : keys.authenticate(headers.authorization));
       if (!apiKeyId) return rejected(invalidKey);
       const mismatch = versionMismatch('Program', headers['atlas-protocol-version'] ?? ticket?.version);
@@ -77,6 +79,7 @@ export function createAdmission({ keys, accounts, contact, open, diagnostic }: {
       const recordContact = () => {
         if (gatewayId) check('record gateway contact', () => contact.heard(gatewayId));
       };
+      if (token === undefined) recordContact();
       return { kind: 'admitted', caller: {
         apiKeyId, gatewayId, recordContact,
         recheck() {

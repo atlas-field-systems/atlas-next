@@ -79,7 +79,6 @@ export function dispatch(routes: Route[], admission: Admission,
       const result = admission.admit(req.headers);
       if (result.kind === 'rejected') return reply(result.rejection.status, result.rejection.body);
       const { caller } = result;
-      caller.recordContact();
       const { gatewayId, requireKey } = caller;
       const requireGateway = () => {
         if (!gatewayId) throw new MissingGatewayId();
