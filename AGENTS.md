@@ -4,6 +4,8 @@ Atlas is civilian field-coordination software. One person in a field watches dro
 
 Use GitHub issue #1 as the spec. Ground intended behavior in the relevant issue. Use `atlas-field-systems/atlas` for examples only (ADR-0001).
 
+Ridgeline (`@ridgeline/map`) is the owner's map library. When Atlas needs a map change, propose it as an issue on `the-Drunken-coder/Ridgeline` and link it from the Atlas issue or PR.
+
 Run `npm run check`. CI requires Docker and Compose v2. The Compose test skips locally if either is unavailable. For server tests, use `core/server/testing/harness.ts`. For TUI work, see `docs/tui.md`. When a change affects what the Command Interface shows or how it responds, also run `npm run check:browser` (needs Chrome and uv).
 
 Commit as `the-Drunken-coder` with `183743141+the-Drunken-coder@users.noreply.github.com`. Never include personal names or emails in files, commits, or PRs. Use "the owner".
