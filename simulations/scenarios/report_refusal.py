@@ -22,17 +22,11 @@ async def report_refusal(run):
                 {"bearing": 0, "elevation": 0, "fovX": 60, "fovY": 45},
                 "Unsupported report kind",
             ),
+            ("observation", denied, "Unsupported report kind"),
         ):
             await asset.report(kind, value)
             reply = await asyncio.wait_for(reasons.get(), 5)
             run.operator.check(f"Gateway refuses the {kind} report", reply == [reason])
-
-        await asset.observe(denied)
-        reply = await asyncio.wait_for(reasons.get(), 5)
-        run.operator.check(
-            "Gateway refuses the undeclared Observation",
-            reply == ["Unsupported report kind"],
-        )
 
         await expect_state(
             run.operator,
@@ -49,7 +43,7 @@ async def report_refusal(run):
 
     async with registered_asset(run, "sensor") as (sensor_id, sensor):
         accepted = point_observation("Rain", 42, -73, "other")
-        await sensor.observe(accepted)
+        await sensor.report("observation", accepted)
         await run.operator.expect(
             "The shared picture shows the declared Observation",
             lambda p: any(

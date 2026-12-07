@@ -130,8 +130,12 @@ class SimulatedAsset:
             if kind == "taskState":
                 self.pending_task_states[record["taskId"]] = record
 
-    async def report(self, kind: str, value: object):
-        await self.send("report", {"kind": kind, "payload": value})
+    async def report(self, kind: str, value: dict):
+        # Observations travel in their own Fieldlink frame (D122).
+        if kind == "observation":
+            await self.observe(value)
+        else:
+            await self.send("report", {"kind": kind, "payload": value})
 
     def declares_report(self, kind: str) -> bool:
         return kind in self.greeting["description"]["reports"]
