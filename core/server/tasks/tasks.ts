@@ -213,7 +213,7 @@ export class Tasks {
     { method: 'POST', path: /^\/assets\/([^/]+)\/queue\/reports$/,
       gateway: { kind: 'queued', target: 'asset', handle: ({ reply }, { asset }, body) => this.reportQueue(asset.assetId, body, reply) } },
     { method: 'GET', path: /^\/assets\/([^/]+)\/state$/,
-      gateway: { kind: 'read', target: 'asset', handle: ({ reply }, { asset }) => this.gatewayState(asset.assetId, reply) } },
+      gateway: { kind: 'read', handle: ({ reply }, { asset }) => this.gatewayState(asset.assetId, reply) } },
     { method: 'GET', path: /^\/assets\/([^/]+)\/tasks$/,
       handle: ({ reply }, [, asset]) => this.listForAsset(asset, reply) },
     { method: 'POST', path: /^\/tasks$/,

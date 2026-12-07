@@ -14,7 +14,7 @@ export type GatewayCall =
       handle: (context: GatewayContext, body: unknown, existing?: AssetEntry) => Handled }
   | { kind: 'queued'; target: 'asset'; handle: (context: Context, asset: AssetEntry, body: unknown, match: RegExpExecArray) => Handled }
   | { kind: 'queued'; target: 'task'; handle: (context: Context, asset: AssetEntry, task: Task, body: unknown) => Handled }
-  | { kind: 'read'; target: 'asset'; handle: (context: Context, asset: AssetEntry) => Handled }
+  | { kind: 'read'; handle: (context: Context, asset: AssetEntry) => Handled }
   | { kind: 'upload'; handle: (context: Context) => Handled };
 
 interface ReplayRequest {
