@@ -29,7 +29,7 @@ export async function startFakeCore(t: TestContext) {
   const receipts = new Map<string, string>();
   const dropped = new Map<string, () => void>();
   const held = new Map<string, {
-    when: 'before' | 'after'; wait(request: Request): Promise<void>; beforeReply(): void;
+    when: 'before' | 'after' | 'body'; wait(request: Request): Promise<void>; beforeReply(): void;
   }>();
   const releases = new Set<() => void>();
   const replies = new Map<string, Reply>();
@@ -136,7 +136,12 @@ export async function startFakeCore(t: TestContext) {
         response.destroy();
         drop();
       } else {
-        response.writeHead(reply.status, { 'content-type': 'application/json' }).end(JSON.stringify(reply.body));
+        response.writeHead(reply.status, { 'content-type': 'application/json' });
+        if (hold?.when === 'body') {
+          response.flushHeaders();
+          await hold.wait(request);
+        }
+        response.end(JSON.stringify(reply.body));
       }
     } catch (error) {
       t.diagnostic(String(error));
@@ -212,7 +217,7 @@ export async function startFakeCore(t: TestContext) {
       lastWrite = undefined;
       disconnectPictures();
     },
-    holdNext(path: string, when: 'before' | 'after' = 'before') {
+    holdNext(path: string, when: 'before' | 'after' | 'body' = 'before') {
       const arrived = Promise.withResolvers<Request>();
       const heldReply = Promise.withResolvers<void>();
       const requestsBeforeReply = Promise.withResolvers<Request[]>();

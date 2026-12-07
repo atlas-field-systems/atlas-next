@@ -380,3 +380,48 @@ test('queued reports wait through Core unavailability and replay in order', { ti
     [{ percent: 10 }, { percent: 10 }, { percent: 10 }, { percent: 20 }]);
   assert.deepEqual(core.writes().map(({ body }) => body), [{ percent: 10 }, { percent: 20 }]);
 });
+
+test('a stalled contact 404 retries with the original key before the next write', { timeout: 20000 }, async t => {
+  const { core, open } = await startHarness(t);
+  const link = await open();
+  await hello(link, t.signal);
+  const contact = '/assets/A1/reports/contact';
+  const battery = '/assets/A1/reports/battery';
+  const stalled = core.holdNext(contact, 'body');
+  core.replyOnce(contact, { status: 404, body: { error: 'Not found' } });
+
+  const first = link.contact('quad', true);
+  const request = await stalled.arrived;
+  const [result, batteryResult] = await Promise.allSettled([first, reportBattery(link, 50)]);
+  stalled.release();
+  assert.deepEqual(result, { status: 'fulfilled', value: undefined });
+  assert.deepEqual(batteryResult, { status: 'fulfilled', value: [] });
+
+  assert.ok(request.key);
+  assert.deepEqual(core.requests().filter(({ path }) => path === contact || path === battery).map(({ path }) => path),
+    [contact, contact, battery]);
+  assert.deepEqual(core.writes().map(({ path, body }) => [path, body]),
+    [[contact, { inContact: true }], [battery, { percent: 50 }]]);
+  assert.equal(core.writes()[0].key, request.key);
+});
+
+test('a stalled Task lookup 404 retries before the Task report and the next write', { timeout: 20000 }, async t => {
+  const { core, open } = await startHarness(t);
+  const link = await open();
+  await hello(link, t.signal);
+  const lookup = '/tasks/T1';
+  const report = lookup + '/reports';
+  const battery = '/assets/A1/reports/battery';
+  const stalled = core.holdNext(lookup, 'body');
+  core.replyOnce(lookup, { status: 404, body: { error: 'Not found' } });
+
+  const first = link.sink('quad').report('taskState', { taskId: 'T1', state: 'done' });
+  await stalled.arrived;
+  core.replyOnce(lookup, { status: 200, body: { task: { assetId: 'A1' } } });
+  core.replyOnce(report, { status: 200, body: {} });
+  assert.deepEqual(await Promise.all([first, reportBattery(link, 50)]), [[], []]);
+  stalled.release();
+
+  assert.deepEqual(core.requests().filter(({ path }) => [lookup, report, battery].includes(path)).map(({ path, body }) =>
+    [path, body]), [[lookup, undefined], [lookup, undefined], [report, { state: 'done' }], [battery, { percent: 50 }]]);
+});
