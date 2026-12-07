@@ -405,6 +405,13 @@ hold the durable results; this log points to them.
 | D395 | 2026-12-06 | Does an Asset whose report the gateway refuses stay connected? | (Owner) Yes. Only the refused reports are dropped; everything else keeps flowing | #169 |
 | D396 | 2026-12-06 | Who sees a refused undeclared report? | (Owner) The gateway's diagnostic log records it, and the Asset gets the reason. The operator's screen is not told | #169 |
 | D397 | 2026-12-06 | Can Scenarios script a new report kind without Simulator work? | (Owner) Yes, with plain scripted values. Realistic simulated behavior is added later only when worth it | #169 |
+| D398 | 2026-12-07 | Does a gateway acting on another gateway's Asset always get 403 `{ "error": "Asset belongs to another gateway" }`? | (Owner) Yes, everywhere | #170 |
+| D399 | 2026-12-07 | Does a gateway naming an unknown Asset or Task always get 404 naming what is missing (`Unknown Asset`, `Unknown Task`)? | (Owner) Yes | #170 |
+| D400 | 2026-12-07 | Does Core say "unknown" before "belongs to another gateway"? | (Owner) Yes, as today. Gateways may learn another gateway's Asset exists | #170 |
+| D401 | 2026-12-07 | Does moving gateway write replay into one module change ADR-0023 behavior? | (Owner) No. Same retained writes; rejected writes are still judged fresh on retry | ADR-0023, #170 |
+| D402 | 2026-12-07 | Does the one ownership rule also cover gateway reads of an Asset, such as its gateway state? | (Owner) Yes, everything a gateway does on an Asset | #170 |
+| D403 | 2026-12-07 | Is changing the 403 body from `Forbidden` to the specific reason a Protocol change? | (Owner) No. Same status code; a bug fix recorded here | #170 |
+| D404 | 2026-12-07 | Do gateway Object uploads keep write replay without an ownership check? | (Owner) Yes, unchanged | ADR-0023, #170 |
 
 ## Open questions
 
