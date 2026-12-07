@@ -420,6 +420,7 @@ hold the durable results; this log points to them.
 | D410 | 2026-12-07 | What does the gateway tell Core about contact when it restarts? | (Owner) Unchanged: every Asset is out of contact until it reconnects | #168 |
 | D411 | 2026-12-07 | What happens when a known Asset reconnects with a different description? | (Owner) Still refused; never accepted silently or given a new ID. A follow-up gives the Asset a clear refusal reason | #168, #195 |
 | D412 | 2026-12-07 | How are gateway recovery, write queue and Task sync tested after #168? | (Owner) Fast tests against a fake Core, plus a few existing end-to-end tests kept as a smoke check | #168 |
+| D413 | 2026-12-07 | Should #202's WebSocket wrong-path responses change? | (Owner) No. A wrong-path upgrade keeps its responses from before #202 | #167, #202 |
 
 ## Open questions
 
