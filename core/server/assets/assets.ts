@@ -11,7 +11,7 @@ interface AssetRecord extends AssetRegistration {
   reports: Record<string, unknown> & { settings?: Record<string, unknown> };
 }
 
-interface AssetEntry {
+export interface AssetEntry {
   asset: AssetRecord;
   gatewayId: GatewayId;
   reportedContact: boolean | null;
@@ -33,7 +33,11 @@ export class Assets {
   }
 
   gatewayFor(assetId: string) {
-    return this.assets.get(assetId)?.gatewayId;
+    return this.find(assetId)?.gatewayId;
+  }
+
+  find(assetId: string) {
+    return this.assets.get(assetId);
   }
 
   has(assetId: string) {
@@ -80,17 +84,6 @@ export class Assets {
   }
 
   private register(gatewayId: GatewayId, registration: unknown, reply: Context['reply']) {
-    if (registration && typeof registration === 'object' && 'assetId' in registration) {
-      const { assetId } = registration;
-      if (typeof assetId !== 'string' || Object.keys(registration).length !== 1) {
-        return reply(400, { reasons: ['Re-presentation requires only the known Asset ID'] });
-      }
-      const owner = this.gatewayFor(assetId);
-      if (!owner) return reply(404, { error: 'Unknown Asset' });
-      if (owner !== gatewayId) return reply(403, { error: 'Asset belongs to another gateway' });
-      // The Fieldlink judges contact (D20). Re-presentation leaves it as last reported.
-      return reply(200, { assetId });
-    }
     if (!isAssetRegistration(registration)) return reply(400, { reasons: validationErrors(isAssetRegistration) });
     const reasons = commandAvailabilityErrors(registration.description, registration);
     if (reasons.length) return reply(400, { reasons });
@@ -104,23 +97,15 @@ export class Assets {
     const entry = this.assets.get(assetId);
     if (!entry) return reply(404, {});
     const report = validateAssetReport(entry.asset.description, 'setting', body);
-    if ('reasons' in report) return reply(400, report);
-    if ('error' in report && report.error === 'Unsupported report kind') {
-      // Protocol checks the report declaration before it checks the payload.
-      const reasons = validate('setting', body);
-      if (reasons.length) return reply(400, { reasons });
-    }
-    if (!('kind' in report) || report.kind !== 'setting') return reply(400, { error: 'Unsupported Asset setting' });
+    if (!('kind' in report)) return reply(400, report);
     this.append({ type: 'settingRequested', assetId, payload: report.payload });
     entry.requestedPause = report.payload;
     reply(202, {});
   }
 
-  private async report(assetId: string, gatewayId: GatewayId, reportKind: string, body: unknown, reply: Context['reply'], requireKey: Context['requireKey']) {
-    const entry = this.assets.get(assetId);
-    if (!entry) return reply(404, { error: 'Unknown Asset' });
-    if (entry.gatewayId !== gatewayId) return reply(403, { error: 'Asset belongs to another gateway' });
+  private async report(entry: AssetEntry, reportKind: string, body: unknown, { reply, requireKey }: Context) {
     const { asset } = entry;
+    const { assetId } = asset;
     const report = validateAssetReport(asset.description, reportKind, body);
     if (!('kind' in report)) return reply(400, report);
     const { kind, payload } = report;
@@ -140,21 +125,30 @@ export class Assets {
 
   readonly routes: Route[] = [
     ...readRoutes('/assets', () => this.ids(), id => this.get(id)),
-    { gatewayWrite: 'registration', method: 'POST', path: /^\/registrations$/,
+    { method: 'POST', path: /^\/registrations$/,
       checkHeaders({ req }) {
         const mismatch = versionMismatch('Asset', req.headers['atlas-asset-protocol-version']);
         if (mismatch) return { status: 409, body: mismatch };
       },
-      handle: ({ requireGateway, reply, withJson }) => {
-        const gatewayId = requireGateway();
-        return withJson(body => this.register(gatewayId, body, reply));
-      } },
+      gateway: {
+        kind: 'registration',
+        target(body) {
+          if (!body || typeof body !== 'object' || !('assetId' in body)) return { kind: 'new' };
+          if (typeof body.assetId !== 'string' || Object.keys(body).length !== 1) {
+            return { kind: 'invalid', reasons: ['Re-presentation requires only the known Asset ID'] };
+          }
+          return { kind: 'existing', assetId: body.assetId };
+        },
+        handle: ({ gatewayId, reply }, body, existing) => {
+          // The Fieldlink judges contact (D20). Re-presentation leaves it as last reported.
+          if (existing) return reply(200, { assetId: existing.asset.assetId });
+          this.register(gatewayId, body, reply);
+        }
+      }
+    },
     { method: 'POST', path: /^\/assets\/([^/]+)\/settings$/,
       handle: ({ reply, withJson }, [, assetId]) => withJson(body => this.requestSetting(assetId, body, reply)) },
-    { gatewayWrite: 'queued', method: 'POST', path: /^\/assets\/([^/]+)\/reports\/([^/]+)$/,
-      handle: ({ requireGateway, requireKey, reply, withJson }, [, assetId, kind]) => {
-        const gatewayId = requireGateway();
-        return withJson(body => this.report(assetId, gatewayId, kind, body, reply, requireKey));
-      } }
+    { method: 'POST', path: /^\/assets\/([^/]+)\/reports\/([^/]+)$/,
+      gateway: { kind: 'queued', target: 'asset', handle: (context, asset, body, [, , kind]) => this.report(asset, kind, body, context) } }
   ];
 }

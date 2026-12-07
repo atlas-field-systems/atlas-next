@@ -1,15 +1,12 @@
 import { STATUS_CODES } from 'node:http';
 import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http';
-import type { GatewayId } from '../assets/contact.ts';
 import { AdmissionError, type Admission, type AdmittedCaller } from './admission.ts';
+import type { GatewayCall, GatewayWrites } from './gateway-writes.ts';
 import { IdCounterExhausted } from '../ids.ts';
 
 type Reply = (status: number, body: unknown) => void;
 
-class MissingGatewayId extends Error {}
-
 export interface Context extends Pick<AdmittedCaller, 'apiKeyId' | 'gatewayId' | 'recheck' | 'requireKey'> {
-  requireGateway: () => GatewayId;
   req: IncomingMessage;
   res: ServerResponse;
   append: (event: object) => void;
@@ -18,13 +15,16 @@ export interface Context extends Pick<AdmittedCaller, 'apiKeyId' | 'gatewayId' |
   withJson: (handle: (body: unknown) => void | Promise<void>) => Promise<void>;
 }
 
-export interface Route {
-  gatewayWrite?: 'registration' | 'queued';
+interface RouteMatch {
   method?: string;
   path: RegExp;
   checkHeaders?: (context: Pick<Context, 'req' | 'gatewayId'>) => { status: number; body: unknown } | undefined;
-  handle: (context: Context, match: RegExpExecArray) => void | Promise<void>;
 }
+
+export type Route = RouteMatch & (
+  | { gateway?: undefined; handle: (context: Context, match: RegExpExecArray) => void | Promise<void> }
+  | { gateway: GatewayCall }
+);
 
 export function readRoutes(path: string, ids: () => Iterable<string>, get: (id: string) => object | undefined): Route[] {
   return [
@@ -56,12 +56,8 @@ async function readJson(req: IncomingMessage, reply: Reply, handle: (body: unkno
   await handle(body);
 }
 
-export function dispatch(routes: Route[], admission: Admission,
+export function dispatch(routes: Route[], admission: Admission, gatewayWrites: GatewayWrites,
   append: Context['append'], diagnostic: Context['diagnostic']): RequestListener {
-  type Result = { status: number; body: unknown };
-  const latest = new Map<GatewayId, { scope: string; result: Result }>();
-  const registrations = new Map<string, Result>();
-  const inFlight = new Map<string, Promise<Result>>();
   function diagnose(message: string) {
     try { diagnostic(message); } catch { /* Let the request finish or the stream close even if logging fails. */ }
   }
@@ -80,63 +76,19 @@ export function dispatch(routes: Route[], admission: Admission,
       if (result.kind === 'rejected') return reply(result.rejection.status, result.rejection.body);
       const { caller } = result;
       const { gatewayId, requireKey } = caller;
-      const requireGateway = () => {
-        if (!gatewayId) throw new MissingGatewayId();
-        return gatewayId;
-      };
+      const contextFor = (reply: Reply): Context => ({ ...caller, req, res, append, reply, diagnostic: diagnose,
+        withJson: handle => readJson(req, reply, body => { requireKey(); return handle(body); }) });
       for (const route of routes) {
         if (route.method && route.method !== req.method) continue;
         const match = route.path.exec(req.url ?? '');
         if (!match) continue;
         const rejected = route.checkHeaders?.({ req, gatewayId });
         if (rejected) return reply(rejected.status, rejected.body);
-        const handle = (reply: Reply) => route.handle({ ...caller, req, res, requireGateway, append, reply, diagnostic: diagnose,
-          withJson: handle => readJson(req, reply, body => { requireKey(); return handle(body); }) }, match);
-        const key = req.headers['idempotency-key'];
-        if (!gatewayId || !route.gatewayWrite || req.method !== 'POST') {
-          return await handle(reply);
-        }
-        if (typeof key !== 'string' || !key) {
-          return await handle((status, body) => {
-            if (route.gatewayWrite === 'queued' && status < 400) latest.delete(gatewayId);
-            reply(status, body);
-          });
-        }
-        const scope = JSON.stringify([gatewayId, req.url, key]);
-        const previous = latest.get(gatewayId);
-        const receipt = route.gatewayWrite === 'registration' ? registrations.get(scope)
-          : previous?.scope === scope ? previous.result : undefined;
-        if (receipt) {
-          req.resume();
-          requireKey();
-          return reply(receipt.status, receipt.body);
-        }
-        let pending = inFlight.get(scope);
-        if (pending) {
-          req.resume();
-        } else {
-          pending = (async () => {
-            let result: Result | undefined;
-            await handle((status, body) => {
-              result = { status, body: structuredClone(body) };
-              if (status >= 400) return;
-              if (route.gatewayWrite === 'queued') latest.set(gatewayId, { scope, result });
-              // Only creation allocates an Asset. Re-presentation already returns its known ID.
-              else if (status === 201) registrations.set(scope, result);
-            });
-            if (!result) throw new Error('Missing gateway write response');
-            return result;
-          })().finally(() => inFlight.delete(scope));
-          inFlight.set(scope, pending);
-        }
-        const result = await pending;
-        requireKey();
-        return reply(result.status, result.body);
+        return await (route.gateway ? gatewayWrites(route.gateway, match, contextFor, reply) : route.handle(contextFor(reply), match));
       }
       reply(404, {});
     } catch (error) {
       if (error instanceof IdCounterExhausted) return reply(409, { error: error.message });
-      if (error instanceof MissingGatewayId) return reply(403, { error: 'Atlas-Gateway-Id required' });
       if (error instanceof AdmissionError) {
         if (res.headersSent) { res.destroy(); return; }
         return reply(error.rejection.status, error.rejection.body);

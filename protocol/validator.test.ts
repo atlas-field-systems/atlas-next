@@ -1,10 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { reportKinds, validate, validateAssetReport } from './index.ts';
+import { fieldlinkReportKinds, reportKinds, validate, validateAssetReport } from './index.ts';
 
 test('publishes the report kinds an Asset can declare', () => {
   assert.deepEqual(new Set(reportKinds),
     new Set(['position', 'battery', 'setting', 'observation', 'camera']));
+});
+
+test('lists what an Asset may send in a Fieldlink report frame', () => {
+  assert.deepEqual(new Set(fieldlinkReportKinds), new Set(['position', 'battery', 'setting', 'camera', 'commandAvailability']));
 });
 
 test('validates the payload for every declarable Asset report kind', () => {

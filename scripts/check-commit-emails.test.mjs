@@ -46,3 +46,31 @@ test('checks only the pushed head when the push range has no known base', t => {
     assert.match(run.stderr, /is not in this clone; checking only/);
   }
 });
+
+test('skips merge commits but still checks the commits they bring in', t => {
+  const repo = mkdtempSync(join(tmpdir(), 'commit-emails-'));
+  t.after(() => rmSync(repo, { recursive: true, force: true }));
+  const git = (email, ...args) => spawnSync('git', args, {
+    cwd: repo, encoding: 'utf8',
+    env: { ...process.env, GIT_AUTHOR_NAME: 'a', GIT_COMMITTER_NAME: 'a', GIT_AUTHOR_EMAIL: email, GIT_COMMITTER_EMAIL: email },
+  });
+  const script = fileURLToPath(new URL('./check-commit-emails.mjs', import.meta.url));
+  const check = range => spawnSync(process.execPath, [script, range], { cwd: repo, encoding: 'utf8' });
+  git(noreply, 'init', '-q', '-b', 'main');
+  git(noreply, 'commit', '-q', '--allow-empty', '-m', 'base');
+  const base = git(noreply, 'rev-parse', 'HEAD').stdout.trim();
+  git(noreply, 'checkout', '-q', '-b', 'feature');
+  git(noreply, 'commit', '-q', '--allow-empty', '-m', 'feature work');
+  git(noreply, 'checkout', '-q', 'main');
+  git(personal, 'merge', '-q', '--no-ff', '-m', 'web merge', 'feature');
+  const run = check(base + '..HEAD');
+  assert.equal(run.status, 0, run.stderr);
+
+  git(personal, 'checkout', '-q', '-b', 'leaky', base);
+  git(personal, 'commit', '-q', '--allow-empty', '-m', 'personal commit');
+  git(noreply, 'checkout', '-q', 'main');
+  git(noreply, 'merge', '-q', '--no-ff', '-m', 'merge leaky', 'leaky');
+  const leaky = check(base + '..HEAD');
+  assert.equal(leaky.status, 1);
+  assert.match(leaky.stderr, /has author email owner@mail\.test/);
+});

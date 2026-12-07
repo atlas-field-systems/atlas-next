@@ -1,5 +1,4 @@
 import type { Assets } from '../assets/assets.ts';
-import type { GatewayId } from '../assets/contact.ts';
 import { readRoutes, type Context, type Route } from '../http/routing.ts';
 import type { IssueId } from '../ids.ts';
 import { validate } from '@atlas/protocol';
@@ -95,14 +94,15 @@ export class Tasks {
   }
 
   private get(id: string) {
-    const task = this.tasks.get(id);
+    const task = this.find(id);
     return task && this.taskView(task);
   }
 
-  private gatewayState(assetId: string, gatewayId: GatewayId, reply: Reply) {
-    const owner = this.assets.gatewayFor(assetId);
-    if (!owner) return reply(404, {});
-    if (owner !== gatewayId) return reply(403, { error: 'Asset belongs to another gateway' });
+  find(taskId: string) {
+    return this.tasks.get(taskId);
+  }
+
+  private gatewayState(assetId: string, reply: Reply) {
     const tasks = this.list(assetId).map(({ task, requests }) => ({ task, requests }));
     const settings = this.assets.requestedSettingsFor(assetId);
     reply(200, { wantedOrder: this.queueOf(assetId).wanted, tasks, settings });
@@ -150,10 +150,7 @@ export class Tasks {
     this.queue(assetId, reply);
   }
 
-  private reportQueue(assetId: string, gatewayId: GatewayId, body: unknown, reply: Reply) {
-    const owner = this.assets.gatewayFor(assetId);
-    if (!owner) return reply(404, {});
-    if (owner !== gatewayId) return reply(403, {});
+  private reportQueue(assetId: string, body: unknown, reply: Reply) {
     const reported = this.readOrder(assetId, body, reply);
     if (!reported) return;
     const queued = reported.flatMap((id): Task[] => {
@@ -162,7 +159,7 @@ export class Tasks {
       return next && next !== task ? [next] : [];
     });
     this.commit(assetId, queued, { reported });
-    this.queue(assetId, reply);
+    reply(200, this.queueView(assetId));
   }
 
   private create(body: unknown, reply: Reply) {
@@ -194,16 +191,14 @@ export class Tasks {
     reply(202, {});
   }
 
-  private report(id: string, gatewayId: GatewayId, body: unknown, reply: Reply) {
-    const task = this.tasks.get(id);
-    if (!task) return reply(404, {});
-    if (this.assets.gatewayFor(task.assetId) !== gatewayId) return reply(403, {});
-    const progress = readProgress(id, body);
+  private report(task: Task, body: unknown, reply: Reply) {
+    const { assetId } = task;
+    const progress = readProgress(task.taskId, body);
     if (!progress) return reply(400, {});
     const next = transitionTask(task, { kind: 'progressReported', progress });
     if (!next) return reply(409, { error: 'Invalid Task transition' });
     if (next !== task) {
-      this.commit(task.assetId, [next], { wanted: this.queueOf(task.assetId).wanted.filter(item => item !== id) });
+      this.commit(assetId, [next], { wanted: this.queueOf(assetId).wanted.filter(item => item !== task.taskId) });
     }
     reply(200, listing(next).task);
   }
@@ -215,13 +210,10 @@ export class Tasks {
       handle: ({ reply }, [, asset]) => this.queue(asset, reply) },
     { method: 'PUT', path: /^\/assets\/([^/]+)\/queue$/,
       handle: ({ withJson, reply }, [, asset]) => withJson(body => this.setWantedOrder(asset, body, reply)) },
-    { gatewayWrite: 'queued', method: 'POST', path: /^\/assets\/([^/]+)\/queue\/reports$/,
-      handle: ({ withJson, reply, requireGateway }, [, asset]) => {
-        const gatewayId = requireGateway();
-        return withJson(body => this.reportQueue(asset, gatewayId, body, reply));
-      } },
+    { method: 'POST', path: /^\/assets\/([^/]+)\/queue\/reports$/,
+      gateway: { kind: 'queued', target: 'asset', handle: ({ reply }, { asset }, body) => this.reportQueue(asset.assetId, body, reply) } },
     { method: 'GET', path: /^\/assets\/([^/]+)\/state$/,
-      handle: ({ requireGateway, reply }, [, asset]) => this.gatewayState(asset, requireGateway(), reply) },
+      gateway: { kind: 'read', handle: ({ reply }, { asset }) => this.gatewayState(asset.assetId, reply) } },
     { method: 'GET', path: /^\/assets\/([^/]+)\/tasks$/,
       handle: ({ reply }, [, asset]) => this.listForAsset(asset, reply) },
     { method: 'POST', path: /^\/tasks$/,
@@ -229,10 +221,7 @@ export class Tasks {
     { method: 'POST', path: /^\/tasks\/([^/]+)\/cancel$/,
       handle: ({ req, withJson, reply }, [, id]) => req.headers['transfer-encoding'] || Number(req.headers['content-length'])
         ? withJson(body => this.cancel(id, body, reply)) : this.cancel(id, {}, reply) },
-    { gatewayWrite: 'queued', method: 'POST', path: /^\/tasks\/([^/]+)\/reports$/,
-      handle: ({ requireGateway, reply, withJson }, [, id]) => {
-        const gatewayId = requireGateway();
-        return withJson(body => this.report(id, gatewayId, body, reply));
-      } }
+    { method: 'POST', path: /^\/tasks\/([^/]+)\/reports$/,
+      gateway: { kind: 'queued', target: 'task', handle: ({ reply }, _asset, task, body) => this.report(task, body, reply) } }
   ];
 }

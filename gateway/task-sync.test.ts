@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { EventEmitter, on, once } from 'node:events';
 import test, { type TestContext } from 'node:test';
 import { WebSocket, WebSocketServer } from 'ws';
-import { protocolVersion } from '@atlas/protocol';
 import { parseJson, startTestCore } from '../core/server/testing/harness.ts';
 import { isRecord } from '../shared/record.ts';
+import { createCoreClient } from './core-client.ts';
 import { taskSync, type AssetState } from './task-sync.ts';
 
 type TestCore = Awaited<ReturnType<typeof startTestCore>>;
@@ -43,10 +43,6 @@ async function startPictureProxy(t: TestContext, core: TestCore, rewrite: (frame
   };
 }
 
-function gatewayHeaders(core: TestCore, gateway: TestGateway) {
-  return { authorization: 'Bearer ' + core.apiKey, 'atlas-gateway-id': gateway.gatewayId, 'atlas-protocol-version': protocolVersion };
-}
-
 async function registerRover(gateway: TestGateway) {
   const description = { type: 'rover', commands: ['move-to'], reports: ['setting'], settings: ['pause'] };
   const { status, body } = await gateway.register({ description, availableCommands: description.commands });
@@ -68,7 +64,8 @@ test('Task sync reconnects when a Picture change arrives before the snapshot', {
 
   const contacts: boolean[] = [];
   const delivered = Promise.withResolvers<AssetState>();
-  const stream = taskSync(proxy.url, () => gatewayHeaders(core, gateway), online => contacts.push(online), async () => {});
+  const client = createCoreClient(proxy.url, core.apiKey);
+  const stream = taskSync(client.openPicture, () => gateway.gatewayId, online => contacts.push(online), async () => {});
   t.after(() => stream.close());
   stream.subscribe(assetId, delivered.resolve, t.signal);
 
@@ -125,7 +122,8 @@ test('unreadable Picture data holds only the affected Asset’s orders and setti
   const affectedStates: AssetState[] = [];
   const healthyStates: AssetState[] = [];
   const diagnostics: string[] = [];
-  const stream = taskSync(proxy.url, () => gatewayHeaders(core, gateway), online => {
+  const client = createCoreClient(proxy.url, core.apiKey);
+  const stream = taskSync(client.openPicture, () => gateway.gatewayId, online => {
     if (!online) disconnected.abort(new Error('Picture stream disconnected during Task synchronization'));
   }, async () => {}, message => diagnostics.push(message));
   t.after(() => stream.close());
