@@ -432,6 +432,7 @@ hold the durable results; this log points to them.
 | D422 | 2026-12-07 | What does a gateway do when its key is revoked? | (Owner) Writes a loud error to its Diagnostic log and keeps retrying slowly. It does not exit; its Assets keep their link and queued writes (D409). Other close reasons keep today's reconnect | #183 |
 | D423 | 2026-12-07 | What does the Simulator do on a close reason? | (Owner) Fails the run at once on key revoked, signed out, fell behind or try again shortly, with the code and text in the failure. Core stopping is allowed only during run teardown. A Scenario testing revocation on purpose can mark that close as expected | #183, D378 |
 | D424 | 2026-12-07 | How does #183 ship? | (Owner) Two PRs in order: (1) Core close codes on both streams plus the Command Interface behavior (D420, D421); (2) gateway and Simulator reactions (D422, D423) | #183 |
+| D425 | 2026-12-07 | What text does Core send when a browser session signs out? | (Owner) `Signed out`, from the shared admission module | #183 |
 
 ## Open questions
 
