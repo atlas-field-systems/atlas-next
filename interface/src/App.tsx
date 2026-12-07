@@ -5,6 +5,7 @@ import { aircraftStatusText, type AircraftStatus } from './aircraft';
 import { type ObservationType, assetName, feedKey, pictureRecordLabels, usePicture,
   type DisplayAsset, type DisplayedUnreadableRecord } from './picture';
 import { observationMarkerPosition } from '../../shared/observation-area/marker-position.ts';
+import { otherReports } from '../../shared/picture-replica.ts';
 
 import { useTaskQueue, type TaskControls } from './task-queue';
 import { GeoPanel } from './GeoPanel';
@@ -56,7 +57,7 @@ function AssetDetails({
   heightUnavailable: boolean;
   unreadable?: string;
 }) {
-  const { position, battery, camera, settings, ...otherReports } = asset.reports;
+  const { position, battery, camera, settings } = asset.reports;
   const link = contact(asset);
   return (
     <section className="asset-details">
@@ -86,7 +87,7 @@ function AssetDetails({
         {!asset.description && settings?.pause !== undefined && <>
           <dt>Pause</dt><dd>{settings.pause ? 'Paused' : 'Ready'}</dd>
         </>}
-        {Object.entries(otherReports).map(([kind, value]) => (
+        {otherReports(asset.reports).map(([kind, value]) => (
           <Fragment key={kind}>
             <dt className="raw-report">{kind}</dt>
             <dd className="raw-report">{JSON.stringify(value)}</dd>

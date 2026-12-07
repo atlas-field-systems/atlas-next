@@ -20,6 +20,14 @@ export type GeoGeometry = {
   name?: string;
 };
 
+// The report kinds this client reads. Core may send others in the same object; read them with otherReports.
+type AssetReports = {
+  position?: AssetPosition;
+  battery?: { percent: number };
+  camera?: CameraReport;
+  settings?: Record<string, boolean>;
+};
+
 type PictureRecord = {
   gateways: { gatewayId: string; inContact: boolean };
   assets: {
@@ -27,12 +35,7 @@ type PictureRecord = {
     gatewayId: string;
     description: AssetDescription & { type: 'quadcopter' | 'fixed-wing' | 'rover' | 'sensor' };
     availableCommands: string[];
-    reports: Record<string, unknown> & {
-      position?: AssetPosition;
-      battery?: { percent: number };
-      camera?: CameraReport;
-      settings?: Record<string, boolean>;
-    };
+    reports: AssetReports;
     inContact: boolean | null;
     requestedSettings: AssetSettingRequest[];
   };
@@ -127,6 +130,14 @@ const fields = {
   }
 } satisfies { [Collection in PictureCollection]:
   Record<Exclude<keyof PictureRecord[Collection], Collection extends 'observations' ? 'assetId' | 'pluginId' : never>, Field> };
+
+const knownReports = new Set(Object.keys(fields.assets.reports.fields));
+
+// Report kinds the client has no display for, with their values as sent (D394).
+export function otherReports(reports: AssetReports): [string, unknown][] {
+  const entries: [string, unknown][] = Object.entries(reports);
+  return entries.filter(([kind]) => !knownReports.has(kind));
+}
 
 export type UnreadablePictureRecord = {
   [Collection in PictureCollection]: {
