@@ -360,7 +360,9 @@ export async function startCoreLink({ coreUrl, apiKey, path, assets, retryRegist
         body = report;
       } else if (frameKind === 'report') {
         const { kind, payload } = record;
-        return typeof kind === 'string' ? reportAsset(identity, kind, payload) : ['Unsupported report kind'];
+        // Observations use their own Fieldlink frame (D122).
+        if (typeof kind !== 'string' || kind === 'observation') return ['Unsupported report kind'];
+        return reportAsset(identity, kind, payload);
       } else return ['Unknown frame kind'];
       return enqueue(async (run, key) => {
         // Recovery can replace the binding while the write waits in the outbox.

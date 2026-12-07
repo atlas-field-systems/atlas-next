@@ -7,6 +7,14 @@ test('publishes the report kinds an Asset can declare', () => {
     new Set(['position', 'battery', 'setting', 'observation', 'camera']));
 });
 
+test('validates the payload for every declarable Asset report kind', () => {
+  const description = { type: 'rover', reports: [...reportKinds], commands: [], settings: ['pause'] };
+  for (const kind of reportKinds) {
+    const result = validateAssetReport(description, kind, null);
+    assert.ok('reasons' in result && result.reasons.length > 0, `Missing payload validation for ${kind}`);
+  }
+});
+
 test('accepts only declared Asset report kinds, even when a report payload is valid', () => {
   const description = { type: 'rover', reports: ['battery'], commands: [], settings: [] };
   const payload = { percent: 50 };
@@ -16,7 +24,7 @@ test('accepts only declared Asset report kinds, even when a report payload is va
   assert.deepEqual(validateAssetReport(description, 'observation', {}), { error: 'Unsupported report kind' });
   assert.deepEqual(validateAssetReport(description, 'unknown', {}), { error: 'Unsupported report kind' });
   assert.deepEqual(validateAssetReport(description, 'battery', { percent: 101 }),
-    { reasons: validate('battery', { percent: 101 }) });
+    { reasons: ['/percent must be <= 100'] });
 });
 
 test('accepts contact and Command availability reports without declaring them', () => {
@@ -31,8 +39,11 @@ test('accepts contact and Command availability reports without declaring them', 
 
   for (const kind of ['contact', 'commandAvailability'] as const) {
     assert.ok(validate('assetDescription', { ...description, reports: [kind] }).length);
-    assert.deepEqual(validateAssetReport(description, kind, {}), { reasons: validate(kind, {}) });
   }
+  assert.deepEqual(validateAssetReport(description, 'contact', {}),
+    { reasons: ["must have required property 'inContact'"] });
+  assert.deepEqual(validateAssetReport(description, 'commandAvailability', {}),
+    { reasons: ["must have required property 'availableCommands'"] });
 });
 
 test('pause requires both the pause setting and the setting report', () => {

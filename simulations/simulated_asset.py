@@ -133,6 +133,9 @@ class SimulatedAsset:
     async def report(self, kind: str, value: object):
         await self.send("report", {"kind": kind, "payload": value})
 
+    def declares_report(self, kind: str) -> bool:
+        return kind in self.greeting["description"]["reports"]
+
     async def upload(self, name: str, data: bytes) -> str:
         ref = str(uuid4())
         stored = asyncio.get_running_loop().create_future()
@@ -312,7 +315,7 @@ class SimulatedAsset:
         )
 
     async def report_position(self):
-        if "position" not in self.greeting["description"]["reports"]:
+        if not self.declares_report("position"):
             return
         latitude, longitude, altitude = self.position
         await self.report(
@@ -332,7 +335,7 @@ class SimulatedAsset:
                 self.paused = pause["value"]
                 if self.paused:
                     await self.report_position()
-            if "setting" in self.greeting["description"]["reports"]:
+            if self.declares_report("setting"):
                 await self.report("setting", {"name": "pause", "value": self.paused})
         self.commands = {}
         for item in state["tasks"]:
@@ -464,10 +467,7 @@ class SimulatedAsset:
                         self.orbit_elapsed = 0.0
                     self.movement = None
                     self.arrived.set()
-            if (
-                now - last_battery >= 0.25
-                and "battery" in self.greeting["description"]["reports"]
-            ):
+            if now - last_battery >= 0.25 and self.declares_report("battery"):
                 await self.report("battery", {"percent": self.battery_percent()})
                 last_battery = now
             last = now

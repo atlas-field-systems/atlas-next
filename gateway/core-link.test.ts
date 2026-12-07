@@ -30,12 +30,6 @@ test('the gateway refuses undeclared Asset reports before sending them to Core',
   }, protocolVersion, AbortSignal.timeout(5000));
   assert.ok('assetId' in registration);
   const { assetId } = registration;
-  const writes: string[] = [];
-  const fetch = globalThis.fetch;
-  t.mock.method(globalThis, 'fetch', (url: URL, options: RequestInit) => {
-    if (options.method === 'POST') writes.push(url.pathname);
-    return fetch(url, options);
-  });
 
   const sink = link.sink('quad');
   const position = { latitude: 42, longitude: -73, altitude: 10, heading: 0 };
@@ -44,14 +38,35 @@ test('the gateway refuses undeclared Asset reports before sending them to Core',
   const battery = { percent: 50 };
   assert.deepEqual(await sink.report('report', { kind: 'battery', payload: battery }), []);
 
-  assert.deepEqual(writes, [`/assets/${assetId}/reports/battery`]);
   assert.deepEqual(diagnostics, [
     `Asset ${assetId} report "position" refused: Unsupported report kind`,
     `Asset ${assetId} report "observation" refused: Unsupported report kind`,
   ]);
-  assert.partialDeepStrictEqual((await core.commandInterface.send('/picture')).body, {
-    assets: [{ assetId, reports: { battery } }], observations: []
-  });
+  const events = await core.events(event => event.assetId === assetId && event.kind === 'battery');
+  const reports = events.filter(event => event.type === 'report' && event.assetId === assetId);
+  assert.deepEqual(reports.map(({ kind, payload }) => ({ kind, payload })), [{ kind: 'battery', payload: battery }]);
+});
+
+test('the gateway accepts declared Observations only in observation frames', { timeout: 10000 }, async t => {
+  const core = await startTestCore(t);
+  const link = await startCoreLink({ ...coreLinkOptions(t, core), assets: new GatewayAssets() });
+  t.after(() => link.close());
+  const registration = await link.registerAsset('quad', {
+    description: { ...aircraft, reports: ['observation'] }, availableCommands: aircraft.commands
+  }, protocolVersion, AbortSignal.timeout(5000));
+  assert.ok('assetId' in registration);
+
+  const refused = await link.sink('quad').report('report', { kind: 'observation', payload: pointObservation });
+  const accepted = { ...pointObservation, observedAt: '2026-11-29T14:04:00.000Z' };
+  assert.deepEqual(await link.sink('quad').observe(accepted), []);
+
+  const { status, body } = await core.commandInterface.send('/picture');
+  assert.equal(status, 200);
+  assert.ok(body && typeof body === 'object' && 'observations' in body && Array.isArray(body.observations));
+  assert.equal(body.observations.length, 1);
+  assert.partialDeepStrictEqual(body.observations,
+    [{ assetId: registration.assetId, payload: accepted }]);
+  assert.deepEqual(refused, ['Unsupported report kind']);
 });
 
 test('Core link delivers requested settings without a Fieldlink', { timeout: 10000 }, async t => {

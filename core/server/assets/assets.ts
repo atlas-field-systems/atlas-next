@@ -105,11 +105,12 @@ export class Assets {
     if (!entry) return reply(404, {});
     const report = validateAssetReport(entry.asset.description, 'setting', body);
     if ('reasons' in report) return reply(400, report);
-    if (!('kind' in report) || report.kind !== 'setting') {
-      // Setting requests explain malformed values even if the Asset cannot report the setting.
+    if ('error' in report && report.error === 'Unsupported report kind') {
+      // Protocol checks the report declaration before it checks the payload.
       const reasons = validate('setting', body);
-      return reply(400, reasons.length ? { reasons } : { error: 'Unsupported Asset setting' });
+      if (reasons.length) return reply(400, { reasons });
     }
+    if (!('kind' in report) || report.kind !== 'setting') return reply(400, { error: 'Unsupported Asset setting' });
     this.append({ type: 'settingRequested', assetId, payload: report.payload });
     entry.requestedPause = report.payload;
     reply(202, {});
