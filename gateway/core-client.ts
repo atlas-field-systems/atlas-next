@@ -25,7 +25,7 @@ async function coreFetch(url: URL, options: RequestInit) {
   let parsed: Promise<unknown> | undefined;
   const readBody = () => (parsed ??= response.json());
   if (response.status === 404 && new Headers(options.headers).has('atlas-gateway-id')) {
-    const body = await readBody().catch(error => {
+    const body: unknown = await readBody().catch(error => {
       if (isCoreUnavailable(error)) throw error;
     });
     if (isUnknownGateway(body)) throw new UnknownGateway('Unknown gateway');
