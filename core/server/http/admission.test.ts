@@ -139,6 +139,20 @@ test('an Event ticket opens only one WebSocket and sign-out closes its stream', 
     { type: 'gatewayRegistration', gatewayId: gateway.gatewayId });
 });
 
+test('a WebSocket on another path is admitted first, then refused, and leaves the Event ticket unused', async t => {
+  const core = await startTestCore(t);
+  const ticket = await issueTicket(await adminClient(core));
+  const refused = { status: 401, body: { error: 'Valid API key required' } };
+  assert.deepEqual(await core.client('bad-key').send('/nope'), refused);
+  assert.deepEqual(await upgradeRejection(core, { authorization: 'Bearer bad-key' }, '/nope'), refused);
+  assert.deepEqual(await upgradeRejection(core, {}, '/nope?ticket=' + ticket), refused);
+  assert.deepEqual(await upgradeRejection(core, { authorization: 'Bearer ' + core.apiKey }, '/nope'),
+    { status: 404, body: { error: 'Not Found' } });
+  const socket = new WebSocket(new URL('/events?ticket=' + ticket, core.url), { ca: core.cert });
+  t.after(() => socket.terminate());
+  await once(socket, 'open');
+});
+
 test('an unreadable Event ticket session returns a logged 503', async t => {
   const core = await startTestCore(t);
   const browser = await adminClient(core);

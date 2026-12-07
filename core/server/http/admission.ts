@@ -5,7 +5,7 @@ import type { GatewayContact, GatewayId } from '../assets/contact.ts';
 import { createEventTickets } from '../events/event-tickets.ts';
 import { versionMismatch } from './version.ts';
 
-interface Rejection {
+export interface Rejection {
   status: number;
   body: { error: string };
 }
@@ -19,17 +19,14 @@ export class AdmissionError extends Error {
   }
 }
 
-interface StreamRequest {
-  ticket: string | null;
-  // Preserve upgrade rejection order and validate the stream before recording contact.
-  checkPath: () => Rejection | undefined;
-  checkStream: () => Rejection | undefined;
-}
+// 'unknown' means Core could not read API keys or sessions to tell.
+export type AdmissionStatus = 'active' | 'revoked' | 'unknown';
 
 export interface AdmittedCaller {
   apiKeyId: string;
   gatewayId: GatewayId | undefined;
-  recheck: () => boolean | undefined;
+  recheck: () => AdmissionStatus;
+  // Each door records contact once its own checks pass. Throws AdmissionError on a store fault.
   recordContact: () => void;
   requireKey: () => void;
 }
@@ -65,34 +62,29 @@ export function createAdmission({ keys, accounts, contact, open, diagnostic }: {
     }
   }
 
-  function admit(headers: IncomingHttpHeaders, stream?: StreamRequest): AdmissionResult {
+  // Only the live-event WebSocket passes an Event ticket (D381).
+  function admit(headers: IncomingHttpHeaders, token: string | null = null): AdmissionResult {
     try {
-      const token = stream?.ticket ?? null;
       const ticket = token === null ? undefined : tickets.consume(token);
       if (token !== null && (!ticket || !keyActive(ticket.apiKeyId))) return rejected(invalidKey);
       const apiKeyId = ticket?.apiKeyId ?? check('read API keys', () => open ? openKeyId : keys.authenticate(headers.authorization));
       if (!apiKeyId) return rejected(invalidKey);
       const mismatch = versionMismatch('Program', headers['atlas-protocol-version'] ?? ticket?.version);
       if (mismatch) return rejected({ status: 409, body: mismatch });
-      const invalidPath = stream?.checkPath();
-      if (invalidPath) return rejected(invalidPath);
       const header = headers['atlas-gateway-id'];
       const gatewayId = check('read gateway records', () => contact.identify(header));
       if (header !== undefined && !gatewayId) return rejected({ status: 404, body: { error: 'Unknown gateway' } });
-      const invalidStream = stream?.checkStream();
-      if (invalidStream) return rejected(invalidStream);
       const recordContact = () => {
         if (gatewayId) check('record gateway contact', () => contact.heard(gatewayId));
       };
-      recordContact();
       return { kind: 'admitted', caller: {
         apiKeyId, gatewayId, recordContact,
         recheck() {
           try {
-            return keyActive(apiKeyId) && (!ticket || ticket.sessionActive());
+            return keyActive(apiKeyId) && (!ticket || ticket.sessionActive()) ? 'active' : 'revoked';
           } catch (error) {
             if (!(error instanceof AdmissionError)) throw error;
-            return undefined;
+            return 'unknown';
           }
         },
         requireKey() {
