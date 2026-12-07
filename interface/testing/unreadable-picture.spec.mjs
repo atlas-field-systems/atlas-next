@@ -215,6 +215,25 @@ test('the picture stays grey until a fresh snapshot arrives after a disconnect',
   assert.equal(await panel.evaluate(element => getComputedStyle(element).filter), 'none');
 });
 
+test('Asset details show new report kinds received in the Picture stream', async t => {
+  const { page, picture, changeAssets } = await openPicture(t);
+  const rover = picture.assets.find(asset => asset.description.type === 'rover');
+  await page.getByRole('button', { name: 'Inspect Rover ' + rover.assetId }).click();
+  const details = page.locator('.asset-details');
+
+  // Model the Picture Core would send after Protocol gains a temperature report.
+  changeAssets({ ...rover, reports: { ...rover.reports, temperature: { celsius: 12.5, calibrated: false } } });
+  await details.getByText('temperature', { exact: true }).waitFor({ timeout: 3000 });
+  await details.getByText('{"celsius":12.5,"calibrated":false}', { exact: true }).waitFor();
+
+  changeAssets({ ...rover, reports: { ...rover.reports, temperature: { celsius: 0, calibrated: true } } });
+  await details.getByText('{"celsius":0,"calibrated":true}', { exact: true }).waitFor();
+  assert.equal(await details.getByText('temperature', { exact: true }).count(), 1);
+
+  changeAssets(rover);
+  await details.getByText('temperature', { exact: true }).waitFor({ state: 'detached' });
+});
+
 test('an unreadable battery keeps its last value while the Asset moves live', async t => {
   const { page, picture, changeAssets } = await openPicture(t);
   const rover = picture.assets.find(asset => asset.description.type === 'rover');
