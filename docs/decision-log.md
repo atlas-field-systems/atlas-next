@@ -434,6 +434,15 @@ hold the durable results; this log points to them.
 | D424 | 2026-12-07 | How does #183 ship? | (Owner) Two PRs in order: (1) Core close codes on both streams plus the Command Interface behavior (D420, D421); (2) gateway and Simulator reactions (D422, D423) | #183 |
 | D425 | 2026-12-07 | What text does Core send when a browser session signs out? | (Owner) `Signed out`, from the shared admission module | #183 |
 | D426 | 2026-12-09 | How far do reviews go before a change is done? | (Owner) At most two review rounds per change. Fix only findings that can happen in a real field operation | `AGENTS.md` |
+| D427 | 2026-12-09 | Does splitting `AssetMap` change what an Operator sees or does? | (Owner) No. A pure refactor; the existing browser specs are the proof. Behavior fixes get their own issues | #172 |
+| D428 | 2026-12-09 | How is `AssetMap` split? | (Owner) Plain TypeScript modules, each `attach(viewport, callbacks)` returning `update(rows)` and `destroy()`, on its own Ridgeline feature group: Assets, Observations (markers; `ObservationShapes` stays), Geo features (editor and Draw menu), operating area (outline and placement), Waypoints (Move To menu joins the waypoint module). The `AssetMap` shell keeps the viewport, basemap, terrain, controls, camera handle, aircraft status, unreadable-item markers, and routes selection, context menus and double-clicks to the module that owns the feature's group | #172 |
+| D429 | 2026-12-09 | Which group holds Geo features? | (Owner) The default group, because Ridgeline drawing creates features there. No Ridgeline change for now | #172 |
+| D430 | 2026-12-09 | Does the split adopt Ridgeline v0.2.0's viewport features? | (Owner) Yes. `doubleclick` with `featureDoubleClickZoom` replaces the canvas listener, `visiblechange` replaces the per-frame visible query, and the operating-area outline becomes a non-interactive group feature | #172 |
+| D431 | 2026-12-09 | Which context menus use Ridgeline's `{ items }`? | (Owner) The Draw menu now. Move To keeps its own element until Ridgeline lets item menus dispose its destination pin | #172, the-Drunken-coder/Ridgeline#172 |
+| D432 | 2026-12-09 | What are the split modules called? | (Owner) Map groups, after Ridgeline's feature groups. A code name only, with no glossary entry, because "layer" is taken by the operational, edge and world layers. `WaypointLayer` is renamed to match | #172 |
+| D433 | 2026-12-09 | Does the split add per-module tests? | (Owner) No. Browser specs stay the proof (`CODING_STANDARDS.md`) | #172 |
+| D434 | 2026-12-09 | How does the split ship? | (Owner) Five sub-issues of #172, landing one at a time in this order: shell and Assets group, Observations, operating area, Geo features, Waypoints | #172 |
+| D435 | 2026-12-09 | When is #172 done? | (Owner) `AssetMap.tsx` has no `max-lines` waivers, no feature carries a `kind` property, no prop-copying refs remain, the canvas `dblclick` listener and per-frame visible query are gone, and browser specs pass unchanged | #172 |
 
 ## Open questions
 
