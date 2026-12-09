@@ -20,6 +20,7 @@ Commit as `the-Drunken-coder` with `183743141+the-Drunken-coder@users.noreply.gi
 
 ## Reviews and merges
 
+- Run at most two review rounds per change. Fix only findings that can happen in a real field operation.
 - Apply `CODING_STANDARDS.md`. Review working changes against `HEAD`, including relevant untracked files. Review PRs from the target branch merge base. Ask if scope is unclear.
 - Give reviewers relevant owner decisions since the issue was written. Collect every assigned reviewer's final report before summarizing.
 - Before reviewing broad file moves, check open PRs for overlap and agree on landing order where needed.

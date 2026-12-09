@@ -433,6 +433,7 @@ hold the durable results; this log points to them.
 | D423 | 2026-12-07 | What does the Simulator do on a close reason? | (Owner) Fails the run at once on key revoked, signed out, fell behind or try again shortly, with the code and text in the failure. Core stopping is allowed only during run teardown. A Scenario testing revocation on purpose can mark that close as expected | #183, D378 |
 | D424 | 2026-12-07 | How does #183 ship? | (Owner) Two PRs in order: (1) Core close codes on both streams plus the Command Interface behavior (D420, D421); (2) gateway and Simulator reactions (D422, D423) | #183 |
 | D425 | 2026-12-07 | What text does Core send when a browser session signs out? | (Owner) `Signed out`, from the shared admission module | #183 |
+| D426 | 2026-12-09 | How far do reviews go before a change is done? | (Owner) At most two review rounds per change. Fix only findings that can happen in a real field operation | `AGENTS.md` |
 
 ## Open questions
 
