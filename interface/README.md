@@ -26,7 +26,7 @@ For a separate static host, run `npm run build -w interface` and publish `interf
 
 ## Map dependency
 
-The tarball in `vendor/` includes `ridgeline-elevation-fetch.patch` so Ridgeline's terrain sampler can use Core authentication. To rebuild it, apply the patch at the pinned commit, then run `pnpm install --frozen-lockfile`, `pnpm build`, and `npm pack`. [Ridgeline commit 54e9a08](https://github.com/the-Drunken-coder/Ridgeline/tree/54e9a08ea811433f58a0ac42cfe3c069d1bfed9e)
+The tarball in `vendor/` includes `ridgeline-elevation-fetch.patch` so Ridgeline's terrain sampler can use Core authentication. To rebuild it, apply the patch at the pinned release, then run `pnpm install --frozen-lockfile`, `pnpm build`, and `npm pack`. [Ridgeline v0.2.0 (d9733f6)](https://github.com/the-Drunken-coder/Ridgeline/tree/d9733f6d95bb76ee158bf49afd68cbc8deca0442). Ridgeline now publishes as `ridgeline-map`; Atlas keeps importing it as `@ridgeline/map` through the dependency name in `package.json`.
 
 In the simulator demo, the symbol preview on `/map?symbols` renders the 20 curated entries from [SIDC Kit’s catalog at ea04c9b](https://github.com/the-Drunken-coder/sidc-kit/tree/ea04c9b96b0d5ba66e5f46bd87b6d23f86260c6c/src/data/catalog) using the installed renderer. Sample locations are for visual comparison.
 

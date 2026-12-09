@@ -10,7 +10,7 @@
   },
   "dependencies": {
     "@maplibre/maplibre-gl-style-spec": "26.4.4",
-    "@ridgeline/map": "file:vendor/ridgeline-map-0.1.0-54e9a08-elevation-fetch.tgz",
+    "@ridgeline/map": "file:vendor/ridgeline-map-0.2.0-d9733f6-elevation-fetch.tgz",
     "geotiff": "3.0.5",
     "maplibre-gl": "6.11.0",
     "react": "^19.3.1",
