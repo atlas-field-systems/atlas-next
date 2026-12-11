@@ -443,6 +443,8 @@ hold the durable results; this log points to them.
 | D433 | 2026-12-09 | Does the split add per-module tests? | (Owner) No. Browser specs stay the proof (`CODING_STANDARDS.md`) | #172 |
 | D434 | 2026-12-09 | How does the split ship? | (Owner) Five sub-issues of #172, landing one at a time in this order: shell and Assets group, Observations, operating area, Geo features, Waypoints | #172 |
 | D435 | 2026-12-09 | When is #172 done? | (Owner) `AssetMap.tsx` has no `max-lines` waivers, no feature carries a `kind` property, no prop-copying refs remain, the canvas `dblclick` listener and per-frame visible query are gone, and browser specs pass unchanged | #172 |
+| D436 | 2026-12-11 | Which decisions can agents make? | (Owner) Agents choose internal boundaries, API shapes and compatible Protocol changes within agreed behavior. Escalate material product changes, changes in authority or data ownership, compatibility breaks and hard-to-reverse commitments | `AGENTS.md` |
+| D437 | 2026-12-11 | When should review continue? | (Owner) Review again for new risk or unresolved material findings. Supersedes D426 | `AGENTS.md` |
 
 ## Open questions
 
