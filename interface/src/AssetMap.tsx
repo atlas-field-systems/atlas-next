@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { forwardRef, useEffect, useLayoutEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { attachInteractions, attachMapControls, createViewport } from '@ridgeline/map';
 import type { CoordinateFormat, Entity, MapFeature, Viewport } from '@ridgeline/map';
 import { useTerrainAltitudes } from './geoid';
@@ -6,7 +6,7 @@ import { attachEntities } from '@ridgeline/map/entities';
 import { LngLat, LngLatBounds, Marker, setWorkerUrl } from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { assetName, type Asset } from './picture';
-import { assetSymbolKey, registerAssetSymbols, type SelectionState } from './asset-symbols';
+import { assetSymbolKey, loadAssetSymbols, type SelectionState } from './asset-symbols';
 import { aircraftEntity, aircraftStatusText, isAircraft, useAircraftStatus, type AircraftStatus } from './aircraft';
 import { CoordinateEntry } from './CoordinateEntry';
 import { basemapFor, darkBasemap, type BasemapPreference } from './basemap';
@@ -64,16 +64,16 @@ export interface AssetMapHandle {
 
 type AssetFeatureProperties = {
   name?: string;
-  inContact?: boolean | null;
   attention?: boolean;
+  outOfContact?: boolean;
   icon?: string;
   kind?: 'asset' | 'geo' | 'observation';
   observationKey?: string;
   unreadable?: string;
 };
 
-function mapFeatureName({ name, unreadable }: AssetFeatureProperties) {
-  return [name, unreadable].filter(Boolean).join(' · ');
+function mapFeatureName({ name, unreadable, outOfContact, attention }: AssetFeatureProperties) {
+  return [name, unreadable, outOfContact && 'Out of contact', attention && 'Needs attention'].filter(Boolean).join(' · ');
 }
 
 const outlineId = 'atlas-operating-area';
@@ -94,28 +94,40 @@ function featureFor(
 ): MapFeature<AssetFeatureProperties> | undefined {
   const position = asset.reports.position;
   if (!position) return;
-  const name = assetName(asset);
-  const inContact = asset.inContact;
+  const outOfContact = asset.inContact === false;
   return {
     type: 'Feature',
     id: asset.assetId,
     geometry: { type: 'Point', coordinates: [position.longitude, position.latitude] },
     ...(entity && { entity }),
     properties: {
-      name,
-      inContact,
-      icon: assetSymbolKey(asset.description.type, { stale: inContact === false, attention, state }),
+      name: assetName(asset),
+      outOfContact,
+      icon: assetSymbolKey(asset.description.type, { stale: outOfContact, attention, state }),
       attention,
       kind: 'asset'
     }
   };
 }
 
+function frameAssets(viewport: Viewport<AssetFeatureProperties>, assets: readonly Asset[]) {
+  const bounds = new LngLatBounds();
+  for (const asset of assets) {
+    const point = asset.reports.position;
+    if (point) bounds.extend([point.longitude, point.latitude]);
+  }
+  if (bounds.getWest() === bounds.getEast() && bounds.getNorth() === bounds.getSouth()) {
+    viewport.setCamera({ center: bounds.getCenter().toArray(), zoom: 14 });
+  } else {
+    viewport.fitBounds(bounds, { padding: 96 });
+  }
+}
+
 /**
  * Map-only Asset surface. Selection and the details panel stay application
  * owned, while Ridgeline owns map interaction and its overlap picker.
  */
-export const AssetMap = forwardRef<AssetMapHandle, AssetMapProps>(/* max-lines: 439 */ function AssetMap(
+export const AssetMap = forwardRef<AssetMapHandle, AssetMapProps>(/* max-lines: 431 */ function AssetMap(
   {
     assets,
     observations,
@@ -151,6 +163,7 @@ export const AssetMap = forwardRef<AssetMapHandle, AssetMapProps>(/* max-lines: 
   },
   ref
 ) {
+  const [upsertAssets, setUpsertAssets] = useState<(features: MapFeature<AssetFeatureProperties>[]) => void>();
   const [hoveredId, setHoveredId] = useState<string | undefined>();
   const hostRef = useRef<HTMLDivElement>(null);
   const viewportRef = useRef<Viewport<AssetFeatureProperties> | null>(null);
@@ -238,10 +251,10 @@ export const AssetMap = forwardRef<AssetMapHandle, AssetMapProps>(/* max-lines: 
         ...(feature.properties.kind === 'observation' && { color: '#8bdccf' }),
         label: feature.properties.kind !== 'asset'
           ? mapFeatureName(feature.properties)
-          : labelsRef.current ? `${feature.properties.inContact === false || feature.properties.attention ? '⚠ ' : ''}${feature.properties.name ?? ''}` : '',
+          : labelsRef.current ? `${feature.properties.attention ? '⚠ ' : ''}${feature.properties.name ?? ''}` : '',
         labelStyle: {
           size: 11,
-          color: feature.properties.unreadable || feature.properties.inContact === false ? '#e5b76a'
+          color: feature.properties.unreadable ? '#e5b76a'
             : feature.properties.kind === 'observation' ? '#ddede7' : '#f5f2e9',
           haloColor: '#151918',
           haloWidth: 3,
@@ -387,9 +400,9 @@ export const AssetMap = forwardRef<AssetMapHandle, AssetMapProps>(/* max-lines: 
         }).catch(console.error);
       }
     }
-    registerAssetSymbols(viewport, () => viewportRef.current === viewport)
-      .then(() => {
-        if (viewportRef.current === viewport) reportVisible();
+    loadAssetSymbols(viewport)
+      .then(update => {
+        if (viewportRef.current === viewport) setUpsertAssets(() => update);
       })
       .catch(console.error);
     return () => {
@@ -475,9 +488,9 @@ export const AssetMap = forwardRef<AssetMapHandle, AssetMapProps>(/* max-lines: 
     geoEditorRef.current?.sync(geoFeatures, unreadableGeoFeatures);
   }, [geoFeatures, unreadableGeoFeatures, map]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const viewport = viewportRef.current;
-    if (!viewport) return;
+    if (!viewport || !upsertAssets) return;
     const positioned = assets
       .map((asset) =>
         featureFor(
@@ -490,24 +503,15 @@ export const AssetMap = forwardRef<AssetMapHandle, AssetMapProps>(/* max-lines: 
         )
       )
       .filter((feature) => feature !== undefined);
-    viewport.upsert(positioned);
+    upsertAssets(positioned);
     const validIds = new Set(positioned.map(feature => feature.id));
     const existing = viewport.getFeatures().filter(feature => feature.properties.kind === 'asset').map(feature => feature.id);
     viewport.remove(existing.filter((id) => !validIds.has(id)));
     if (!framedRef.current && positioned.length) {
-      const bounds = new LngLatBounds();
-      for (const asset of assets) {
-        const point = asset.reports.position;
-        if (point) bounds.extend([point.longitude, point.latitude]);
-      }
-      if (bounds.getWest() === bounds.getEast() && bounds.getNorth() === bounds.getSouth()) {
-        viewport.setCamera({ center: bounds.getCenter().toArray(), zoom: 14 });
-      } else {
-        viewport.fitBounds(bounds, { padding: 96 });
-      }
+      frameAssets(viewport, assets);
       framedRef.current = true;
     }
-  }, [assets, selectedAssetId, hoveredId, attentionIds, showAssetLabels, showAircraft3d, cameraTerrainVisibility, selectedCameraRange, altitudeRevision]);
+  }, [upsertAssets, assets, selectedAssetId, hoveredId, attentionIds, showAssetLabels, showAircraft3d, cameraTerrainVisibility, selectedCameraRange, altitudeRevision]);
 
   const observationFeatures = useMemo(() => observations.map(row => {
     const feature = observationFeature(row, focusedObservations.includes(feedKey(row)) || hoveredId === observationFeatureId(row));

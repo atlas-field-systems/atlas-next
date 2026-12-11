@@ -1,4 +1,4 @@
-import type { Properties, Viewport } from '@ridgeline/map';
+import type { MapFeature, Properties, Viewport } from '@ridgeline/map';
 import { renderSymbol } from 'sidc-kit';
 import type { AssetType } from './picture';
 
@@ -16,7 +16,7 @@ const sidcs: Record<AssetType, string> = {
 };
 
 export function assetSymbolKey(type: AssetType, { stale, attention, state }: SymbolVariant = {}) {
-  return type + (stale ? '-stale' : '') + (attention ? '-attention' : '') + (state ? '-' + state : '');
+  return type + (stale ? '-stale' : attention ? '-attention' : '') + (state ? '-' + state : '');
 }
 
 const urls = new Map<string, string>();
@@ -54,15 +54,76 @@ function withCornerMarks(svg: string, width: number, height: number, state: Sele
     `<path d="${marks}" fill="none" stroke="#f5f2e9" stroke-width="${selected ? 3 : 2}" opacity="${selected ? 1 : 0.7}"/></svg>`;
 }
 
-/** Registers every Asset symbol variant the map can show. */
-export function registerAssetSymbols<P extends Properties>(viewport: Viewport<P>, isCurrent: () => boolean) {
+/** All variants share a canvas size so a displayed marker can change in place. */
+async function loadSymbolFrames() {
   const variants: SymbolVariant[] = [];
-  for (const stale of [false, true]) for (const attention of [false, true])
-    for (const state of [undefined, 'selected', 'hover'] as const) variants.push({ stale, attention, state });
-  return Promise.all((Object.keys(sidcs) as AssetType[]).flatMap(type => variants.map(async variant => {
+  for (const warning of [{}, { attention: true }, { stale: true }])
+    for (const state of [undefined, 'selected', 'hover'] as const) variants.push({ ...warning, state });
+  const images = await Promise.all((Object.keys(sidcs) as AssetType[]).flatMap(type => variants.map(async variant => {
     const image = new Image();
     image.src = assetSymbolUrl(type, variant);
     await image.decode();
-    if (isCurrent()) viewport.registerIcon(assetSymbolKey(type, variant), { image, url: image.src, pixelRatio: 2 });
+    return { key: assetSymbolKey(type, variant), image };
   })));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(...images.map(({ image }) => image.width));
+  canvas.height = Math.max(...images.map(({ image }) => image.height));
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) throw new Error('Cannot draw Asset symbols');
+  return new Map(images.map(({ key, image }) => {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(image, Math.floor((canvas.width - image.width) / 2), Math.floor((canvas.height - image.height) / 2));
+    return [key, { url: image.src, pixels: ctx.getImageData(0, 0, canvas.width, canvas.height) }] as const;
+  }));
+}
+
+type SymbolFrame = { url: string; pixels: ImageData };
+
+/** MapLibre reads this image during the same paint as the details panel. */
+function liveSymbol(initial: SymbolFrame) {
+  let next = initial;
+  let painted = initial;
+  const { width, height, data } = initial.pixels;
+  const image = new ImageData(new Uint8ClampedArray(data), width, height);
+  return {
+    icon: {
+      image: Object.assign(image, { render() {
+        if (painted === next) return false;
+        image.data.set(next.pixels.data);
+        painted = next;
+        return true;
+      } }),
+      get url() { return next.url; },
+      pixelRatio: 2
+    },
+    set(frame: SymbolFrame) {
+      if (frame === next) return false;
+      next = frame;
+      return true;
+    }
+  };
+}
+
+export async function loadAssetSymbols<P extends Properties & { icon?: string }>(viewport: Viewport<P>) {
+  const frames = await loadSymbolFrames();
+  const symbols = new Map<string, ReturnType<typeof liveSymbol>>();
+  return (features: MapFeature<P>[]) => {
+    let changed = false;
+    for (const feature of features) {
+      const frame = frames.get(feature.properties.icon ?? '');
+      if (!frame) throw new Error('Unknown Asset symbol: ' + feature.properties.icon);
+      const id = 'asset-' + feature.id;
+      const existing = symbols.get(id);
+      if (existing) {
+        if (existing.set(frame)) changed = true;
+      } else {
+        const symbol = liveSymbol(frame);
+        symbols.set(id, symbol);
+        viewport.registerIcon(id, symbol.icon);
+      }
+      feature.properties.icon = id;
+    }
+    viewport.upsert(features);
+    if (changed) viewport.map.redraw();
+  };
 }
