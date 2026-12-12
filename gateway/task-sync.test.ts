@@ -64,8 +64,8 @@ test('Task sync reconnects when a Picture change arrives before the snapshot', {
 
   const contacts: boolean[] = [];
   const delivered = Promise.withResolvers<AssetState>();
-  const client = createCoreClient(proxy.url, core.apiKey);
-  const stream = taskSync(client.openPicture, () => gateway.gatewayId, online => contacts.push(online), async () => {});
+  const client = createCoreClient(proxy.url, core.apiKey).forRun(gateway.gatewayId, t.signal);
+  const stream = taskSync(() => client.openPicture(async () => {}), online => contacts.push(online));
   t.after(() => stream.close());
   stream.subscribe(assetId, delivered.resolve, t.signal);
 
@@ -122,10 +122,10 @@ test('unreadable Picture data holds only the affected Asset’s orders and setti
   const affectedStates: AssetState[] = [];
   const healthyStates: AssetState[] = [];
   const diagnostics: string[] = [];
-  const client = createCoreClient(proxy.url, core.apiKey);
-  const stream = taskSync(client.openPicture, () => gateway.gatewayId, online => {
+  const client = createCoreClient(proxy.url, core.apiKey).forRun(gateway.gatewayId, t.signal);
+  const stream = taskSync(() => client.openPicture(async () => {}), online => {
     if (!online) disconnected.abort(new Error('Picture stream disconnected during Task synchronization'));
-  }, async () => {}, message => diagnostics.push(message));
+  }, message => diagnostics.push(message));
   t.after(() => stream.close());
   stream.subscribe(affected, state => { affectedStates.push(state); deliveries.emit(affected); }, signal);
   stream.subscribe(healthy, state => { healthyStates.push(state); deliveries.emit(healthy); }, signal);
