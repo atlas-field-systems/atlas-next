@@ -224,8 +224,8 @@ test('writes received during Run recovery use the fresh Asset ID', { timeout: 50
   const welcome = nextWelcome(link, 'quad', t.signal);
   core.startRun();
   await registration.arrived;
-  oldReply.release();
   await Promise.all([oldWrite, oldQueued]);
+  oldReply.release();
 
   const queuedObservation = { ...observation, observedAt: '2026-12-05T00:00:00.000Z' };
   const queued = [reportBattery(link, 81), sink.observe(queuedObservation)];
@@ -301,13 +301,20 @@ for (const frameKind of ['taskState', 'report']) {
     core.setPictureAvailable(false);
     await disconnected.promise;
     core.startRun();
+    const restore = core.holdNext('/registrations');
+    const contact = core.holdNext('/assets/A2/reports/contact', 'after');
     const sink = link.sink('quad');
     const stale = frameKind === 'taskState'
       ? sink.report('taskState', { taskId: 'T999', state: 'done' })
       : reportBattery(link, 81);
-    await assert.rejects(stale, /Core run changed/);
+    const rejected = assert.rejects(stale, /Core run changed/);
+    await restore.arrived;
+    await rejected;
+    restore.release();
     assert.deepEqual(await welcome, { kind: 'welcome', record: { assetId: 'A2' } });
     assert.equal(link.connected, false);
+    await contact.arrived;
+    contact.release();
     assert.deepEqual(await reportBattery(link, 65), []);
     assert.deepEqual(core.assets().map(({ assetId, inContact, reports }) => ({ assetId, inContact, reports })),
       [{ assetId: 'A2', inContact: true, reports: { battery: { percent: 65 } } }]);
@@ -421,4 +428,28 @@ test('a stalled Task lookup 404 retries before the Task report and the next writ
 
   assert.deepEqual(core.requests().filter(({ path }) => [lookup, report, battery].includes(path)).map(({ path, body }) =>
     [path, body]), [[lookup, undefined], [lookup, undefined], [report, { state: 'done' }], [battery, { percent: 50 }]]);
+});
+
+test('a second restart during Asset restoration backs off before registering again', { timeout: 6000 }, async t => {
+  const { core, open } = await startHarness(t);
+  const events: string[] = [];
+  const link = await open({ event: message => events.push(message) });
+  await hello(link, t.signal);
+  await link.contact('quad', true);
+  const restoring = core.holdNext('/registrations');
+  const welcome = nextWelcome(link, 'quad', t.signal);
+  core.startRun();
+  await restoring.arrived;
+  core.startRun();
+  const retry = core.holdNext('/gateways/registrations');
+  restoring.release();
+  await retry.arrived;
+  const warned = events.includes('Core registration failed, retrying');
+  const contact = core.holdNext('/assets/A2/reports/contact', 'after');
+  retry.release();
+  await welcome;
+  await contact.arrived;
+  contact.release();
+  assert.deepEqual(await reportBattery(link, 50), []);
+  assert.ok(warned, 'a rejected restore must enter registration backoff');
 });

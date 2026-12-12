@@ -1,3 +1,4 @@
+import { openEventLogFile } from './event-log-store.ts';
 import { pointObservation } from '../testing/point-observation.ts';
 import { get } from 'node:https';
 import { text } from 'node:stream/consumers';
@@ -236,6 +237,18 @@ test('a gateway timeout publishes every derived picture change without another w
   assert.deepEqual(frame, { type: 'pictureChange',
     changed: { gateways: body.gateways, assets: body.assets, tasks: body.tasks, taskQueues: body.taskQueues }, removed: {} });
   assert.partialDeepStrictEqual(body, { assets: [{ inContact: false }], tasks: [{ stale: true }] });
+
+  // Opening the gateway stream restores contact before its snapshot. Only existing readers need that delta.
+  const returning = await core.liveEvents(t, undefined, { ...gateway, stream: 'picture' });
+  const restored = await returning.next();
+  assert.partialDeepStrictEqual(restored, { type: 'picture', assets: [{ inContact: true }], taskQueues: [{ stale: false }] });
+  assert.partialDeepStrictEqual(await stream.next(), {
+    type: 'pictureChange', changed: { assets: restored.assets, tasks: restored.tasks, taskQueues: restored.taskQueues }
+  });
+  await gateway.send('/assets/' + asset.assetId + '/reports/contact', { inContact: false });
+  assert.partialDeepStrictEqual(await returning.next(), {
+    type: 'pictureChange', changed: { assets: [{ inContact: false }], tasks: [{ stale: true }], taskQueues: [{ stale: true }] }
+  });
 });
 
 test('an unsupported WebSocket version gets a JSON Core API error', async t => {
@@ -251,4 +264,56 @@ test('an unsupported WebSocket version gets a JSON Core API error', async t => {
   assert.equal(response.headers['content-type'], 'application/json');
   const body = parseJson(await text(response));
   assert.ok(isRecord(body) && typeof body.error === 'string');
+});
+
+test('late Picture readers share updates without losing gateway scope or repeating unchanged reports', { timeout: 10000 }, async t => {
+  const core = await startTestCore(t);
+  const gateway = await core.registerGateway();
+  const other = await core.registerGateway();
+  const registration = { description: { type: 'rover', reports: ['battery'], settings: [], commands: [] }, availableCommands: [] };
+  const own = (await gateway.register(registration)).body;
+  const foreign = (await other.register(registration)).body;
+  assert.ok(isRecord(own) && isRecord(foreign));
+  const first = await core.liveEvents(t, undefined, { stream: 'picture' });
+  const scoped = await core.liveEvents(t, undefined, { ...gateway, stream: 'picture' });
+  assert.partialDeepStrictEqual(await first.next(), { assets: [own, foreign] });
+  assert.partialDeepStrictEqual(await scoped.next(), { assets: [own] });
+
+  async function report(sender: typeof gateway, id: unknown, percent: number) {
+    const path = '/assets/' + id;
+    assert.equal((await sender.send(path + '/reports/battery', { percent })).status, 201);
+    return { type: 'pictureChange', changed: { assets: [(await sender.send(path)).body] }, removed: {} };
+  }
+
+  const initial = await report(gateway, own.assetId, 84);
+  assert.deepEqual(await first.next(), initial);
+  assert.deepEqual(await scoped.next(), initial);
+  const late = await core.liveEvents(t, undefined, { stream: 'picture' });
+  const { type, ...snapshot } = await late.next();
+  assert.equal(type, 'picture');
+  assert.deepEqual(snapshot, (await core.commandInterface.send('/picture')).body);
+
+  await report(gateway, own.assetId, 84);
+  const otherChange = await report(other, foreign.assetId, 45);
+  for (const reader of [first, late]) assert.deepEqual(await reader.next(), otherChange);
+  first.socket.terminate();
+  const change = await report(gateway, own.assetId, 81);
+  for (const reader of [scoped, late]) assert.deepEqual(await reader.next(), change);
+});
+
+test('a replay read failure closes that reader while Core keeps accepting live events', { timeout: 5000 }, async t => {
+  const core = await startTestCore(t, undefined, [], undefined, {
+    openEventLog(path) {
+      return { ...openEventLogFile(path), read() { throw new Error('disk unavailable'); } };
+    }
+  });
+  const gateway = await core.registerGateway();
+  const live = await core.liveEvents(t);
+  const failed = await core.liveEvents(t, '0');
+  await assert.rejects(failed.next(), /Event stream closed/);
+  const registration = await gateway.register({
+    description: { type: 'rover', reports: [], commands: [], settings: [] }, availableCommands: []
+  });
+  assert.equal(registration.status, 201);
+  assert.deepEqual(registration.body, { assetId: (await live.next()).assetId });
 });

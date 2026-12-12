@@ -54,9 +54,10 @@ function projectQueues(tasks: readonly TaskRow[], queues: readonly TaskQueue[]) 
 }
 
 async function write(path: string, method: 'POST' | 'PUT', body: unknown) {
+  const headers = new Headers({ 'Content-Type': 'application/json' });
+  if (path === '/tasks') headers.set('Idempotency-Key', crypto.randomUUID());
   const response = await coreFetch(path, {
-    method, headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body)
+    method, headers, body: JSON.stringify(body), signal: AbortSignal.timeout(10_000)
   });
   if (!response.ok) {
     const result: unknown = await response.json().catch(() => null);
@@ -65,37 +66,54 @@ async function write(path: string, method: 'POST' | 'PUT', body: unknown) {
   }
 }
 
+function useAssetWrites(connected: boolean) {
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState<ReadonlySet<string>>(() => new Set());
+  const pending = useRef(new Map<string, Promise<void>>());
+
+  function send(assetId: string, path: string, method: 'POST' | 'PUT', body: unknown) {
+    if (!connected) return;
+    const writes = pending.current;
+    const previous = writes.get(assetId);
+    const next = (previous ?? Promise.resolve())
+      .then(() => write(path, method, body))
+      .catch((problem: unknown) => {
+        const message = problem instanceof DOMException && problem.name === 'TimeoutError'
+          ? 'No reply from Core after 10 seconds. Outcome unknown. Check the Task queue and Asset settings.'
+          : problem instanceof Error ? problem.message : 'Core unavailable';
+        setError(assetId + ' · ' + message);
+      })
+      .finally(() => {
+        if (writes.get(assetId) !== next) return;
+        writes.delete(assetId);
+        setBusy(new Set(writes.keys()));
+      });
+    writes.set(assetId, next);
+    if (!previous) setBusy(new Set(writes.keys()));
+  }
+
+  return { send, canEdit: (assetId: string) => connected && !busy.has(assetId), error, dismiss: () => setError('') };
+}
+
 export function useTaskQueue(tasks: readonly TaskRow[], queues: readonly TaskQueue[], connected: boolean,
   unreadable: { tasks: ReadonlyMap<string, string>; taskQueues: ReadonlyMap<string, string> }) {
   const projection = useMemo(() => projectQueues(tasks, queues), [tasks, queues]);
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-  const writes = useRef(Promise.resolve());
-  const count = useRef(0);
-  function send(path: string, method: 'POST' | 'PUT', body: unknown) {
-    if (!connected) return;
-    setBusy(true);
-    count.current++;
-    // Preserve click order even when multiple Move To requests are made before Core responds.
-    writes.current = writes.current.then(() => write(path, method, body))
-      .catch((problem: unknown) => setError(problem instanceof Error ? problem.message : 'Core unavailable'))
-      .finally(() => { if (--count.current === 0) setBusy(false); });
-  }
+  const { send, canEdit, error, dismiss } = useAssetWrites(connected);
   const controls = {
-    ...projection, busy, connected, unreadable,
+    ...projection, canEdit, connected, unreadable,
     place(asset: Asset, point: Target) {
       const air = asset.description.type === 'fixed-wing' || asset.description.type === 'quadcopter';
-      send('/tasks', 'POST', { assetId: asset.assetId,
-        command: { name: 'move-to', ...point, ...(air && { altitude: asset.reports.position?.altitude ?? 0 }) } });
+      send(asset.assetId, '/tasks', 'POST', { assetId: asset.assetId,
+        command: { name: 'move-to', ...point, altitude: air ? asset.reports.position?.altitude : undefined } });
     },
     command(assetId: string, name: NonPositionCommand) {
-      send('/tasks', 'POST', { assetId, command: { name } });
+      send(assetId, '/tasks', 'POST', { assetId, command: { name } });
     },
     setSetting(assetId: string, name: 'pause', value: boolean) {
-      send('/assets/' + encodeURIComponent(assetId) + '/settings', 'POST', { name, value });
+      send(assetId, '/assets/' + encodeURIComponent(assetId) + '/settings', 'POST', { name, value });
     },
-    cancel(id: string) {
-      send('/tasks/' + encodeURIComponent(id) + '/cancel', 'POST', {});
+    cancel(assetId: string, id: string) {
+      send(assetId, '/tasks/' + encodeURIComponent(id) + '/cancel', 'POST', {});
     },
     reorder(assetId: string, id: string, step: -1 | 1) {
       const view = projection.byAsset.get(assetId);
@@ -109,10 +127,10 @@ export function useTaskQueue(tasks: readonly TaskRow[], queues: readonly TaskQue
       const neighbor = order.indexOf(other);
       if (index < 0 || neighbor < 0) return;
       [order[index], order[neighbor]] = [order[neighbor], order[index]];
-      send('/assets/' + encodeURIComponent(assetId) + '/queue', 'PUT', { queue: order });
+      send(assetId, '/assets/' + encodeURIComponent(assetId) + '/queue', 'PUT', { queue: order });
     }
   };
-  return { controls, error, dismiss: () => setError('') };
+  return { controls, error, dismiss };
 }
 
 export type TaskControls = ReturnType<typeof useTaskQueue>['controls'];

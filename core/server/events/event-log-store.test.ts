@@ -96,6 +96,61 @@ test('replay resumes after a committed cursor and refuses it in another run', t 
   assert.equal(log.read(cursor.replace(/\.1$/, '.3')).kind, 'invalidCursor');
 });
 
+test('resuming amid large records reads only nearby evidence and follows later appends', t => {
+  const log = createEventLogStore({ path: logPath(t), stop: assert.fail, openFile(path) {
+    const file = openEventLogFile(path);
+    return {
+      ...file,
+      read(offset: number, length: number) {
+        assert.ok(length <= 128 * 1024, 'replay tried to load more than one large event');
+        return file.read(offset, length);
+      }
+    };
+  } });
+  t.after(log.close);
+  const live: string[] = [];
+  log.subscribe(entries => live.push(...entries));
+  const observation = { type: 'observation', description: 'é'.repeat(48 * 1024) };
+  const contact = { type: 'gatewayContact', inContact: true };
+  log.append(observation, contact, contact, observation, observation, contact);
+  const { cursor } = parseEntry(live[1]);
+  assert.ok(typeof cursor === 'string');
+  const resumed = log.read(cursor);
+  assert.equal(resumed.kind, 'ready');
+  assert.equal(resumed.next(), live[2]);
+  log.append(contact, observation);
+  assert.equal(resumed.remaining, 5);
+  for (const expected of live.slice(3)) assert.equal(resumed.next(), expected);
+  assert.equal(resumed.next(), undefined);
+});
+
+test('a disk read failure leaves replay at the unread event and live delivery continues', t => {
+  let unavailable = true;
+  const log = createEventLogStore({ path: logPath(t), stop: assert.fail, openFile(path) {
+    const file = openEventLogFile(path);
+    return {
+      ...file,
+      read(offset: number, length: number) {
+        if (unavailable) throw new Error('read fault');
+        return file.read(offset, length);
+      }
+    };
+  } });
+  t.after(log.close);
+  const live: string[] = [];
+  log.subscribe(entries => live.push(...entries));
+  log.append({ type: 'openRun' });
+  const replay = log.read('0');
+  assert.equal(replay.kind, 'ready');
+  assert.throws(() => replay.next(), /read fault/);
+  assert.equal(replay.remaining, 1);
+
+  log.append({ type: 'gatewayRegistration', gatewayId: 'second' });
+  unavailable = false;
+  assert.equal(live.length, 2);
+  assert.deepEqual([replay.next(), replay.next(), replay.next()], [...live, undefined]);
+});
+
 for (const failure of ['partial write', 'sync'] as const) {
   test(`a failed ${failure} leaves only committed entries and the next append can succeed`, t => {
     const path = logPath(t);

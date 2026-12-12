@@ -1,4 +1,3 @@
-import type { OpenPicture } from './core-client.ts';
 import type { WebSocket } from 'ws';
 import { isDeepStrictEqual } from 'node:util';
 import { createPictureReplica, type Picture } from '../shared/picture-replica.ts';
@@ -26,9 +25,23 @@ function assetStates(picture: Picture) {
   return states;
 }
 
-// max-lines: 84
-export function taskSync(openPicture: OpenPicture, gatewayId: () => string | undefined, contact: (online: boolean) => void,
-  unknownGateway: (registeredGatewayId: string) => Promise<void>, diagnostic: (message: string) => void = console.error) {
+function monitor(socket: WebSocket, contact: (online: boolean) => void) {
+  let answered = true;
+  socket.on('open', () => {
+    const heartbeat = setInterval(() => {
+      if (!answered) return socket.terminate();
+      answered = false;
+      socket.ping();
+    }, heartbeatMs).unref();
+    socket.once('close', () => clearInterval(heartbeat));
+    contact(true);
+  });
+  socket.on('pong', () => { answered = true; });
+  socket.on('error', () => socket.terminate());
+}
+
+export function taskSync(openPicture: () => WebSocket | undefined, contact: (online: boolean) => void,
+  diagnostic: (message: string) => void = console.error) {
   const listeners = new Map<string, (state: AssetState) => void>();
   let events: WebSocket | undefined;
   // Core can publish an Asset before the gateway receives its registration reply.
@@ -39,27 +52,14 @@ export function taskSync(openPicture: OpenPicture, gatewayId: () => string | und
     if (!closed) retry = setTimeout(listen, 500).unref();
   }
   function listen() {
-    const registeredGatewayId = gatewayId();
-    if (!registeredGatewayId) return reconnect();
-    const socket = openPicture(registeredGatewayId, unknownGateway);
+    const socket = openPicture();
+    if (!socket) return reconnect();
     const replica = createPictureReplica();
     let reported = new Set<string>();
     events = socket;
-    let heartbeat: NodeJS.Timeout | undefined;
-    let answered = true;
-    socket.on('open', () => {
-      heartbeat = setInterval(() => {
-        if (!answered) return socket.terminate();
-        answered = false;
-        socket.ping();
-      }, heartbeatMs).unref();
-      contact(true);
-    });
-    socket.on('pong', () => { answered = true; });
-    socket.on('error', () => socket.terminate());
+    monitor(socket, contact);
     socket.on('close', () => {
       events = undefined;
-      clearInterval(heartbeat);
       states.clear();
       contact(false);
       reconnect();

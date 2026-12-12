@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import type { Assets } from '../assets/assets.ts';
 import { readRoutes, type Context, type Route } from '../http/routing.ts';
 import type { IssueId } from '../ids.ts';
@@ -25,6 +26,7 @@ type Reply = Context['reply'];
 export class Tasks {
   private queues = new Map<string, Queue>();
   private tasks = new Map<string, Task>();
+  private readonly submissions = new Map<string, Task>();
   private append: (...events: object[]) => void;
 
   private readonly assets: Assets;
@@ -162,10 +164,18 @@ export class Tasks {
     reply(200, this.queueView(assetId));
   }
 
-  private create(body: unknown, reply: Reply) {
+  private create(body: unknown, reply: Reply, key: string | string[] | undefined) {
+    if (Array.isArray(key)) return reply(400, { error: 'Expected one request ID' });
     if (!body || typeof body !== 'object' || !('assetId' in body) || typeof body.assetId !== 'string' ||
         !('command' in body) || Object.keys(body).length !== 2) return reply(400, { error: 'Expected only assetId and command' });
     const command = body.command;
+    const original = key && this.submissions.get(key);
+    if (original) {
+      if (original.assetId !== body.assetId || !isDeepStrictEqual(original.command, command)) {
+        return reply(409, { error: 'Request ID already used for a different Task' });
+      }
+      return reply(201, listing(original).task);
+    }
     const reasons = validate('command', command);
     if (reasons.length || !command || typeof command !== 'object' || !('name' in command) ||
         typeof command.name !== 'string') return reply(400, { reasons });
@@ -177,6 +187,7 @@ export class Tasks {
     }
     const task: Task = { taskId: this.issueId('T'), assetId: body.assetId, command, state: 'pending' };
     this.commit(task.assetId, [task], { wanted: [...this.queueOf(task.assetId).wanted, task.taskId] });
+    if (key) this.submissions.set(key, task);
     reply(201, listing(task).task);
   }
 
@@ -217,7 +228,7 @@ export class Tasks {
     { method: 'GET', path: /^\/assets\/([^/]+)\/tasks$/,
       handle: ({ reply }, [, asset]) => this.listForAsset(asset, reply) },
     { method: 'POST', path: /^\/tasks$/,
-      handle: ({ reply, withJson }) => withJson(body => this.create(body, reply)) },
+      handle: ({ req, reply, withJson }) => withJson(body => this.create(body, reply, req.headers['idempotency-key'])) },
     { method: 'POST', path: /^\/tasks\/([^/]+)\/cancel$/,
       handle: ({ req, withJson, reply }, [, id]) => req.headers['transfer-encoding'] || Number(req.headers['content-length'])
         ? withJson(body => this.cancel(id, body, reply)) : this.cancel(id, {}, reply) },

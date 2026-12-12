@@ -18,7 +18,7 @@ export function AssetControls({ asset, controls }: { asset: DisplayAsset; contro
   const supportsPause = 'kind' in validateAssetReport(description, 'setting', { name: 'pause', value: true });
   const paused = requested?.value ?? (reportedPause === true);
   const awaitingPause = requested?.awaitingAsset === true;
-  const disabled = !controls.connected || asset.inContact !== true || controls.busy ||
+  const disabled = !controls.canEdit(asset.assetId) || asset.inContact !== true ||
     controls.byAsset.get(asset.assetId)?.core.stale === true;
 
   if (!commands.length && !supportsPause) return null;

@@ -64,9 +64,9 @@ export async function startCore(config: Config) {
   const plugins = pluginRoutes(observations, ids.issue);
   const objects = objectRoutes(run.directory, plugins.identify, ids.issue, admission);
   const features = geoFeatureRoutes(append);
-  const readPicture = pictureReader(contact, assets, tasks, observations, features, objects);
+  const picture = pictureReader(contact, assets, tasks, observations, features, objects);
   const routes: Route[] = [
-    { method: 'GET', path: /^\/picture$/, handle: ({ reply }) => reply(200, readPicture()) },
+    { method: 'GET', path: /^\/picture$/, handle: ({ reply }) => reply(200, picture.snapshot()) },
     observations.historyRoute,
     ...readRoutes('/observations', () => observations.records.keys(), id => observations.records.get(id)),
     ...readRoutes('/geo-features', () => features.geoFeatures.keys(), id => features.geoFeatures.get(id)),
@@ -96,7 +96,7 @@ export async function startCore(config: Config) {
     log.close();
     run.diagnostic('Core stopped');
   });
-  attachLiveEvents({ server, timeoutMs, admission, readPicture, log });
+  attachLiveEvents({ server, timeoutMs, admission, picture, log, diagnostic: run.diagnostic });
   try {
     if (open) {
       append({ type: 'openRun' });
