@@ -67,7 +67,7 @@ export class Assets {
     return this.assets.keys();
   }
 
-  private get(assetId: string) {
+  get(assetId: string) {
     const entry = this.assets.get(assetId);
     if (entry) return this.view(entry);
   }
