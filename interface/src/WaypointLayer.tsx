@@ -62,8 +62,8 @@ export function WaypointLayer({ map, assets, selectedAssetId, controls }: Waypoi
                   onContextMenu={selectedRoute ? event => {
                     event.preventDefault();
                     event.stopPropagation();
-                    if (controls.connected && !controls.busy && !waypoint.cancelling)
-                      controls.cancel(waypoint.id);
+                    if (controls.canEdit(assetId) && !waypoint.cancelling)
+                      controls.cancel(assetId, waypoint.id);
                   } : undefined} />
                 <text textAnchor="middle" dy="4">{waypoint.number}</text>
               </g>;

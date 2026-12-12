@@ -11,7 +11,7 @@ export function TaskQueuePanel({ asset, controls, coordinateFormat = 'dd' }: {
   const view = controls.byAsset.get(asset.assetId);
   const stale = !controls.connected || view?.core.stale;
   const queueWarning = controls.unreadable.taskQueues.get(asset.assetId);
-  const canCancel = controls.connected && !controls.busy;
+  const canCancel = controls.canEdit(asset.assetId);
   const canReorder = canCancel && asset.inContact && !stale;
   return (
     <section className="route-queue" aria-label="Task queue">
@@ -43,7 +43,7 @@ export function TaskQueuePanel({ asset, controls, coordinateFormat = 'dd' }: {
               <button disabled={!canReorder || slot === view.wanted.length - 1} aria-label={'Move Task ' + number + ' down'} onClick={() => controls.reorder(asset.assetId, task.taskId, 1)}>↓</button>
             </>}
             <button disabled={!canCancel || requests.cancelRequested} aria-label={'Cancel Task ' + number}
-              onClick={() => controls.cancel(task.taskId)}>×</button>
+              onClick={() => controls.cancel(asset.assetId, task.taskId)}>×</button>
           </div>
         </li>;
       })}</ol>

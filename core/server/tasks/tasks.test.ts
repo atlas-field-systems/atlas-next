@@ -111,3 +111,27 @@ test('Asset progress may skip states and cannot go backward', async t => {
     assert.equal(taskState((await gateway.send('/assets/' + assetId + '/tasks')).body, task.taskId), 'done');
   }
 });
+
+test('retrying one Task submission returns its receipt without reissuing work', async t => {
+  const core = await startTestCore(t);
+  const gateway = await core.registerGateway();
+  const { body: asset } = await gateway.register({
+    description: { type: 'rover', commands: ['move-to'], reports: [], settings: [] }, availableCommands: ['move-to']
+  });
+  assert.ok(asset && typeof asset === 'object' && 'assetId' in asset);
+  const { assetId } = asset;
+  const send = (key: string, latitude = 30) => core.commandInterface.call('/tasks', 'POST',
+    { assetId, command: { name: 'move-to', latitude, longitude: 2 } }, undefined, key);
+  const [first, copy] = await Promise.all([send('first'), send('first')]);
+  assert.equal(first.status, 201);
+  assert.deepEqual(copy, first);
+  assert.ok(first.body && typeof first.body === 'object' && 'taskId' in first.body);
+  const { taskId } = first.body;
+  assert.equal((await gateway.send('/tasks/' + taskId + '/reports', { state: 'done' })).status, 200);
+  assert.deepEqual(await send('first'), first);
+  assert.equal((await send('first', 45)).status, 409);
+  assert.deepEqual((await core.commandInterface.send('/tasks')).body, [taskId]);
+  const again = await send('second');
+  assert.equal(again.status, 201);
+  assert.notDeepEqual(again.body, first.body);
+});
